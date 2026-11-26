@@ -1,6 +1,9 @@
 FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+# The non-root user has no home: Hugging Face (the embedding model download) writes its cache
+# and logs into the data volume instead, or the download fails and nothing gets indexed.
+ENV HF_HOME=/app/data/hf
 
 WORKDIR /app
 
