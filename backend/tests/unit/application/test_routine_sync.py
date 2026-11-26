@@ -5,7 +5,8 @@ from datetime import UTC, date, datetime
 import pytest
 
 from app.application.routine_sync import RoutineSync, run_routine_sync
-from app.domain.exceptions import RoutineSourceError
+from app.application.tools.agenda import RoutineTasks
+from app.domain.exceptions import RoutineSourceError, ToolArgumentError
 from app.domain.routine import RoutineTask
 from app.ports.routine_source import RoutineSourcePort
 from tests.fakes.logger import RecordingLogger
@@ -61,3 +62,39 @@ async def test_an_outage_keeps_the_last_copy_and_the_loop_alive() -> None:
     assert (
         log.events.count(("warning", "routine.sync_failed", {"error": "RoutineSourceError"})) == 2
     )
+
+
+TASKS = (
+    RoutineTask(date(2026, 12, 2), "18:00", 40, "Corrida C1", "Saúde", "Furou", "15 min", ""),
+    RoutineTask(date(2026, 12, 2), "19:00", 90, "Go sqrt", "Go", "Planejada", "", ""),
+    RoutineTask(date(2026, 12, 3), "19:00", 90, "Go inverte", "Go", "", "", ""),
+)
+
+
+class WeekNotion(FakeNotion):
+    async def tasks(self, start: date, end: date) -> tuple[RoutineTask, ...]:
+        self.windows.append((start, end))
+        return tuple(t for t in TASKS if start <= t.day < end)
+
+
+@pytest.mark.unit
+async def test_routine_tasks_defaults_to_today() -> None:
+    notion = WeekNotion()
+    out = await RoutineTasks(notion, lambda: THURSDAY).execute({}, "k")
+    assert notion.windows == [(date(2026, 12, 3), date(2026, 12, 4))]
+    assert out == "qui 03/12 19:00 (90 min) Go inverte [Go]"
+
+
+@pytest.mark.unit
+async def test_routine_tasks_filters_a_period_by_status_and_kind() -> None:
+    tool = RoutineTasks(WeekNotion(), lambda: THURSDAY)
+    week = {"date": "2026-11-30", "days": 7}
+    furou = await tool.execute({**week, "status": "furou"}, "k")
+    assert furou == "qua 02/12 18:00 (40 min) Corrida C1 [Saúde, Furou] Mínimo: 15 min."
+    go = await tool.execute({**week, "kind": "go", "status": "planejada"}, "k")
+    assert go == "qua 02/12 19:00 (90 min) Go sqrt [Go, Planejada]"
+    assert await tool.execute({"date": "2026-12-05"}, "k") == (
+        "nenhuma task no Notion nesse período"
+    )
+    with pytest.raises(ToolArgumentError):
+        await tool.execute({"days": 30}, "k")

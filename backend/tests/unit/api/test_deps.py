@@ -182,11 +182,14 @@ def test_notion_sync_needs_the_token_and_both_ids(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setenv("BYTE_NOTION_ROUTINE_PAGE", "page")
     deps.get_settings.cache_clear()
     deps.get_routine_sync.cache_clear()
+    deps.get_notion.cache_clear()
     assert deps.get_routine_sync() is None  # no Tasks database yet
     monkeypatch.setenv("BYTE_NOTION_TASKS_DB", "db")
     deps.get_settings.cache_clear()
     deps.get_routine_sync.cache_clear()
+    deps.get_notion.cache_clear()
     assert deps.get_routine_sync() is not None
+    assert "routine_tasks" in {t.spec.name for t in deps.get_tools().values()}
 
 
 @pytest.mark.unit

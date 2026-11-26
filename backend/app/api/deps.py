@@ -68,6 +68,7 @@ if TYPE_CHECKING:
     from app.ports.logger import LoggerPort
     from app.ports.music import MusicPort
     from app.ports.reminders import ReminderStorePort
+    from app.ports.routine_source import RoutineSourcePort
     from app.ports.speech import SpeechPort
     from app.ports.weather import WeatherPort
 
@@ -269,17 +270,25 @@ def _save_atomically(path: Path) -> Callable[[str], None]:
 
 
 @lru_cache
-def get_routine_sync() -> RoutineSync | None:
-    """Notion's weekly planning copied beside the routine; off without a token or the index."""
+def get_notion() -> RoutineSourcePort | None:
+    """The owner's Notion planning; off without the token and both ids."""
     s = get_settings()
     if s.notion_token is None or not (s.notion_routine_page and s.notion_tasks_db):
         return None
-    if not routine_indexed():
-        return None
-    source = NotionRoutine(
-        s.notion_token.get_secret_value(), s.notion_routine_page, s.notion_tasks_db
+    # under the tool timeout, so a slow Notion reports a failure instead of "estado desconhecido"
+    timeout = min(10.0, s.tool_timeout_seconds * 0.8)
+    return NotionRoutine(
+        s.notion_token.get_secret_value(), s.notion_routine_page, s.notion_tasks_db, timeout
     )
-    target = Path(s.routine_path).with_name(NOTION_DOC)
+
+
+@lru_cache
+def get_routine_sync() -> RoutineSync | None:
+    """Notion's weekly planning copied beside the routine; off without Notion or the index."""
+    source = get_notion()
+    if source is None or not routine_indexed():
+        return None
+    target = Path(get_settings().routine_path).with_name(NOTION_DOC)
     return RoutineSync(source, _save_atomically(target), get_wall_clock(), get_logger())
 
 
@@ -401,6 +410,7 @@ def get_tools() -> Registry[Tool]:
         weather=(get_weather(), get_weather_display()),
         lynus=get_lynus(),
         routine=(get_knowledge(), get_embedder()) if routine_indexed() else None,
+        notion=get_notion(),
     )
 
 

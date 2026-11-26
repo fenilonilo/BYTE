@@ -7,6 +7,7 @@ from app.application.tools.agenda import (
     CreateEvent,
     DeleteEvent,
     ListEvents,
+    RoutineTasks,
     SearchRoutine,
     UpdateEvent,
 )
@@ -44,6 +45,7 @@ if TYPE_CHECKING:
     from app.ports.light import LightPort
     from app.ports.music import MusicPort
     from app.ports.reminders import ReminderStorePort
+    from app.ports.routine_source import RoutineSourcePort
     from app.ports.weather import WeatherPort
 
 
@@ -62,6 +64,7 @@ def build_tool_registry(
     weather: tuple[WeatherPort, WeatherDisplay] | None = None,
     lynus: Lynus | None = None,
     routine: tuple[KnowledgeStorePort, EmbedderPort] | None = None,
+    notion: RoutineSourcePort | None = None,
 ) -> Registry[Tool]:
     """`reminders` is the store plus the owner's wall clock; without it there are no reminders.
 
@@ -69,7 +72,8 @@ def build_tool_registry(
     `session` is the project terminal; without it, nothing opens a project.
     `weather` is the forecast source plus what the panel shows; without it, no weather.
     `lynus` is the agent that drives Claude Code; without it, nothing hands it a task.
-    `routine` is the index holding the owner's routine; without it, there is no routine."""
+    `routine` is the index holding the owner's routine; without it, there is no routine.
+    `notion` is the weekly planning, read live; it needs `reminders` for the clock."""
     known = known or KnownUris()
     registry: Registry[Tool] = Registry()
     tools: tuple[Tool, ...] = (
@@ -100,6 +104,8 @@ def build_tool_registry(
         )
     if routine is not None:
         tools += (SearchRoutine(*routine),)
+    if notion is not None and reminders is not None:
+        tools += (RoutineTasks(notion, reminders[1]),)
     if knowledge is not None:
         tools += (SearchProjects(*knowledge),)
     if session is not None:

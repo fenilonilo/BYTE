@@ -28,7 +28,7 @@ def week_start(day: date) -> date:
     return day - timedelta(days=day.weekday())
 
 
-def _line(task: RoutineTask) -> str:
+def task_line(task: RoutineTask) -> str:
     when = f"{WEEKDAYS[task.day.weekday()]} {task.day:%d/%m}"
     head = " ".join(p for p in (when, task.start, f"({task.minutes} min)" if task.minutes else ""))
     tags = ", ".join(p for p in (task.kind, task.status) if p)
@@ -50,6 +50,6 @@ def render_routine(notes: str, tasks: Sequence[RoutineTask]) -> str:
         weeks.setdefault(week_start(task.day), []).append(task)
     for monday, items in weeks.items():
         sunday = monday + timedelta(days=6)
-        lines = "\n".join(_line(t) for t in items)
+        lines = "\n".join(task_line(t) for t in items)
         parts.append(f"## Semana {monday:%d/%m} a {sunday:%d/%m}\n{lines}")
     return "\n\n".join(parts) + "\n"

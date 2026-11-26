@@ -109,4 +109,4 @@ def _plain(text: str) -> str:
 def matches(query: str, name: str) -> bool:
     """The model says "o dentista" for an event titled "Dentista - Dr. Paulo": loose on purpose."""
     q, n = _plain(query), _plain(name)
-    return bool(q) and (q in n or n in q)
+    return bool(q and n) and (q in n or n in q)  # an empty name matches nothing

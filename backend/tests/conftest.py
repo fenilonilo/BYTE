@@ -36,6 +36,7 @@ _CACHED = (
     deps.get_live_port,
     deps.routine_indexed,
     deps.get_routine_sync,
+    deps.get_notion,
 )
 
 

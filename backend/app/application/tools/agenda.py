@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from app.application.tool import Tool
@@ -15,21 +16,25 @@ from app.application.tools.args import (
 )
 from app.application.tools.projects import render_hits
 from app.domain.exceptions import EventNotFoundError, ToolArgumentError
+from app.domain.routine import task_line
 from app.domain.tools import ToolSpec
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
+    from datetime import datetime
 
     from app.domain.world import CalendarEvent
     from app.ports.calendar import CalendarPort
     from app.ports.embedder import EmbedderPort
     from app.ports.knowledge import KnowledgeStorePort
+    from app.ports.routine_source import RoutineSourcePort
 
 # The routine file is indexed with the project documents under this reserved project name, so
 # the model gets the few chunks that answer it instead of the whole file.
 ROUTINE = "rotina"
 NOTION_DOC = "rotina-notion.md"  # the Notion copy, beside the routine file
 ROUTINE_TOP_K = 3
+MAX_TASK_DAYS = 14
 
 # The model names an event the way the owner does: title, day and maybe the time. Ids stay in
 # code, so the model never reads them aloud nor asks the owner for one.
@@ -181,3 +186,42 @@ class SearchRoutine(Tool):
         (vector,) = await self._embedder.embed([str_arg(args, "query")])
         hits = await self._store.search(vector, self._embedder.model, ROUTINE_TOP_K, ROUTINE)
         return render_hits(hits) or "rotina não cadastrada"
+
+
+class RoutineTasks(Tool):
+    spec = ToolSpec(
+        name="routine_tasks",
+        description=(
+            "Lista as tasks planejadas no Notion (Go, corrida, estudos) de um dia ou período, "
+            "com horário, status (Planejada, Feita, Mínima, Furou) e versão mínima. Use para "
+            "'o que tenho hoje/amanhã/na quarta', 'o que furou essa semana', 'já corri hoje?'."
+        ),
+        parameters=object_schema(
+            {
+                "date": ("string", "Primeiro dia, AAAA-MM-DD. Omitido: hoje."),
+                "days": ("integer", "Quantos dias a partir de date, 1 a 14. Omitido: 1."),
+                "status": ("string", "Só tasks com este status, ex.: Furou."),
+                "kind": ("string", "Só tasks deste tipo, ex.: Go ou Saúde."),
+            },
+            required=[],
+        ),
+        segment="agenda",
+    )
+
+    def __init__(self, source: RoutineSourcePort, clock: Callable[[], datetime]) -> None:
+        self._source = source
+        self._clock = clock
+
+    async def execute(self, args: Mapping[str, object], key: str) -> str:
+        start = self._clock().date() if args.get("date") is None else date_arg(args, "date")
+        days = opt_int(args, "days") or 1
+        if not 1 <= days <= MAX_TASK_DAYS:
+            raise ToolArgumentError(f"days deve ser de 1 a {MAX_TASK_DAYS}")
+        status, kind = opt_str(args, "status"), opt_str(args, "kind")
+        tasks = [
+            t
+            for t in await self._source.tasks(start, start + timedelta(days=days))
+            if (status is None or matches(status, t.status))
+            and (kind is None or matches(kind, t.kind))
+        ]
+        return "\n".join(task_line(t)[2:] for t in tasks) or "nenhuma task no Notion nesse período"
