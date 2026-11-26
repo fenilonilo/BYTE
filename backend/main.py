@@ -28,6 +28,7 @@ from app.api.deps import (
     get_music,
     get_project_session,
     get_reminder_hub,
+    get_routine_sync,
     get_runner,
     get_settings,
     get_speech,
@@ -43,6 +44,7 @@ from app.api.session import router as session_router
 from app.api.terminal import router as terminal_router
 from app.api.web import mount_web
 from app.application.knowledge_indexer import run_indexer
+from app.application.routine_sync import run_routine_sync
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable
@@ -100,6 +102,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
                     get_logger(),
                     prepare=_migration(settings),
                 )
+            )
+        )
+    if (routine_sync := get_routine_sync()) is not None:
+        background.append(
+            asyncio.create_task(
+                run_routine_sync(routine_sync, settings.notion_sync_hours * 3600, get_logger())
             )
         )
     yield

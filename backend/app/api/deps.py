@@ -25,6 +25,7 @@ from app.adapters.memory.in_memory_knowledge import InMemoryKnowledge
 from app.adapters.memory.in_memory_light import InMemoryLight
 from app.adapters.memory.in_memory_music import InMemoryMusic
 from app.adapters.memory.silent_speech import SilentSpeech
+from app.adapters.notion.notion_routine import NotionRoutine
 from app.adapters.openai.chat_model import OpenAIChatModel
 from app.adapters.openai.live_session import OpenAILiveSessionAdapter
 from app.api.live_slot import LiveSlot
@@ -36,8 +37,9 @@ from app.application.music_ducker import MusicDucker
 from app.application.pending_actions import PendingActionStore
 from app.application.project_session import ProjectSession
 from app.application.reminder_hub import ReminderHub
+from app.application.routine_sync import RoutineSync
 from app.application.tool_runner import ToolRunner
-from app.application.tools.agenda import ROUTINE
+from app.application.tools.agenda import NOTION_DOC, ROUTINE
 from app.application.tools.catalog import build_tool_registry
 from app.application.tools.music import KnownUris
 from app.application.use_cases.process_chat_message import ProcessChatMessage
@@ -256,12 +258,37 @@ def routine_indexed() -> bool:
     return True
 
 
+def _save_atomically(path: Path) -> Callable[[str], None]:
+    def save(text: str) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(text, encoding="utf-8")
+        tmp.replace(path)  # the indexer never reads half a file
+
+    return save
+
+
+@lru_cache
+def get_routine_sync() -> RoutineSync | None:
+    """Notion's weekly planning copied beside the routine; off without a token or the index."""
+    s = get_settings()
+    if s.notion_token is None or not (s.notion_routine_page and s.notion_tasks_db):
+        return None
+    if not routine_indexed():
+        return None
+    source = NotionRoutine(
+        s.notion_token.get_secret_value(), s.notion_routine_page, s.notion_tasks_db
+    )
+    target = Path(s.routine_path).with_name(NOTION_DOC)
+    return RoutineSync(source, _save_atomically(target), get_wall_clock(), get_logger())
+
+
 @lru_cache
 def get_indexer() -> KnowledgeIndexer | None:
     projects = get_settings().project_list()
     if routine_indexed():
         path = Path(get_settings().routine_path)
-        projects += (Project(ROUTINE, str(path.parent), (path.name,)),)
+        projects += (Project(ROUTINE, str(path.parent), (path.name, NOTION_DOC)),)
     if not projects:
         return None
     return KnowledgeIndexer(

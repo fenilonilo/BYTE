@@ -89,6 +89,10 @@ class KnowledgeError(DomainError):
     """Raised when the knowledge store, the embedder or a document source fails."""
 
 
+class RoutineSourceError(DomainError):
+    """Raised when the routine source (Notion) is unreachable or answers something unreadable."""
+
+
 class ProjectError(DomainError):
     """Raised when a project terminal cannot be started or driven."""
 

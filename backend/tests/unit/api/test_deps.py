@@ -123,7 +123,8 @@ def test_no_projects_means_no_project_tools_session_or_indexer(
 def test_the_routine_is_indexed_and_searchable_without_projects() -> None:
     indexer = deps.get_indexer()
     assert indexer is not None
-    assert [(p.name, p.docs) for p in indexer._projects] == [("rotina", ("rotina.md",))]
+    routine = [(p.name, p.docs) for p in indexer._projects]
+    assert routine == [("rotina", ("rotina.md", "rotina-notion.md"))]
     names = {t.spec.name for t in deps.get_tools().values()}
     assert "search_routine" in names
     assert "search_projects" not in names
@@ -172,3 +173,25 @@ def test_a_missing_piper_voice_falls_back_to_silence(monkeypatch: pytest.MonkeyP
     deps.get_settings.cache_clear()
     deps.get_speech.cache_clear()
     assert isinstance(deps.get_speech(), SilentSpeech)
+
+
+@pytest.mark.unit
+def test_notion_sync_needs_the_token_and_both_ids(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert deps.get_routine_sync() is None
+    monkeypatch.setenv("BYTE_NOTION_TOKEN", "secret_x")
+    monkeypatch.setenv("BYTE_NOTION_ROUTINE_PAGE", "page")
+    deps.get_settings.cache_clear()
+    deps.get_routine_sync.cache_clear()
+    assert deps.get_routine_sync() is None  # no Tasks database yet
+    monkeypatch.setenv("BYTE_NOTION_TASKS_DB", "db")
+    deps.get_settings.cache_clear()
+    deps.get_routine_sync.cache_clear()
+    assert deps.get_routine_sync() is not None
+
+
+@pytest.mark.unit
+def test_notion_copy_is_written_whole(tmp_path: Path) -> None:
+    target = tmp_path / "sub" / "rotina-notion.md"
+    deps._save_atomically(target)("# Notion\n")
+    assert target.read_text(encoding="utf-8") == "# Notion\n"
+    assert not target.with_suffix(".tmp").exists()

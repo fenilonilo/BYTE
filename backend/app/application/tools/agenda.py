@@ -28,6 +28,7 @@ if TYPE_CHECKING:
 # The routine file is indexed with the project documents under this reserved project name, so
 # the model gets the few chunks that answer it instead of the whole file.
 ROUTINE = "rotina"
+NOTION_DOC = "rotina-notion.md"  # the Notion copy, beside the routine file
 ROUTINE_TOP_K = 3
 
 # The model names an event the way the owner does: title, day and maybe the time. Ids stay in
