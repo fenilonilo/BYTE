@@ -198,6 +198,30 @@ async def test_mic_is_muted_while_speaking_and_for_the_echo_tail() -> None:
     assert len(rig.socket.audio()) == 1
 
 
+async def test_wake_word_over_byte_cuts_it_off_and_opens_the_mic() -> None:
+    rig = Rig(SessionConfig(echo_tail_seconds=0.3))
+    await rig.go_live()
+    rig.speaker.is_busy = True  # Byte is talking: plain speech is ignored as echo
+    await rig.session.on_frame(FRAME)
+    assert rig.socket.audio() == []
+    rig.detector.wake_next = True
+    await rig.session.on_frame(FRAME)  # "Ei Byte" over its voice
+    assert rig.speaker.cleared == 1
+    assert {"type": "played", "audio_end_ms": 1234} in rig.socket.events()
+    assert rig.speaker.played[-1] == WAKE_CHIME
+    rig.speaker.is_busy = False
+    rig.socket.push(b"\x01\x00" * 10)  # the rest of the cut answer still streams in
+    await settle()
+    assert rig.speaker.played[-1] == WAKE_CHIME
+    rig.clock.advance(0.4)
+    await rig.session.on_frame(FRAME)  # the owner's new request reaches the server
+    assert len(rig.socket.audio()) == 1
+    rig.socket.push({"type": "interrupt"})
+    rig.socket.push(b"\x02\x00")  # the next answer plays again
+    await settle()
+    assert rig.speaker.played[-1] == b"\x02\x00"
+
+
 async def test_interrupt_flushes_playback_and_reports_played_ms() -> None:
     rig = Rig()
     await rig.go_live()
@@ -253,7 +277,7 @@ async def test_agent_audio_disarms_idle() -> None:
     rig = Rig()
     await rig.go_live()
     await arm(rig)
-    rig.socket.push(b"")
+    rig.socket.push(b"\x01\x01")
     await settle()
     rig.clock.advance(20)
     await rig.session.on_frame(FRAME)

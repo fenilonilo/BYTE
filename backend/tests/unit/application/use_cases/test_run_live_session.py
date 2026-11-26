@@ -324,6 +324,17 @@ async def test_idle_sessions_are_closed() -> None:
 
 
 @pytest.mark.unit
+async def test_idle_waits_until_a_long_answer_has_played() -> None:
+    world = LiveWorld(limits=LiveLimits(idle_seconds=0.05))
+    task = world.start()
+    world.session.push(AssistantAudio(data=bytes(14400), item_id="a1"))  # 0.3 s of speech
+    await asyncio.sleep(0.2)  # arrived at once, still playing: the session must stay open
+    assert not world.transport.sent("closed")
+    await asyncio.wait_for(task, timeout=1)
+    assert world.transport.sent("closed")[0]["reason"] == "idle"
+
+
+@pytest.mark.unit
 async def test_the_hard_cap_ends_the_session_with_an_error_event() -> None:
     world = LiveWorld(limits=LiveLimits(max_seconds=0.05))
     task = world.start()
