@@ -4,8 +4,15 @@ import hashlib
 from typing import TYPE_CHECKING
 
 from app.application.tool import Tool
-from app.application.tools.args import datetime_arg, object_schema, opt_enum, str_arg
-from app.domain.exceptions import ToolArgumentError
+from app.application.tools.args import (
+    datetime_arg,
+    matches,
+    object_schema,
+    opt_enum,
+    opt_str,
+    str_arg,
+)
+from app.domain.exceptions import ReminderNotFoundError, ToolArgumentError
 from app.domain.reminders import Reminder, ReminderKind
 from app.domain.tools import ToolSpec
 
@@ -48,10 +55,9 @@ class CreateReminder(Tool):
         kind = opt_enum(args, "kind", ReminderKind)
         if kind is None:
             raise ToolArgumentError("argumento 'kind' ausente")
-        # short ids: the model reads them back, and every character is a token
         rid = hashlib.sha256(key.encode()).hexdigest()[:6]
         await self._store.put(Reminder(rid, str_arg(args, "text"), at, kind))
-        return f"{kind} {rid} {_local(at, now):%d/%m %H:%M}"
+        return f"{kind} {_local(at, now):%d/%m %H:%M}"
 
 
 class ListReminders(Tool):
@@ -69,7 +75,7 @@ class ListReminders(Tool):
     async def execute(self, args: Mapping[str, object], key: str) -> str:
         now = self._clock()
         lines = [
-            f"{r.id}: {_local(r.at, now):%d/%m %H:%M} {r.kind} {r.text}"
+            f"{_local(r.at, now):%d/%m %H:%M} {r.kind} {r.text}"
             for r in await self._store.all()
             if not r.is_calendar
         ]
@@ -79,15 +85,42 @@ class ListReminders(Tool):
 class CancelReminder(Tool):
     spec = ToolSpec(
         name="cancel_reminder",
-        description="Cancela um lembrete ou alarme.",
-        parameters=object_schema({"id": ("string", "Id, como em list_reminders.")}),
+        description="Cancela um lembrete ou alarme pelo assunto.",
+        parameters=object_schema(
+            {
+                "text": ("string", "Assunto do lembrete como o usuário disse, ex.: remédio."),
+                "time": ("string", "Hora HH:MM, só para desempatar dois de mesmo assunto."),
+            },
+            required=["text"],
+        ),
         segment="agenda",
     )
 
-    def __init__(self, store: ReminderStorePort) -> None:
+    def __init__(self, store: ReminderStorePort, clock: Callable[[], datetime]) -> None:
         self._store = store
+        self._clock = clock
 
     async def execute(self, args: Mapping[str, object], key: str) -> str:
-        rid = str_arg(args, "id")
-        await self._store.remove(rid)
-        return f"{rid} cancelado"
+        rid = opt_str(args, "id")  # the panel cancels the reminder it shows by id
+        if rid is not None:
+            await self._store.remove(rid)
+            return f"{rid} cancelado"
+        reminder = await self._find(str_arg(args, "text"), opt_str(args, "time"))
+        await self._store.remove(reminder.id)
+        return f"cancelado: {reminder.text}"
+
+    async def _find(self, text: str, time: str | None) -> Reminder:
+        now = self._clock()
+        found = [
+            r
+            for r in await self._store.all()
+            if not r.is_calendar
+            and matches(text, r.text)
+            and time in (None, f"{_local(r.at, now):%H:%M}")
+        ]
+        if not found:
+            raise ReminderNotFoundError("nenhum lembrete com esse assunto")
+        if len(found) > 1:
+            options = "; ".join(f"{_local(r.at, now):%d/%m %H:%M} {r.text}" for r in found)
+            raise ToolArgumentError(f"mais de um lembrete: {options}. Passe 'time'.")
+        return found[0]

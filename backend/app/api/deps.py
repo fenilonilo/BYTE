@@ -172,6 +172,14 @@ def get_expenses() -> ExpensesPort:
 
 
 @lru_cache
+def read_routine() -> str:
+    """Read per call, so an edit to the file takes effect without a restart."""
+    try:
+        return Path(get_settings().routine_path).read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+
 def get_reminder_store() -> ReminderStorePort:
     return JsonReminderStore(Path(get_settings().reminders_path))
 
@@ -357,6 +365,7 @@ def get_tools() -> Registry[Tool]:
         session=get_project_session(),
         weather=(get_weather(), get_weather_display()),
         lynus=get_lynus(),
+        routine=read_routine,
     )
 
 

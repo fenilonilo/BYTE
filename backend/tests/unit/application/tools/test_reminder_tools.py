@@ -41,7 +41,7 @@ async def test_create_stores_an_alarm(store: JsonReminderStore) -> None:
     assert saved.kind is ReminderKind.ALARM
     assert saved.at == datetime(2026, 10, 22, 9, 30, tzinfo=UTC)
     assert saved.expires_at is None
-    assert out == f"alarme {saved.id} 22/10 06:30"
+    assert out == "alarme 22/10 06:30"
 
 
 @pytest.mark.unit
@@ -84,7 +84,7 @@ async def test_list_shows_user_reminders_in_local_time_and_hides_calendar_warnin
     await store.put(Reminder("r1", "pagar a luz", WALL, ReminderKind.REMINDER))
     await store.put(Reminder("cal-e1-1", "Daqui a 10 minutos: x", WALL, ReminderKind.REMINDER))
     out = await ListReminders(store, wall).execute({}, "k")
-    assert out == "r1: 21/10 12:00 lembrete pagar a luz"
+    assert out == "21/10 12:00 lembrete pagar a luz"
 
 
 @pytest.mark.unit
@@ -94,12 +94,39 @@ async def test_list_empty(tmp_path: Path) -> None:
 
 
 @pytest.mark.unit
-async def test_cancel_removes_and_unknown_raises(store: JsonReminderStore) -> None:
+async def test_cancel_by_id_for_the_panel_and_unknown_raises(store: JsonReminderStore) -> None:
     await store.put(Reminder("r1", "x", WALL, ReminderKind.ALARM))
-    assert await CancelReminder(store).execute({"id": "r1"}, "k") == "r1 cancelado"
+    assert await CancelReminder(store, wall).execute({"id": "r1"}, "k") == "r1 cancelado"
     assert await store.all() == ()
     with pytest.raises(ReminderNotFoundError):
-        await CancelReminder(store).execute({"id": "r1"}, "k")
+        await CancelReminder(store, wall).execute({"id": "r1"}, "k")
+
+
+@pytest.mark.unit
+async def test_cancel_by_subject_ignores_accents_and_calendar_warnings(
+    store: JsonReminderStore,
+) -> None:
+    await store.put(Reminder("r1", "Tomar remédio", WALL, ReminderKind.REMINDER))
+    await store.put(
+        Reminder("cal-e1-1", "Daqui a 10 minutos: remedio", WALL, ReminderKind.REMINDER)
+    )
+    out = await CancelReminder(store, wall).execute({"text": "remedio"}, "k")
+    assert out == "cancelado: Tomar remédio"
+    assert [r.id for r in await store.all()] == ["cal-e1-1"]
+    with pytest.raises(ReminderNotFoundError):
+        await CancelReminder(store, wall).execute({"text": "remedio"}, "k")
+
+
+@pytest.mark.unit
+async def test_cancel_same_subject_twice_asks_for_the_time(store: JsonReminderStore) -> None:
+    await store.put(Reminder("r1", "remédio", WALL, ReminderKind.REMINDER))
+    await store.put(Reminder("r2", "remédio", WALL + timedelta(hours=8), ReminderKind.REMINDER))
+    cancel = CancelReminder(store, wall)
+    with pytest.raises(ToolArgumentError, match="mais de um lembrete"):
+        await cancel.execute({"text": "remédio"}, "k")
+    evening = f"{(WALL + timedelta(hours=8)).astimezone(wall().tzinfo):%H:%M}"
+    await cancel.execute({"text": "remédio", "time": evening}, "k")
+    assert [r.id for r in await store.all()] == ["r1"]
 
 
 @pytest.mark.unit

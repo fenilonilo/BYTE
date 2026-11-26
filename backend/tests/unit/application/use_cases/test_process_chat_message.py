@@ -116,7 +116,7 @@ async def test_timeout_raises_agent_error() -> None:
         await chat.execute(CID, "oi", None)
 
 
-DELETE = '{"event_id": "evt-1"}'
+DELETE = '{"title": "dentista", "date": "2026-10-06"}'
 
 
 @pytest.mark.unit
@@ -132,14 +132,14 @@ async def test_confirmation_round_trip_across_two_requests() -> None:
     await seed_event(world.calendar)
 
     first = await world.chat.execute(CID, "apaga o dentista", None)
-    assert first.pending_summary == "Apagar o evento evt-1"
+    assert first.pending_summary == 'Apagar o evento "dentista" de 06/10'
     assert len(await events_on_day(world.calendar)) == 1
 
     second = await world.chat.execute(CID, "sim", None)
     assert second.pending_summary is None
     assert await events_on_day(world.calendar) == ()
     system_prompt = world.model.calls[2][0][0].content
-    assert "Apagar o evento evt-1" in system_prompt
+    assert 'Apagar o evento "dentista" de 06/10' in system_prompt
 
 
 @pytest.mark.unit
@@ -177,7 +177,7 @@ async def test_the_model_cannot_confirm_in_the_same_request() -> None:
     reply = await world.chat.execute(CID, "apaga o dentista", None)
 
     assert len(await events_on_day(world.calendar)) == 1
-    assert reply.pending_summary == "Apagar o evento evt-1"
+    assert reply.pending_summary == 'Apagar o evento "dentista" de 06/10'
     refused: ModelMessage = world.model.calls[2][0][-1]
     assert refused.content.startswith("erro: aguarde")
 

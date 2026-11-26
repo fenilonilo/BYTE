@@ -59,7 +59,7 @@ filter (`segment` omitted or `auto` = all tools; unknown segment = `404`).
 |---|---|---|
 | `home` | Lights (Tuya, local network) and the air conditioner (LG ThinQ) | `LightPort`, `ClimatePort` |
 | `music` | Spotify playback on a Spotify Connect device | `MusicPort` |
-| `agenda` | Events (Google Calendar), reminders and alarms | `CalendarPort`, `ReminderStorePort` |
+| `agenda` | Events (Google Calendar), reminders and alarms, named by title (never by id), and the owner's routine (`BYTE_ROUTINE_PATH`, read on demand) | `CalendarPort`, `ReminderStorePort` |
 | `finance` | Monthly expenses, bills (Google Sheets) | `ExpensesPort` |
 | `weather` | Current weather and forecast for the home city or any city (Open-Meteo) | `WeatherPort` |
 | `projects` | Owner's programming projects: RAG over their `CLAUDE.md`; open/close `claude` in the panel terminal; hand a task to Lynus (`start_lynus`, `lynus_status`) | `KnowledgeStorePort`, `EmbedderPort`, `DocumentSourcePort`, `ProjectTerminalPort` |

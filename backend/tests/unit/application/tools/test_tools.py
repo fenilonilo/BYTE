@@ -10,6 +10,7 @@ from app.adapters.memory.in_memory_climate import InMemoryClimate
 from app.adapters.memory.in_memory_expenses import InMemoryExpenses
 from app.adapters.memory.in_memory_light import InMemoryLight
 from app.adapters.memory.in_memory_music import InMemoryMusic
+from app.application.tools.agenda import ReadRoutine
 from app.application.tools.args import (
     int_arg,
     opt_bool,
@@ -24,6 +25,7 @@ from app.application.tools.climate import describe_climate
 from app.domain.climate import ClimateMode
 from app.domain.exceptions import (
     ClimateError,
+    EventNotFoundError,
     LightError,
     MusicError,
     ToolArgumentError,
@@ -66,7 +68,7 @@ async def run(
 
 
 @pytest.mark.unit
-def test_catalog_has_sixteen_tools_in_four_segments(registry: Registry[Tool]) -> None:
+def test_catalog_has_seventeen_tools_in_four_segments(registry: Registry[Tool]) -> None:
     specs = [t.spec for t in registry.values()]
     assert {s.name for s in specs} == {
         "list_lights",
@@ -82,6 +84,7 @@ def test_catalog_has_sixteen_tools_in_four_segments(registry: Registry[Tool]) ->
         "queue_music",
         "list_events",
         "create_event",
+        "update_event",
         "delete_event",
         "add_expense",
         "month_total",
@@ -310,10 +313,50 @@ async def test_agenda_tools(registry: Registry[Tool]) -> None:
     first = await run(registry, "create_event", EVENT, "same-key")
     assert await run(registry, "create_event", EVENT, "same-key") == first
     listed = await run(registry, "list_events", {"date": "2026-10-06"})
-    assert listed.count("dentista") == 1
-    assert "evt-1" in listed
-    assert await run(registry, "delete_event", {"event_id": "evt-1"}) == "Evento evt-1 apagado"
+    assert listed == "15:00 dentista (60 min)"  # no ids: the model would read them aloud
+    deleted = await run(registry, "delete_event", {"title": "Dentista", "date": "2026-10-06"})
+    assert deleted == "Evento apagado: 06/10 15:00 dentista"
     assert await run(registry, "list_events", {"date": "2026-10-06"}) == "nenhum evento"
+
+
+@pytest.mark.unit
+async def test_panel_still_deletes_by_id(registry: Registry[Tool]) -> None:
+    await run(registry, "create_event", EVENT)
+    assert await run(registry, "delete_event", {"event_id": "evt-1", "title": "dentista"}) == (
+        "Evento apagado: 06/10 15:00 dentista"
+    )
+
+
+@pytest.mark.unit
+async def test_update_moves_an_event_found_by_name(registry: Registry[Tool]) -> None:
+    await run(registry, "create_event", {**EVENT, "title": "Consulta no dentista"})
+    args = {"title": "dentista", "date": "2026-10-06", "new_start": "2026-10-07T09:30:00+00:00"}
+    assert await run(registry, "update_event", args) == (
+        "Evento atualizado: 07/10 09:30 Consulta no dentista (60 min)"
+    )
+    assert await run(registry, "list_events", {"date": "2026-10-06"}) == "nenhum evento"
+
+
+@pytest.mark.unit
+async def test_same_name_twice_asks_for_the_time(registry: Registry[Tool]) -> None:
+    await run(registry, "create_event", {**EVENT, "title": "academia"}, "k1")
+    await run(
+        registry,
+        "create_event",
+        {**EVENT, "title": "Academia", "start": "2026-10-06T19:00:00+00:00"},
+        "k2",
+    )
+    find = {"title": "academia", "date": "2026-10-06"}
+    with pytest.raises(ToolArgumentError, match="15:00 academia; 06/10 19:00 Academia"):
+        await registry.get("update_event").execute({**find, "new_duration_minutes": 30}, "k")
+    out = await run(registry, "update_event", {**find, "time": "19:00", "new_duration_minutes": 30})
+    assert out == "Evento atualizado: 06/10 19:00 Academia (30 min)"
+
+
+@pytest.mark.unit
+async def test_unknown_event_name_raises(registry: Registry[Tool]) -> None:
+    with pytest.raises(EventNotFoundError):
+        await registry.get("delete_event").execute({"title": "x", "date": "2026-10-06"}, "k")
 
 
 @pytest.mark.unit
@@ -347,8 +390,10 @@ async def test_finance_tools_and_idempotency(registry: Registry[Tool]) -> None:
 def test_confirmation_summaries_come_from_code(registry: Registry[Tool]) -> None:
     summary = registry.get("add_expense").summarize({**EXPENSE, "amount_cents": 12345})
     assert summary == "Registrar gasto de R$ 123,45 em mercado: feira"
-    delete = registry.get("delete_event").summarize({"event_id": "evt-1"})
-    assert delete == "Apagar o evento evt-1"
+    delete = registry.get("delete_event").summarize({"title": "dentista", "date": "2026-10-06"})
+    assert delete == 'Apagar o evento "dentista" de 06/10'
+    panel = registry.get("delete_event").summarize({"event_id": "evt-1", "title": "Dentista"})
+    assert panel == 'Apagar o evento "Dentista"'
 
 
 @pytest.mark.unit
@@ -391,3 +436,9 @@ def test_optional_argument_helpers_validate_what_is_present() -> None:
             bad()
     with pytest.raises(ToolArgumentError, match="cool, dry, fan, auto"):
         opt_enum({"a": "heat"}, "a", ClimateMode)
+
+
+@pytest.mark.unit
+async def test_read_routine_returns_the_text_or_says_there_is_none() -> None:
+    assert await ReadRoutine(lambda: "06:30 acordar\n").execute({}, "k") == "06:30 acordar"
+    assert await ReadRoutine(lambda: "  ").execute({}, "k") == "rotina não cadastrada"

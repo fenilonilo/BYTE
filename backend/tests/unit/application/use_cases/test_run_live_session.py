@@ -74,7 +74,7 @@ async def ask_to_delete_the_event(world: LiveWorld) -> None:
     user_says(world, "apaga o dentista")
     world.session.push(
         ResponseStarted(),
-        ResponseDone(calls=(call("delete_event", '{"event_id": "evt-1"}'),)),
+        ResponseDone(calls=(call("delete_event", '{"title": "dentista", "date": "2026-10-06"}'),)),
     )
     await eventually(lambda: len(world.session.tool_results) == 1)
     assert "needs_confirmation" in world.session.tool_results[0][0].output
@@ -224,7 +224,7 @@ async def test_confirmation_waits_for_the_transcript_then_runs_the_tool() -> Non
     world.session.push(UserTranscript("u2", "sim"))
     await eventually(lambda: len(world.session.tool_results) == 2)
 
-    assert world.session.tool_results[1][0].output == "Evento evt-1 apagado"
+    assert world.session.tool_results[1][0].output == "Evento apagado: 06/10 15:00 dentista"
     assert await events_on_day(world.calendar) == ()
     await finish(world, task)
 

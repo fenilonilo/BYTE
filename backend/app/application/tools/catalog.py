@@ -3,7 +3,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from app.application.registry import Registry
-from app.application.tools.agenda import CreateEvent, DeleteEvent, ListEvents
+from app.application.tools.agenda import (
+    CreateEvent,
+    DeleteEvent,
+    ListEvents,
+    ReadRoutine,
+    UpdateEvent,
+)
 from app.application.tools.climate import ListClimates, SetClimate
 from app.application.tools.finance import AddExpense, MonthTotal
 from app.application.tools.lights import ListLights, SetLight
@@ -55,13 +61,15 @@ def build_tool_registry(
     session: ProjectSession | None = None,
     weather: tuple[WeatherPort, WeatherDisplay] | None = None,
     lynus: Lynus | None = None,
+    routine: Callable[[], str] | None = None,
 ) -> Registry[Tool]:
     """`reminders` is the store plus the owner's wall clock; without it there are no reminders.
 
     `knowledge` is the index, the embedder and the project names; without it, no projects.
     `session` is the project terminal; without it, nothing opens a project.
     `weather` is the forecast source plus what the panel shows; without it, no weather.
-    `lynus` is the agent that drives Claude Code; without it, nothing hands it a task."""
+    `lynus` is the agent that drives Claude Code; without it, nothing hands it a task.
+    `routine` reads the owner's routine text; without it, there is no routine."""
     known = known or KnownUris()
     registry: Registry[Tool] = Registry()
     tools: tuple[Tool, ...] = (
@@ -78,13 +86,20 @@ def build_tool_registry(
         QueueMusic(music, known),
         ListEvents(calendar),
         CreateEvent(calendar),
+        UpdateEvent(calendar),
         DeleteEvent(calendar),
         AddExpense(expenses),
         MonthTotal(expenses),
     )
     if reminders is not None:
         store, clock = reminders
-        tools += (CreateReminder(store, clock), ListReminders(store, clock), CancelReminder(store))
+        tools += (
+            CreateReminder(store, clock),
+            ListReminders(store, clock),
+            CancelReminder(store, clock),
+        )
+    if routine is not None:
+        tools += (ReadRoutine(routine),)
     if knowledge is not None:
         tools += (SearchProjects(*knowledge),)
     if session is not None:

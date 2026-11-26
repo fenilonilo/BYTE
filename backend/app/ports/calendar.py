@@ -24,5 +24,11 @@ class CalendarPort(ABC):
         """Raises EventNotFoundError for an unknown id."""
 
     @abstractmethod
+    async def update_event(
+        self, event_id: str, title: str, start: datetime, duration_minutes: int
+    ) -> CalendarEvent:
+        """Replace title, start and duration. Raises EventNotFoundError for an unknown id."""
+
+    @abstractmethod
     async def delete_event(self, event_id: str) -> None:
         """Raises EventNotFoundError for an unknown id."""
