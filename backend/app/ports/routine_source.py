@@ -19,3 +19,7 @@ class RoutineSourcePort(ABC):
     @abstractmethod
     async def tasks(self, start: date, end: date) -> tuple[RoutineTask, ...]:
         """Tasks dated from `start` up to, not including, `end`. Raises RoutineSourceError."""
+
+    @abstractmethod
+    async def aclose(self) -> None:
+        """Release the connection pool at shutdown."""

@@ -29,6 +29,9 @@ class FakeNotion(RoutineSourcePort):
         self.windows.append((start, end))
         return (GO,)
 
+    async def aclose(self) -> None:
+        return None
+
 
 @pytest.mark.unit
 async def test_sync_saves_this_and_next_week() -> None:
@@ -74,7 +77,7 @@ TASKS = (
 class WeekNotion(FakeNotion):
     async def tasks(self, start: date, end: date) -> tuple[RoutineTask, ...]:
         self.windows.append((start, end))
-        return tuple(t for t in TASKS if start <= t.day < end)
+        return tuple(t for t in reversed(TASKS) if start <= t.day < end)  # day order only
 
 
 @pytest.mark.unit
@@ -93,6 +96,8 @@ async def test_routine_tasks_filters_a_period_by_status_and_kind() -> None:
     assert furou == "qua 02/12 18:00 (40 min) Corrida C1 [Saúde, Furou] Mínimo: 15 min."
     go = await tool.execute({**week, "kind": "go", "status": "planejada"}, "k")
     assert go == "qua 02/12 19:00 (90 min) Go sqrt [Go, Planejada]"
+    both = await tool.execute({"date": "2026-12-02"}, "k")
+    assert [line[10:15] for line in both.splitlines()] == ["18:00", "19:00"]
     assert await tool.execute({"date": "2026-12-05"}, "k") == (
         "nenhuma task no Notion nesse período"
     )

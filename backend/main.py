@@ -26,6 +26,7 @@ from app.api.deps import (
     get_logger,
     get_lynus,
     get_music,
+    get_notion,
     get_project_session,
     get_reminder_hub,
     get_routine_sync,
@@ -122,6 +123,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         await session.aclose()  # never leave a claude process behind the server
     if (close := getattr(get_knowledge(), "aclose", None)) is not None:
         await close()
+    if (notion := get_notion()) is not None:
+        await notion.aclose()
 
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "frontend"

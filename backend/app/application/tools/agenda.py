@@ -35,6 +35,7 @@ ROUTINE = "rotina"
 NOTION_DOC = "rotina-notion.md"  # the Notion copy, beside the routine file
 ROUTINE_TOP_K = 3
 MAX_TASK_DAYS = 14
+MAX_TASK_LINE = 200  # notes run long; time, title, status and minimum come first
 
 # The model names an event the way the owner does: title, day and maybe the time. Ids stay in
 # code, so the model never reads them aloud nor asks the owner for one.
@@ -224,4 +225,6 @@ class RoutineTasks(Tool):
             if (status is None or matches(status, t.status))
             and (kind is None or matches(kind, t.kind))
         ]
-        return "\n".join(task_line(t)[2:] for t in tasks) or "nenhuma task no Notion nesse período"
+        tasks.sort(key=lambda t: (t.day, t.start))  # Notion sorts by day only
+        lines = (task_line(t)[2:][:MAX_TASK_LINE] for t in tasks)
+        return "\n".join(lines) or "nenhuma task no Notion nesse período"
