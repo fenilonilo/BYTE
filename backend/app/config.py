@@ -76,7 +76,7 @@ class Settings(BaseSettings):
     google_calendar_id: str = "primary"
     # Reminders: kept in a JSON file; spoken with a local Piper voice (.onnx), beep-only if unset.
     reminders_path: str = "data/reminders.json"
-    routine_path: str = "data/rotina.md"  # the owner's routine, free text, read on demand
+    routine_path: str = "data/rotina.md"  # the owner's routine, Markdown, in the vector index
     piper_model: str | None = None
     # Weather (Spec 6): the home city, "Cidade, UF". Open-Meteo needs no key.
     weather_home: str = "Goiânia, GO"

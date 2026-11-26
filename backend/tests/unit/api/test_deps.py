@@ -110,10 +110,33 @@ def which(found: str | None) -> Callable[[str], str | None]:
 
 
 @pytest.mark.unit
-def test_no_projects_means_no_project_tools_session_or_indexer() -> None:
+def test_no_projects_means_no_project_tools_session_or_indexer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(deps, "routine_indexed", lambda: False)
     assert deps.get_project_session() is None
     assert deps.get_indexer() is None
     assert "search_projects" not in {t.spec.name for t in deps.get_tools().values()}
+
+
+@pytest.mark.unit
+def test_the_routine_is_indexed_and_searchable_without_projects() -> None:
+    indexer = deps.get_indexer()
+    assert indexer is not None
+    assert [(p.name, p.docs) for p in indexer._projects] == [("rotina", ("rotina.md",))]
+    names = {t.spec.name for t in deps.get_tools().values()}
+    assert "search_routine" in names
+    assert "search_projects" not in names
+
+
+@pytest.mark.unit
+def test_no_embedder_means_no_routine(monkeypatch: pytest.MonkeyPatch) -> None:
+    def missing() -> None:
+        raise deps.ConfigError("no fastembed")
+
+    monkeypatch.setattr(deps, "get_embedder", missing)
+    assert deps.routine_indexed() is False
+    assert "search_routine" not in {t.spec.name for t in deps.get_tools().values()}
 
 
 @pytest.mark.unit

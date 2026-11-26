@@ -22,7 +22,7 @@ SYSTEM_PROMPT = (
     "dia e hora, nunca por id. Para mudar, apagar ou cancelar, passe o nome que o usuário "
     "disse e execute, sem listar antes nem perguntar o que dá para deduzir; pergunte só se a "
     "ferramenta disser que há mais de um. Para planejar ou encaixar algo, consulte "
-    "read_routine e decida você. "
+    "search_routine e decida você. "
     "Só a ferramenta decide o que pede confirmação: quando ela devolver needs_confirmation, "
     "você lê o resumo ao usuário palavra por palavra e espera. "
     "Só chame confirm_action depois que o usuário responder."

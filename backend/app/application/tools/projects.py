@@ -68,17 +68,25 @@ class SearchProjects(Tool):
         if project is not None:
             _known(self._names, project)
         (vector,) = await self._embedder.embed([query])
-        hits = await self._store.search(vector, self._embedder.model, TOP_K, project)
-        if not hits:
-            return "nada encontrado nos projetos"
-        budget = MAX_CHARS - len(STOP) - 1
-        out = _block(hits[0])[:budget]
-        for hit in hits[1:]:
-            joined = f"{out}\n{_block(hit)}"
-            if len(joined) > budget:
-                break
-            out = joined
-        return f"{out}\n{STOP}"
+        # the routine shares the index (search_routine): over-fetch, then keep project chunks
+        k = TOP_K if project is not None else TOP_K * 3
+        hits = await self._store.search(vector, self._embedder.model, k, project)
+        mine = [h for h in hits if h.chunk.ref.project in self._names][:TOP_K]
+        return render_hits(mine) or "nada encontrado nos projetos"
+
+
+def render_hits(hits: Sequence[SearchHit]) -> str:
+    """The chunks, best first, within MAX_CHARS, closed by STOP; empty without hits."""
+    if not hits:
+        return ""
+    budget = MAX_CHARS - len(STOP) - 1
+    out = _block(hits[0])[:budget]
+    for hit in hits[1:]:
+        joined = f"{out}\n{_block(hit)}"
+        if len(joined) > budget:
+            break
+        out = joined
+    return f"{out}\n{STOP}"
 
 
 class OpenProject(Tool):

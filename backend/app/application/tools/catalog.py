@@ -7,7 +7,7 @@ from app.application.tools.agenda import (
     CreateEvent,
     DeleteEvent,
     ListEvents,
-    ReadRoutine,
+    SearchRoutine,
     UpdateEvent,
 )
 from app.application.tools.climate import ListClimates, SetClimate
@@ -61,7 +61,7 @@ def build_tool_registry(
     session: ProjectSession | None = None,
     weather: tuple[WeatherPort, WeatherDisplay] | None = None,
     lynus: Lynus | None = None,
-    routine: Callable[[], str] | None = None,
+    routine: tuple[KnowledgeStorePort, EmbedderPort] | None = None,
 ) -> Registry[Tool]:
     """`reminders` is the store plus the owner's wall clock; without it there are no reminders.
 
@@ -69,7 +69,7 @@ def build_tool_registry(
     `session` is the project terminal; without it, nothing opens a project.
     `weather` is the forecast source plus what the panel shows; without it, no weather.
     `lynus` is the agent that drives Claude Code; without it, nothing hands it a task.
-    `routine` reads the owner's routine text; without it, there is no routine."""
+    `routine` is the index holding the owner's routine; without it, there is no routine."""
     known = known or KnownUris()
     registry: Registry[Tool] = Registry()
     tools: tuple[Tool, ...] = (
@@ -99,7 +99,7 @@ def build_tool_registry(
             CancelReminder(store, clock),
         )
     if routine is not None:
-        tools += (ReadRoutine(routine),)
+        tools += (SearchRoutine(*routine),)
     if knowledge is not None:
         tools += (SearchProjects(*knowledge),)
     if session is not None:

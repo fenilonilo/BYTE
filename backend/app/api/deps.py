@@ -37,6 +37,7 @@ from app.application.pending_actions import PendingActionStore
 from app.application.project_session import ProjectSession
 from app.application.reminder_hub import ReminderHub
 from app.application.tool_runner import ToolRunner
+from app.application.tools.agenda import ROUTINE
 from app.application.tools.catalog import build_tool_registry
 from app.application.tools.music import KnownUris
 from app.application.use_cases.process_chat_message import ProcessChatMessage
@@ -44,6 +45,7 @@ from app.application.use_cases.run_live_session import LiveLimits, RunLiveSessio
 from app.application.weather_display import WeatherDisplay
 from app.config import Settings, load_settings
 from app.domain.exceptions import ConfigError, SpeechError
+from app.domain.projects import Project
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -172,14 +174,6 @@ def get_expenses() -> ExpensesPort:
 
 
 @lru_cache
-def read_routine() -> str:
-    """Read per call, so an edit to the file takes effect without a restart."""
-    try:
-        return Path(get_settings().routine_path).read_text(encoding="utf-8")
-    except OSError:
-        return ""
-
-
 def get_reminder_store() -> ReminderStorePort:
     return JsonReminderStore(Path(get_settings().reminders_path))
 
@@ -252,8 +246,22 @@ def get_knowledge() -> KnowledgeStorePort:
 
 
 @lru_cache
+def routine_indexed() -> bool:
+    """The routine rides on the project index; without the embed extra there is no routine."""
+    try:
+        get_embedder()
+    except ConfigError:
+        get_logger().warning("routine.unavailable", reason="no_embedder")
+        return False
+    return True
+
+
+@lru_cache
 def get_indexer() -> KnowledgeIndexer | None:
     projects = get_settings().project_list()
+    if routine_indexed():
+        path = Path(get_settings().routine_path)
+        projects += (Project(ROUTINE, str(path.parent), (path.name,)),)
     if not projects:
         return None
     return KnowledgeIndexer(
@@ -365,7 +373,7 @@ def get_tools() -> Registry[Tool]:
         session=get_project_session(),
         weather=(get_weather(), get_weather_display()),
         lynus=get_lynus(),
-        routine=read_routine,
+        routine=(get_knowledge(), get_embedder()) if routine_indexed() else None,
     )
 
 

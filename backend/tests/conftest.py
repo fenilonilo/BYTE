@@ -34,6 +34,7 @@ _CACHED = (
     deps.get_chat_model,
     deps.get_live_slot,
     deps.get_live_port,
+    deps.routine_indexed,
 )
 
 

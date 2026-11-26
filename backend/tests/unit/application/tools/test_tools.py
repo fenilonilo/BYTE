@@ -10,7 +10,6 @@ from app.adapters.memory.in_memory_climate import InMemoryClimate
 from app.adapters.memory.in_memory_expenses import InMemoryExpenses
 from app.adapters.memory.in_memory_light import InMemoryLight
 from app.adapters.memory.in_memory_music import InMemoryMusic
-from app.application.tools.agenda import ReadRoutine
 from app.application.tools.args import (
     int_arg,
     opt_bool,
@@ -436,9 +435,3 @@ def test_optional_argument_helpers_validate_what_is_present() -> None:
             bad()
     with pytest.raises(ToolArgumentError, match="cool, dry, fan, auto"):
         opt_enum({"a": "heat"}, "a", ClimateMode)
-
-
-@pytest.mark.unit
-async def test_read_routine_returns_the_text_or_says_there_is_none() -> None:
-    assert await ReadRoutine(lambda: "06:30 acordar\n").execute({}, "k") == "06:30 acordar"
-    assert await ReadRoutine(lambda: "  ").execute({}, "k") == "rotina não cadastrada"

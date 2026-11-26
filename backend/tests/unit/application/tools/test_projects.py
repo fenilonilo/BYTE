@@ -6,6 +6,7 @@ import pytest
 
 from app.adapters.memory.in_memory_knowledge import InMemoryKnowledge
 from app.application.project_session import ProjectSession
+from app.application.tools.agenda import ROUTINE, SearchRoutine
 from app.application.tools.projects import STOP, CloseProject, OpenProject, SearchProjects
 from app.domain.exceptions import UnknownProjectError
 from app.domain.knowledge import HEADING_SEPARATOR as SEP, Chunk, DocumentRef
@@ -16,6 +17,7 @@ from tests.fakes.terminal import FakeTerminal
 
 BYTE = DocumentRef("Byte", "CLAUDE.md")
 FIN = DocumentRef("FinFlow", "CLAUDE.md")
+ROTINA = DocumentRef(ROUTINE, "rotina.md")
 
 
 async def store_with(*items: tuple[DocumentRef, str, str]) -> InMemoryKnowledge:
@@ -125,3 +127,22 @@ def test_open_and_close_are_panel_only_without_confirmation() -> None:
         assert not spec.requires_confirmation
         assert spec.segment == "projects"
     assert (open_.spec.name, close.spec.name) == ("open_project", "close_project")
+
+
+@pytest.mark.unit
+async def test_project_search_never_returns_the_routine() -> None:
+    store = await store_with((ROTINA, "Corrida", "18:00"), (BYTE, "A", "byte"))
+    assert await tool(store).execute({"query": "pergunta"}, "k") == f"[Byte{SEP}A] byte\n{STOP}"
+
+
+@pytest.mark.unit
+async def test_routine_search_returns_only_routine_chunks() -> None:
+    store = await store_with((ROTINA, "Corrida", "seg/qua/sex 18:00"), (BYTE, "A", "byte"))
+    out = await SearchRoutine(store, FakeEmbedder()).execute({"query": "pergunta"}, "k")
+    assert out == f"[{ROUTINE}{SEP}Corrida] seg/qua/sex 18:00\n{STOP}"
+
+
+@pytest.mark.unit
+async def test_routine_search_without_an_indexed_routine() -> None:
+    out = await SearchRoutine(InMemoryKnowledge(), FakeEmbedder()).execute({"query": "x"}, "k")
+    assert out == "rotina não cadastrada"

@@ -13,14 +13,22 @@ from app.application.tools.args import (
     opt_str,
     str_arg,
 )
+from app.application.tools.projects import render_hits
 from app.domain.exceptions import EventNotFoundError, ToolArgumentError
 from app.domain.tools import ToolSpec
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Mapping
 
     from app.domain.world import CalendarEvent
     from app.ports.calendar import CalendarPort
+    from app.ports.embedder import EmbedderPort
+    from app.ports.knowledge import KnowledgeStorePort
+
+# The routine file is indexed with the project documents under this reserved project name, so
+# the model gets the few chunks that answer it instead of the whole file.
+ROUTINE = "rotina"
+ROUTINE_TOP_K = 3
 
 # The model names an event the way the owner does: title, day and maybe the time. Ids stay in
 # code, so the model never reads them aloud nor asks the owner for one.
@@ -153,16 +161,22 @@ class DeleteEvent(Tool):
         return f'Apagar o evento "{title}" de {day:%d/%m}' + (f" às {time}" if time else "")
 
 
-class ReadRoutine(Tool):
+class SearchRoutine(Tool):
     spec = ToolSpec(
-        name="read_routine",
-        description="Lê a rotina do usuário (horários, hábitos, prioridades) para planejar o dia.",
-        parameters=object_schema({}),
+        name="search_routine",
+        description=(
+            "Busca na rotina do usuário (horários fixos, estudos, treinos, o que está pausado). "
+            "Use antes de planejar ou encaixar algo. Uma busca basta."
+        ),
+        parameters=object_schema({"query": ("string", "O que procurar, ex.: corrida hoje.")}),
         segment="agenda",
     )
 
-    def __init__(self, load: Callable[[], str]) -> None:
-        self._load = load
+    def __init__(self, store: KnowledgeStorePort, embedder: EmbedderPort) -> None:
+        self._store = store
+        self._embedder = embedder
 
     async def execute(self, args: Mapping[str, object], key: str) -> str:
-        return self._load().strip() or "rotina não cadastrada"
+        (vector,) = await self._embedder.embed([str_arg(args, "query")])
+        hits = await self._store.search(vector, self._embedder.model, ROUTINE_TOP_K, ROUTINE)
+        return render_hits(hits) or "rotina não cadastrada"
