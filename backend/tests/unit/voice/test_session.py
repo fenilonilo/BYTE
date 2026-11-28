@@ -50,6 +50,7 @@ class Rig:
             clock=self.clock,
             log=self.log,
             config=config or SessionConfig(),
+            ringing=lambda: self.ringing,
             interrupt=lambda: self.ringing,
             save_clip=self._save_clip,
         )
@@ -421,6 +422,26 @@ async def test_wake_word_while_an_alarm_rings_only_stops_it() -> None:
     assert rig.session.state == "idle"
     assert rig.sockets == []
     assert rig.detector.resets == 1
+
+
+async def test_one_frame_is_enough_to_stop_an_alarm() -> None:
+    rig = Rig(SessionConfig(threshold=0.5, patience=3))
+    rig.ringing = True
+    await feed(rig, 0.9)
+    assert rig.detector.resets == 1
+    assert rig.sockets == []
+
+
+async def test_a_session_just_ended_does_not_make_a_ringing_alarm_deaf() -> None:
+    rig = Rig(SessionConfig(cooldown_seconds=2.0))
+    await rig.go_live()
+    rig.socket.end()
+    await settle()
+    resets = rig.detector.resets
+    rig.ringing = True
+    await rig.wake()
+    assert rig.detector.resets == resets + 1
+    assert len(rig.sockets) == 1
 
 
 # ---------------------------------------------------------------- false-wake guards and logs

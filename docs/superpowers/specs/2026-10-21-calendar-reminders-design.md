@@ -126,7 +126,8 @@ connection replaces the old one (close code 4000).
 - `voice/notifications.py`: keeps the link open, reconnects every 5 s on failure.
 - Plays a reminder (two-tone chime + speech) only while `VoiceSession` is idle; queues
   otherwise. Ack after it finishes playing.
-- Alarm: beep + speech, pause, repeat, until the wake word is heard; then ack. The wake word
+- Alarm: beep (message on every 4th ring), 4 s pause to hear the owner, repeat, until the wake
+  word is heard (one frame is enough while ringing); then ack. The wake word
   while ringing stops the alarm and does **not** open a live session. Safety cap: rings at
   most 5 minutes, then stops and acks *(my call)*.
 - Beeps are generated with numpy; no audio assets.

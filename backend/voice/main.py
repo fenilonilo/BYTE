@@ -71,6 +71,7 @@ async def run() -> None:
                 speech_rms=settings.speech_rms,
                 preroll_seconds=settings.clip_seconds,
             ),
+            ringing=lambda: notifier.ringing,
             interrupt=notifier.stop,
             save_clip=clips.save,
         )
