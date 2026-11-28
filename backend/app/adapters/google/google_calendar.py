@@ -154,6 +154,14 @@ class GoogleCalendar(CalendarPort):
             raise EventNotFoundError(f"Unknown event: {event_id!r}")
         return parse_event(data, self._tz)
 
+    async def update_event(
+        self, event_id: str, title: str, start: datetime, duration_minutes: int
+    ) -> CalendarEvent:
+        body = self._body("", title, start, duration_minutes)
+        del body["id"]
+        path = f"/{urllib.parse.quote(event_id, safe='')}"
+        return parse_event(await self._expect("PATCH", path, body=body), self._tz)
+
     async def delete_event(self, event_id: str) -> None:
         await self._expect("DELETE", f"/{urllib.parse.quote(event_id, safe='')}")
 

@@ -60,3 +60,14 @@ class CalendarPortContract(ABC):
         assert (await cal.get_event(event.id)).title == "dentista"
         with pytest.raises(EventNotFoundError):
             await cal.get_event("nope")
+
+    async def test_update_moves_event_and_unknown_raises(self) -> None:
+        cal = self.make()
+        event = await cal.create_event("k1", "dentista", at(15), 60)
+        later = at(10, date(2026, 10, 7))
+        moved = await cal.update_event(event.id, "dentista", later, 30)
+        assert (moved.id, moved.start, moved.duration_minutes) == (event.id, later, 30)
+        assert await cal.list_events(DAY) == ()
+        assert [e.title for e in await cal.list_events(date(2026, 10, 7))] == ["dentista"]
+        with pytest.raises(EventNotFoundError):
+            await cal.update_event("nope", "x", at(9), 30)

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import unicodedata
 from datetime import date, datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING
@@ -97,3 +98,15 @@ def opt_enum[E: StrEnum](args: Mapping[str, object], name: str, enum_type: type[
     except ValueError as exc:
         allowed = ", ".join(member.value for member in enum_type)
         raise ToolArgumentError(f"argumento {name!r} deve ser um de: {allowed}") from exc
+
+
+def _plain(text: str) -> str:
+    return "".join(
+        c for c in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(c)
+    ).strip()
+
+
+def matches(query: str, name: str) -> bool:
+    """The model says "o dentista" for an event titled "Dentista - Dr. Paulo": loose on purpose."""
+    q, n = _plain(query), _plain(name)
+    return bool(q and n) and (q in n or n in q)  # an empty name matches nothing

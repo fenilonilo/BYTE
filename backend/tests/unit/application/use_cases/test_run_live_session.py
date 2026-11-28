@@ -74,7 +74,7 @@ async def ask_to_delete_the_event(world: LiveWorld) -> None:
     user_says(world, "apaga o dentista")
     world.session.push(
         ResponseStarted(),
-        ResponseDone(calls=(call("delete_event", '{"event_id": "evt-1"}'),)),
+        ResponseDone(calls=(call("delete_event", '{"title": "dentista", "date": "2026-10-06"}'),)),
     )
     await eventually(lambda: len(world.session.tool_results) == 1)
     assert "needs_confirmation" in world.session.tool_results[0][0].output
@@ -224,7 +224,7 @@ async def test_confirmation_waits_for_the_transcript_then_runs_the_tool() -> Non
     world.session.push(UserTranscript("u2", "sim"))
     await eventually(lambda: len(world.session.tool_results) == 2)
 
-    assert world.session.tool_results[1][0].output == "Evento evt-1 apagado"
+    assert world.session.tool_results[1][0].output == "Evento apagado: 06/10 15:00 dentista"
     assert await events_on_day(world.calendar) == ()
     await finish(world, task)
 
@@ -321,6 +321,17 @@ async def test_idle_sessions_are_closed() -> None:
 
     assert world.transport.sent("closed")[0]["reason"] == "idle"
     assert world.session.closed is True
+
+
+@pytest.mark.unit
+async def test_idle_waits_until_a_long_answer_has_played() -> None:
+    world = LiveWorld(limits=LiveLimits(idle_seconds=0.05))
+    task = world.start()
+    world.session.push(AssistantAudio(data=bytes(14400), item_id="a1"))  # 0.3 s of speech
+    await asyncio.sleep(0.2)  # arrived at once, still playing: the session must stay open
+    assert not world.transport.sent("closed")
+    await asyncio.wait_for(task, timeout=1)
+    assert world.transport.sent("closed")[0]["reason"] == "idle"
 
 
 @pytest.mark.unit

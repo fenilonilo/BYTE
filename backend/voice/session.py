@@ -102,10 +102,12 @@ class VoiceSession:
         clock: Callable[[], float],
         log: LoggerPort,
         config: SessionConfig,
+        ringing: Callable[[], bool] = lambda: False,
         interrupt: Callable[[], bool] = lambda: False,
         save_clip: Callable[[bytes, float], str | None] = lambda _pcm, _score: None,
     ) -> None:
         self._detector = detector
+        self._ringing = ringing
         self._interrupt = interrupt
         self._save_clip = save_clip
         self._connect = connect
@@ -122,6 +124,7 @@ class VoiceSession:
         self._link: asyncio.Task[None] | None = None
         self._last_activity = 0.0
         self._unmute_at = 0.0
+        self._barged = False  # the owner cut Byte off: drop the rest of that answer
         self._idle_armed = False
         self._deaf_until = 0.0
         self._hits = 0
@@ -149,6 +152,9 @@ class VoiceSession:
                 return
             if self._interrupt():  # the wake word stopped an alarm: no conversation, no tokens
                 self._detector.reset()
+                self._hits = 0
+                self._peak = 0.0
+                self._log.info("voice.ring_stopped")
                 self._deaf_until = self._clock() + self._cfg.cooldown_seconds
             else:
                 self._open_link()
@@ -160,14 +166,18 @@ class VoiceSession:
             await self._relay(frame)
 
     def _heard_wake(self, score: float) -> bool:
-        """True once `patience` frames in a row score over the threshold, outside the cooldown."""
-        if self._clock() < self._deaf_until:
+        """True once `patience` frames in a row score over the threshold, outside the cooldown.
+
+        While an alarm rings one frame is enough and there is no cooldown: the ring masks the
+        phrase, and stopping it opens no session, so a false wake costs no tokens."""
+        ringing = self._ringing()
+        if not ringing and self._clock() < self._deaf_until:
             self._hits = 0
             return False
         if score > self._cfg.threshold:
             self._hits += 1
             self._peak = max(self._peak, score)
-            return self._hits >= self._cfg.patience
+            return self._hits >= (1 if ringing else self._cfg.patience)
         if self._hits:  # a near miss: how close it came tells whether the threshold is right
             self._log.info("voice.wake_rejected", frames=self._hits, score=round(self._peak, 3))
         self._hits = 0
@@ -211,7 +221,7 @@ class VoiceSession:
         self._last_activity = self._clock()
         if isinstance(message, bytes):
             self._idle_armed = False
-            if self._state == "live":
+            if self._state == "live" and not self._barged:
                 self._stats.agent_bytes += len(message)
                 self._speaker.play(message)
             return False
@@ -220,8 +230,10 @@ class VoiceSession:
         if kind == "ready":
             await self._go_live()
         elif kind == "interrupt":
+            self._barged = False
             await self._send_played()
         elif kind == "turn_done":
+            self._barged = False
             self._idle_armed = True
         elif kind == "transcript" and event.get("role") == "user":
             self._idle_armed = False
@@ -258,7 +270,10 @@ class VoiceSession:
     async def _relay(self, frame: bytes) -> None:
         now = self._clock()
         if self._muted():
-            # ponytail: half-duplex, no barge-in; upgrade to AEC or a headset with hardware AEC
+            # No AEC on this mic, so open speech over Byte would be its own echo: the wake word
+            # is the barge-in. ponytail: upgrade to AEC or a headset for plain talk-over.
+            if self._heard_wake(self._detector(frame)):
+                await self._barge_in()
             return
         self._hear(frame)
         if self._nobody_spoke(now):
@@ -271,6 +286,15 @@ class VoiceSession:
             return await self._close("idle_close")
         with contextlib.suppress(Exception):  # the receive loop sees a dead socket and ends us
             await self._send(upsample_16k_to_24k(frame))
+
+    async def _barge_in(self) -> None:
+        self._detector.reset()
+        self._barged = True
+        self._idle_armed = False
+        self._log.info("voice.barge_in")
+        with contextlib.suppress(Exception):  # the receive loop sees a dead socket and ends us
+            await self._send_played()
+        self._speaker.play(WAKE_CHIME)
 
     def _hear(self, frame: bytes) -> None:
         level = rms(frame)
@@ -312,6 +336,7 @@ class VoiceSession:
         self._buffer.clear()
         self._preroll.clear()  # the next clip must hold only audio heard while waiting
         self._unmute_at = 0.0
+        self._barged = False
         self._idle_armed = False
         self._speaker.clear()
         self._detector.reset()

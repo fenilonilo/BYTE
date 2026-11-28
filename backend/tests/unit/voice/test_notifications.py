@@ -96,13 +96,13 @@ async def test_alarm_rings_until_the_wake_word_stops_it() -> None:
     rig = Rig()
 
     def wake_on_third_ring() -> None:
-        if rig.speaker.played.count(BEEPS + SPEECH) == 3:
+        if len(rig.speaker.played) == 3 and rig.notifier.ringing:
             assert rig.notifier.stop()
 
     rig.hook = wake_on_third_ring
     rig.send("a1", "alarme")
     await rig.serve()
-    assert rig.speaker.played.count(BEEPS + SPEECH) == 3
+    assert len(rig.speaker.played) == 3
     assert rig.speaker.cleared == 1
     assert acks(rig) == ["a1"]
     assert not rig.notifier.stop()  # nothing playing any more
@@ -113,7 +113,44 @@ async def test_alarm_nobody_stops_gives_up_after_the_cap() -> None:
     rig = Rig(ring_seconds=RING_PAUSE_SECONDS * 4)
     rig.send("a1", "alarme")
     await rig.serve()
-    assert rig.speaker.played.count(BEEPS + SPEECH) == 4
+    assert len(rig.speaker.played) == 4
+    assert acks(rig) == ["a1"]
+
+
+@pytest.mark.unit
+async def test_alarm_says_its_message_only_every_few_rings() -> None:
+    rig = Rig(ring_seconds=RING_PAUSE_SECONDS * 5)
+    rig.send("a1", "alarme")
+    await rig.serve()
+    assert rig.speaker.played == [BEEPS + SPEECH, BEEPS, BEEPS, BEEPS, BEEPS + SPEECH]
+
+
+@pytest.mark.unit
+async def test_stopping_in_the_pause_ends_the_alarm_at_once() -> None:
+    rig = Rig()
+    start = rig.clock()
+
+    def wake() -> None:
+        rig.notifier.stop()
+
+    rig.hook = wake
+    rig.send("a1", "alarme")
+    await rig.serve()
+    assert rig.clock() - start < 1.0  # not a whole pause: the next wake must open a chat
+    assert not rig.notifier.ringing
+
+
+@pytest.mark.unit
+async def test_an_alarm_already_stopped_is_not_rung_again_when_its_ack_was_lost() -> None:
+    rig = Rig(ring_seconds=RING_PAUSE_SECONDS)
+    rig.send("a1", "alarme")
+    rig.socket.closed = True  # the link died while it rang
+    with pytest.raises(ConnectionError):
+        await rig.serve()
+    rig.socket = FakeSocket()
+    rig.send("a1", "alarme")  # unacked, so the server sends it again
+    await rig.serve()
+    assert len(rig.speaker.played) == 1
     assert acks(rig) == ["a1"]
 
 

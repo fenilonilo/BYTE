@@ -205,6 +205,7 @@ class LiveRun:
                 self.counts["audio_in"] += 1
                 await self._session.send_audio(frame)
             elif frame.get("type") == "played":
+                self._playing_until = 0.0  # the device stopped playing
                 await self._truncate(frame.get("audio_end_ms"))
 
     async def _truncate(self, audio_end_ms: object) -> None:
@@ -222,7 +223,10 @@ class LiveRun:
 
     async def _watch_idle(self) -> None:
         while True:
-            remaining = self._last_activity + self._limits.idle_seconds - self._now()
+            # the provider streams faster than real time: a long answer is still playing on the
+            # device long after its last chunk arrived, and that silence is not idle
+            since = max(self._last_activity, self._playing_until)
+            remaining = since + self._limits.idle_seconds - self._now()
             if remaining <= 0:
                 break
             await asyncio.sleep(remaining)

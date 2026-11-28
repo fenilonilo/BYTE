@@ -50,6 +50,7 @@ class Rig:
             clock=self.clock,
             log=self.log,
             config=config or SessionConfig(),
+            ringing=lambda: self.ringing,
             interrupt=lambda: self.ringing,
             save_clip=self._save_clip,
         )
@@ -198,6 +199,30 @@ async def test_mic_is_muted_while_speaking_and_for_the_echo_tail() -> None:
     assert len(rig.socket.audio()) == 1
 
 
+async def test_wake_word_over_byte_cuts_it_off_and_opens_the_mic() -> None:
+    rig = Rig(SessionConfig(echo_tail_seconds=0.3))
+    await rig.go_live()
+    rig.speaker.is_busy = True  # Byte is talking: plain speech is ignored as echo
+    await rig.session.on_frame(FRAME)
+    assert rig.socket.audio() == []
+    rig.detector.wake_next = True
+    await rig.session.on_frame(FRAME)  # "Ei Byte" over its voice
+    assert rig.speaker.cleared == 1
+    assert {"type": "played", "audio_end_ms": 1234} in rig.socket.events()
+    assert rig.speaker.played[-1] == WAKE_CHIME
+    rig.speaker.is_busy = False
+    rig.socket.push(b"\x01\x00" * 10)  # the rest of the cut answer still streams in
+    await settle()
+    assert rig.speaker.played[-1] == WAKE_CHIME
+    rig.clock.advance(0.4)
+    await rig.session.on_frame(FRAME)  # the owner's new request reaches the server
+    assert len(rig.socket.audio()) == 1
+    rig.socket.push({"type": "interrupt"})
+    rig.socket.push(b"\x02\x00")  # the next answer plays again
+    await settle()
+    assert rig.speaker.played[-1] == b"\x02\x00"
+
+
 async def test_interrupt_flushes_playback_and_reports_played_ms() -> None:
     rig = Rig()
     await rig.go_live()
@@ -253,7 +278,7 @@ async def test_agent_audio_disarms_idle() -> None:
     rig = Rig()
     await rig.go_live()
     await arm(rig)
-    rig.socket.push(b"")
+    rig.socket.push(b"\x01\x01")
     await settle()
     rig.clock.advance(20)
     await rig.session.on_frame(FRAME)
@@ -397,6 +422,26 @@ async def test_wake_word_while_an_alarm_rings_only_stops_it() -> None:
     assert rig.session.state == "idle"
     assert rig.sockets == []
     assert rig.detector.resets == 1
+
+
+async def test_one_frame_is_enough_to_stop_an_alarm() -> None:
+    rig = Rig(SessionConfig(threshold=0.5, patience=3))
+    rig.ringing = True
+    await feed(rig, 0.9)
+    assert rig.detector.resets == 1
+    assert rig.sockets == []
+
+
+async def test_a_session_just_ended_does_not_make_a_ringing_alarm_deaf() -> None:
+    rig = Rig(SessionConfig(cooldown_seconds=2.0))
+    await rig.go_live()
+    rig.socket.end()
+    await settle()
+    resets = rig.detector.resets
+    rig.ringing = True
+    await rig.wake()
+    assert rig.detector.resets == resets + 1
+    assert len(rig.sockets) == 1
 
 
 # ---------------------------------------------------------------- false-wake guards and logs

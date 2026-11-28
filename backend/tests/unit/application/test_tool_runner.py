@@ -294,16 +294,18 @@ async def test_adjusting_the_air_conditioner_without_switching_it_does_not_ask()
 @pytest.mark.unit
 async def test_end_to_end_with_the_real_agenda_tools() -> None:
     runner, pending, calendar, _ = real_tools_runner()
-    event = await seed_event(calendar)
+    await seed_event(calendar)
 
-    asked = await runner.run(call("delete_event", f'{{"event_id": "{event.id}"}}'), CID, None)
-    assert "Apagar o evento evt-1" in asked.output
+    asked = await runner.run(
+        call("delete_event", '{"title": "dentista", "date": "2026-10-06"}'), CID, None
+    )
+    assert 'Apagar o evento "dentista" de 06/10' in asked.output
     assert len(await events_on_day(calendar)) == 1
 
     pending.on_user_utterance(CID, "pode sim")
     done = await runner.run(call(CONFIRM_ACTION), CID, None)
 
-    assert done.output == "Evento evt-1 apagado"
+    assert done.output == "Evento apagado: 06/10 15:00 dentista"
     assert await events_on_day(calendar) == ()
 
 

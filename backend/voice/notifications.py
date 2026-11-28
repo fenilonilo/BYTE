@@ -21,7 +21,10 @@ if TYPE_CHECKING:
 RATE = 24_000
 ALARM = "alarme"
 RETRY_SECONDS = 5.0
-RING_PAUSE_SECONDS = 1.5
+# The detector scores a window of about 2 s and this mic has no AEC: in a 1.5 s pause every window
+# still held the ring, and the wake word was missed. 4 s fits reaction, phrase and a clean window.
+RING_PAUSE_SECONDS = 4.0
+SPEAK_EVERY = 4  # rings per spoken message: a beep alone leaves more time to hear the owner
 POLL_SECONDS = 0.1
 
 
@@ -61,10 +64,16 @@ class Notifier:
         self._ring_seconds = ring_seconds
         self._playing = False
         self._stopped = False
+        self._done: object = None  # last id played: not played again if its ack was lost
+
+    @property
+    def ringing(self) -> bool:
+        """A reminder or alarm is playing and nobody has silenced it yet."""
+        return self._playing and not self._stopped
 
     def stop(self) -> bool:
         """The wake word was heard: silence a playing reminder or alarm. True if one was."""
-        if not self._playing:
+        if not self.ringing:
             return False
         self._stopped = True
         self._speaker.clear()
@@ -87,8 +96,11 @@ class Notifier:
                 event = cast("dict[str, object]", json.loads(message))
                 header = event if event.get("type") == "reminder" else None
             elif header is not None:
-                await self._play(header.get("kind") == ALARM, message)
-                await ws.send(json.dumps({"type": "ack", "id": header.get("id")}))
+                rid = header.get("id")
+                if rid != self._done:
+                    await self._play(header.get("kind") == ALARM, message)
+                    self._done = rid
+                await ws.send(json.dumps({"type": "ack", "id": rid}))
                 header = None
 
     async def _play(self, alarm: bool, speech: bytes) -> None:
@@ -102,14 +114,20 @@ class Notifier:
                 return
             # safety cap: an alarm nobody stops must not ring all day
             deadline = self._clock() + self._ring_seconds
+            rings = 0
             while not self._stopped and self._clock() < deadline:
-                self._speaker.play(BEEPS + speech)
+                self._speaker.play(BEEPS + speech if rings % SPEAK_EVERY == 0 else BEEPS)
+                rings += 1
                 await self._drain()
-                await self._sleep(RING_PAUSE_SECONDS)
+                await self._pause(self._clock() + RING_PAUSE_SECONDS)
             self._log.info("voice.alarm_done", stopped=self._stopped)
         finally:
             self._playing = False
 
     async def _drain(self) -> None:
         while self._speaker.busy() and not self._stopped:
+            await self._sleep(POLL_SECONDS)
+
+    async def _pause(self, until: float) -> None:
+        while self._clock() < until and not self._stopped:
             await self._sleep(POLL_SECONDS)

@@ -76,6 +76,13 @@ class Settings(BaseSettings):
     google_calendar_id: str = "primary"
     # Reminders: kept in a JSON file; spoken with a local Piper voice (.onnx), beep-only if unset.
     reminders_path: str = "data/reminders.json"
+    routine_path: str = "data/rotina.md"  # the owner's routine, Markdown, in the vector index
+    # Notion (the weekly planning), copied next to the routine as rotina-notion.md. Needs an
+    # internal integration token shared with the Rotina page. Unset: no copy.
+    notion_token: SecretStr | None = None
+    notion_routine_page: str = ""
+    notion_tasks_db: str = ""
+    notion_sync_hours: float = Field(default=6.0, gt=0)
     piper_model: str | None = None
     # Weather (Spec 6): the home city, "Cidade, UF". Open-Meteo needs no key.
     weather_home: str = "Goiânia, GO"

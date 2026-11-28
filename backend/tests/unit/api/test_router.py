@@ -141,12 +141,12 @@ def test_content_at_the_limit_is_accepted() -> None:
 def test_pending_confirmation_summary_is_returned_verbatim() -> None:
     client, _ = make_client(
         [
-            tool_turn("delete_event", '{"event_id": "evt-1"}'),
+            tool_turn("delete_event", '{"title": "dentista", "date": "2026-10-06"}'),
             text_turn("Quer que eu desligue?"),
         ]
     )
     res = client.post(URL, json={"content": "apaga o dentista"}, headers=AUTH)
-    assert res.json()["pending_confirmation"] == {"summary": "Apagar o evento evt-1"}
+    assert res.json()["pending_confirmation"] == {"summary": 'Apagar o evento "dentista" de 06/10'}
 
 
 @pytest.mark.unit

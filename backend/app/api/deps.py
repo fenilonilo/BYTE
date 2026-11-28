@@ -25,6 +25,7 @@ from app.adapters.memory.in_memory_knowledge import InMemoryKnowledge
 from app.adapters.memory.in_memory_light import InMemoryLight
 from app.adapters.memory.in_memory_music import InMemoryMusic
 from app.adapters.memory.silent_speech import SilentSpeech
+from app.adapters.notion.notion_routine import NotionRoutine
 from app.adapters.openai.chat_model import OpenAIChatModel
 from app.adapters.openai.live_session import OpenAILiveSessionAdapter
 from app.api.live_slot import LiveSlot
@@ -36,7 +37,9 @@ from app.application.music_ducker import MusicDucker
 from app.application.pending_actions import PendingActionStore
 from app.application.project_session import ProjectSession
 from app.application.reminder_hub import ReminderHub
+from app.application.routine_sync import RoutineSync
 from app.application.tool_runner import ToolRunner
+from app.application.tools.agenda import NOTION_DOC, ROUTINE
 from app.application.tools.catalog import build_tool_registry
 from app.application.tools.music import KnownUris
 from app.application.use_cases.process_chat_message import ProcessChatMessage
@@ -44,6 +47,7 @@ from app.application.use_cases.run_live_session import LiveLimits, RunLiveSessio
 from app.application.weather_display import WeatherDisplay
 from app.config import Settings, load_settings
 from app.domain.exceptions import ConfigError, SpeechError
+from app.domain.projects import Project
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -64,6 +68,7 @@ if TYPE_CHECKING:
     from app.ports.logger import LoggerPort
     from app.ports.music import MusicPort
     from app.ports.reminders import ReminderStorePort
+    from app.ports.routine_source import RoutineSourcePort
     from app.ports.speech import SpeechPort
     from app.ports.weather import WeatherPort
 
@@ -244,8 +249,55 @@ def get_knowledge() -> KnowledgeStorePort:
 
 
 @lru_cache
+def routine_indexed() -> bool:
+    """The routine rides on the project index; without the embed extra there is no routine."""
+    try:
+        get_embedder()
+    except ConfigError:
+        get_logger().warning("routine.unavailable", reason="no_embedder")
+        return False
+    return True
+
+
+def _save_atomically(path: Path) -> Callable[[str], None]:
+    def save(text: str) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(text, encoding="utf-8")
+        tmp.replace(path)  # the indexer never reads half a file
+
+    return save
+
+
+@lru_cache
+def get_notion() -> RoutineSourcePort | None:
+    """The owner's Notion planning; off without the token and both ids."""
+    s = get_settings()
+    if s.notion_token is None or not (s.notion_routine_page and s.notion_tasks_db):
+        return None
+    # under the tool timeout, so a slow Notion reports a failure instead of "estado desconhecido"
+    timeout = min(10.0, s.tool_timeout_seconds * 0.8)
+    return NotionRoutine(
+        s.notion_token.get_secret_value(), s.notion_routine_page, s.notion_tasks_db, timeout
+    )
+
+
+@lru_cache
+def get_routine_sync() -> RoutineSync | None:
+    """Notion's weekly planning copied beside the routine; off without Notion or the index."""
+    source = get_notion()
+    if source is None or not routine_indexed():
+        return None
+    target = Path(get_settings().routine_path).with_name(NOTION_DOC)
+    return RoutineSync(source, _save_atomically(target), get_wall_clock(), get_logger())
+
+
+@lru_cache
 def get_indexer() -> KnowledgeIndexer | None:
     projects = get_settings().project_list()
+    if routine_indexed():
+        path = Path(get_settings().routine_path)
+        projects += (Project(ROUTINE, str(path.parent), (path.name, NOTION_DOC)),)
     if not projects:
         return None
     return KnowledgeIndexer(
@@ -357,6 +409,8 @@ def get_tools() -> Registry[Tool]:
         session=get_project_session(),
         weather=(get_weather(), get_weather_display()),
         lynus=get_lynus(),
+        routine=(get_knowledge(), get_embedder()) if routine_indexed() else None,
+        notion=get_notion(),
     )
 
 

@@ -165,3 +165,14 @@ async def test_token_failure_raises_calendar_error(monkeypatch: pytest.MonkeyPat
     session.replies[0] = FakeResponse(400)
     with pytest.raises(CalendarError, match="token"):
         await cal.get_event("a")
+
+
+async def test_update_patches_title_and_times(monkeypatch: pytest.MonkeyPatch) -> None:
+    moved = raw("e1", "dentista", "2026-10-07T10:00:00-03:00", "2026-10-07T10:30:00-03:00")
+    cal, session = make(monkeypatch, FakeResponse(200, moved))
+    event = await cal.update_event("e1", "dentista", datetime(2026, 10, 7, 10, 0), 30)
+    method, url, kwargs = session.calls[1]
+    assert (method, url) == ("PATCH", f"{EVENTS}/e1")
+    assert "id" not in kwargs["json"]
+    assert kwargs["json"]["end"]["dateTime"] == "2026-10-07T10:30:00-03:00"
+    assert (event.id, event.duration_minutes) == ("e1", 30)

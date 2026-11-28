@@ -41,6 +41,14 @@ class InMemoryCalendar(CalendarPort):
         except KeyError:
             raise EventNotFoundError(f"Unknown event: {event_id!r}") from None
 
+    async def update_event(
+        self, event_id: str, title: str, start: datetime, duration_minutes: int
+    ) -> CalendarEvent:
+        await self.get_event(event_id)
+        event = CalendarEvent(event_id, title, start, duration_minutes)
+        self._events[event_id] = event
+        return event
+
     async def delete_event(self, event_id: str) -> None:
         if self._events.pop(event_id, None) is None:
             raise EventNotFoundError(f"Unknown event: {event_id!r}")

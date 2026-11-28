@@ -59,7 +59,7 @@ filter (`segment` omitted or `auto` = all tools; unknown segment = `404`).
 |---|---|---|
 | `home` | Lights (Tuya, local network) and the air conditioner (LG ThinQ) | `LightPort`, `ClimatePort` |
 | `music` | Spotify playback on a Spotify Connect device | `MusicPort` |
-| `agenda` | Events (Google Calendar), reminders and alarms | `CalendarPort`, `ReminderStorePort` |
+| `agenda` | Events (Google Calendar), reminders and alarms, named by title (never by id), and the owner's routine (`BYTE_ROUTINE_PATH`, indexed with the project docs, searched by `search_routine`) | `CalendarPort`, `ReminderStorePort` |
 | `finance` | Monthly expenses, bills (Google Sheets) | `ExpensesPort` |
 | `weather` | Current weather and forecast for the home city or any city (Open-Meteo) | `WeatherPort` |
 | `projects` | Owner's programming projects: RAG over their `CLAUDE.md`; open/close `claude` in the panel terminal; hand a task to Lynus (`start_lynus`, `lynus_status`) | `KnowledgeStorePort`, `EmbedderPort`, `DocumentSourcePort`, `ProjectTerminalPort` |
@@ -112,6 +112,7 @@ live:  WS /live ⇄ RunLiveSession ⇄ LiveSessionPort ⇄ ToolRunner
 | Piper | Local TTS (`piper-tts`, CPU, pt-BR voice in `models/`) behind `SpeechPort` | Speaks reminders. No network, no tokens. |
 | Google Sheets | OAuth 2.0 | The expense spreadsheet you already use. |
 | Open-Meteo | HTTPS over aiohttp, no key | Weather and city geocoding. Home city from `BYTE_WEATHER_HOME`. |
+| Notion | REST over aiohttp, internal integration token (`BYTE_NOTION_TOKEN`) | Read-only. Every `BYTE_NOTION_SYNC_HOURS` the Rotina page and this + next week of Tasks are copied to `rotina-notion.md`, indexed with the routine. No model call. |
 
 **Every integration is a driven adapter behind a port.** A vendor SDK type never
 crosses the port boundary. Vendor errors are wrapped in a `DomainError`
