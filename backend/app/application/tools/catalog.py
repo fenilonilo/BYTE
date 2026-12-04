@@ -27,6 +27,7 @@ from app.application.tools.music import (
 )
 from app.application.tools.projects import CloseProject, OpenProject, SearchProjects
 from app.application.tools.reminders import CancelReminder, CreateReminder, ListReminders
+from app.application.tools.scenes import DeleteScene, HomeStatus, ListScenes, RunScene, SaveScene
 from app.application.tools.weather import GetWeather, ShowWeather
 
 if TYPE_CHECKING:
@@ -43,9 +44,11 @@ if TYPE_CHECKING:
     from app.ports.expenses import ExpensesPort
     from app.ports.knowledge import KnowledgeStorePort
     from app.ports.light import LightPort
+    from app.ports.logger import LoggerPort
     from app.ports.music import MusicPort
     from app.ports.reminders import ReminderStorePort
     from app.ports.routine_source import RoutineSourcePort
+    from app.ports.scenes import ScenesPort
     from app.ports.weather import WeatherPort
 
 
@@ -65,6 +68,7 @@ def build_tool_registry(
     lynus: Lynus | None = None,
     routine: tuple[KnowledgeStorePort, EmbedderPort] | None = None,
     notion: RoutineSourcePort | None = None,
+    scenes: tuple[ScenesPort, LoggerPort, float] | None = None,
 ) -> Registry[Tool]:
     """`reminders` is the store plus the owner's wall clock; without it there are no reminders.
 
@@ -73,7 +77,8 @@ def build_tool_registry(
     `weather` is the forecast source plus what the panel shows; without it, no weather.
     `lynus` is the agent that drives Claude Code; without it, nothing hands it a task.
     `routine` is the index holding the owner's routine; without it, there is no routine.
-    `notion` is the weekly planning, read live; it needs `reminders` for the clock."""
+    `notion` is the weekly planning, read live; it needs `reminders` for the clock.
+    `scenes` is the store, a logger and the per-step timeout; without it, no scenes."""
     known = known or KnownUris()
     registry: Registry[Tool] = Registry()
     tools: tuple[Tool, ...] = (
@@ -94,7 +99,16 @@ def build_tool_registry(
         DeleteEvent(calendar),
         AddExpense(expenses),
         MonthTotal(expenses),
+        HomeStatus(light, climate, music),
     )
+    if scenes is not None:
+        store, log, step_timeout = scenes
+        tools += (
+            ListScenes(store),
+            SaveScene(store, light, climate),
+            DeleteScene(store),
+            RunScene(store, registry.get, log, step_timeout),  # reads the registry at run time
+        )
     if reminders is not None:
         store, clock = reminders
         tools += (

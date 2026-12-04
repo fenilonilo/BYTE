@@ -19,6 +19,7 @@ from app.api.deps import (
     get_pending,
     get_reminder_store,
     get_runner,
+    get_scenes,
     get_settings,
     get_weather,
     get_weather_display,
@@ -48,6 +49,7 @@ from app.api.schemas import (
     PlaceSchema,
     ReminderCreateSchema,
     RemindersSchema,
+    ScenesSchema,
     StateSchema,
     WeatherForecastSchema,
     WeatherSchema,
@@ -75,6 +77,7 @@ from app.ports.expenses import ExpensesPort  # noqa: TC001
 from app.ports.light import LightPort  # noqa: TC001
 from app.ports.music import MusicPort  # noqa: TC001
 from app.ports.reminders import ReminderStorePort  # noqa: TC001
+from app.ports.scenes import ScenesPort  # noqa: TC001
 from app.ports.weather import WeatherPort
 
 if TYPE_CHECKING:
@@ -377,6 +380,18 @@ async def create_reminder(
 @router.delete("/reminders/{reminder_id}", response_model=ActionSchema)
 async def cancel_reminder(reminder_id: Name, runner: Runner, pending: Pending) -> ActionSchema:
     return await _act(runner, pending, "cancel_reminder", {"id": reminder_id})
+
+
+@router.get("/scenes", response_model=ScenesSchema)
+async def list_scenes(
+    scenes: Annotated[ScenesPort, Depends(get_scenes)],
+) -> ScenesSchema:
+    return ScenesSchema(scenes=[s.name for s in await scenes.all()])
+
+
+@router.post("/scenes/{name}/run", response_model=ActionSchema)
+async def run_scene(name: Name, runner: Runner, pending: Pending) -> ActionSchema:
+    return await _act(runner, pending, "run_scene", {"name": name})
 
 
 @router.post("/confirm", response_model=ActionSchema)

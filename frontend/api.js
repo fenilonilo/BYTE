@@ -70,6 +70,8 @@ export const api = {
   state: () => request('GET', '/state'),
   lights: () => request('GET', '/lights'),
   setLight: (name, change) => request('PATCH', `/lights/${seg(name)}`, change),
+  scenes: () => request('GET', '/scenes'),
+  runScene: (name) => request('POST', `/scenes/${seg(name)}/run`),
   climates: () => request('GET', '/climate'),
   setClimate: (name, change) => request('PATCH', `/climate/${seg(name)}`, change),
   music: () => request('GET', '/music/state'),
@@ -389,6 +391,10 @@ async function mockRoute(method, path, body) {
     const r = { id: (db.seq++ * 0x9e3779b1 >>> 0).toString(16).slice(0, 6), ...body };
     db.reminders.push(r);
     return done(`${r.kind} ${r.id} ${new Date(r.at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}`);
+  }
+  if (head === 'scenes') {
+    if (method === 'GET') return ok({ scenes: ['boa noite', 'modo cinema'] });
+    return done(`cena ${sub} executada`);
   }
   if (head === 'confirm') {
     const p = livePending();

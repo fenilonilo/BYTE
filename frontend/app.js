@@ -259,6 +259,22 @@ async function runAction(section, call, onDone) {
   await refreshAll(section);
 }
 
+// ---------------------------------------------------------------- scenes
+
+async function loadScenes() {
+  const row = $('#scenes-row');
+  try {
+    const { scenes } = await api.scenes();
+    row.hidden = !scenes.length;
+    row.replaceChildren(...scenes.map((name) => h('button', {
+      class: 'btn small', type: 'button',
+      onclick: () => runAction('lights', () => api.runScene(name)),
+    }, name)));
+  } catch {
+    row.hidden = true; // no scenes row is better than a broken one
+  }
+}
+
 // ---------------------------------------------------------------- lights
 
 function glowColor(l) {
@@ -765,6 +781,7 @@ async function refreshAll(section, quiet = false) {
   try {
     const s = await api.state();
     applyState(s, quiet);
+    if (!section || section === 'lights') loadScenes(); // the owner may edit scenes.json
   } catch (err) {
     if (err.status === 401) return handleError(section || 'lights', err);
     if (!quiet) note(section || 'lights', 'Não consegui ler o estado da casa.', true);
@@ -1308,6 +1325,7 @@ function enter(initial) {
   setAgent('idle');
   applyState(initial, false);
   if (initial.pending_confirmation) showPanelPending(initial.pending_confirmation.summary, null);
+  loadScenes();
   loadReminders();
   loadAgenda();
   loadFinance();

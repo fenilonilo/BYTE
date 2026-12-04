@@ -81,6 +81,10 @@ class ReminderNotFoundError(DomainError):
     """Raised when a reminder id does not exist."""
 
 
+class SceneError(DomainError):
+    """Raised when a scene is invalid or does not exist."""
+
+
 class SpeechError(DomainError):
     """Raised when text-to-speech fails."""
 
@@ -134,6 +138,7 @@ def failure_reason(exc: BaseException) -> str:
         | RegistryKeyError
         | EventNotFoundError
         | ReminderNotFoundError
+        | SceneError
         | UnknownLightDeviceError
         | UnknownClimateDeviceError
         | UnknownMusicDeviceError

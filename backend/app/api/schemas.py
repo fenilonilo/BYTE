@@ -177,6 +177,10 @@ class RemindersSchema(BaseModel):
     reminders: list[ReminderSchema]
 
 
+class ScenesSchema(BaseModel):
+    scenes: list[str]
+
+
 class StateSchema(BaseModel):
     lights: list[LightSchema] | None
     climates: list[ClimateSchema] | None
