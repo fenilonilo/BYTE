@@ -76,6 +76,8 @@ class Settings(BaseSettings):
     google_calendar_id: str = "primary"
     # Reminders: kept in a JSON file; spoken with a local Piper voice (.onnx), beep-only if unset.
     reminders_path: str = "data/reminders.json"
+    memory_path: str = "data/memory.json"  # facts about the owner, put in every prompt
+    memory_prompt_chars: int = Field(default=1500, gt=0)
     routine_path: str = "data/rotina.md"  # the owner's routine, Markdown, in the vector index
     # Notion (the weekly planning), copied next to the routine as rotina-notion.md. Needs an
     # internal integration token shared with the Rotina page. Unset: no copy.

@@ -22,6 +22,8 @@ from tests.fakes.logger import RecordingLogger
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from app.ports.memory import MemoryStorePort
+
 TOKEN = "t" * 32
 
 
@@ -40,6 +42,8 @@ class World:
         history_limit: int = 20,
         timeout_seconds: float = 30.0,
         projects: Sequence[str] = (),
+        memory: MemoryStorePort | None = None,
+        memory_chars: int = 1500,
     ) -> None:
         self.light = InMemoryLight()
         self.calendar = InMemoryCalendar()
@@ -62,6 +66,8 @@ class World:
             history_limit=history_limit,
             timeout_seconds=timeout_seconds,
             projects=projects,
+            memory=memory,
+            memory_chars=memory_chars,
         )
 
 

@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
 from uuid import uuid4
 
-from app.application.prompts import SYSTEM_PROMPT, now_line, projects_line
+from app.application.prompts import SYSTEM_PROMPT, now_line, projects_line, stored_memory_line
 from app.domain.entities import Message
 from app.domain.exceptions import AgentError
 from app.domain.model import ModelMessage
@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from app.ports.chat_model import ChatModelPort
     from app.ports.conversation_store import ConversationStorePort
     from app.ports.logger import LoggerPort
+    from app.ports.memory import MemoryStorePort
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +48,8 @@ class ProcessChatMessage:
         history_limit: int = 20,
         timeout_seconds: float = 30.0,
         projects: Sequence[str] = (),
+        memory: MemoryStorePort | None = None,
+        memory_chars: int = 1500,
     ) -> None:
         self._model = model
         self._store = store
@@ -58,6 +61,8 @@ class ProcessChatMessage:
         self._history_limit = history_limit
         self._timeout = timeout_seconds
         self._projects_line = projects_line(projects)
+        self._memory = memory
+        self._memory_chars = memory_chars
 
     async def execute(
         self, conversation_id: str, text: str, segment: str | None, *, panel: bool = False
@@ -79,7 +84,7 @@ class ProcessChatMessage:
         )
         history = await self._store.recent(conversation_id, self._history_limit)
         messages = [
-            ModelMessage(role="system", content=self._system_prompt(conversation_id)),
+            ModelMessage(role="system", content=await self._system_prompt(conversation_id)),
             *(ModelMessage(role=_role(m.role), content=m.content) for m in history),
             ModelMessage(role="user", content=text),
         ]
@@ -100,9 +105,10 @@ class ProcessChatMessage:
                 )
         raise AgentError("tool loop exceeded the step limit")
 
-    def _system_prompt(self, conversation_id: str) -> str:
+    async def _system_prompt(self, conversation_id: str) -> str:
+        known = await stored_memory_line(self._memory, self._memory_chars)
         base = " ".join(
-            p for p in (SYSTEM_PROMPT, now_line(self._clock()), self._projects_line) if p
+            p for p in (SYSTEM_PROMPT, now_line(self._clock()), known, self._projects_line) if p
         )
         action = self._pending.peek(conversation_id)
         if action is None or not action.armed:

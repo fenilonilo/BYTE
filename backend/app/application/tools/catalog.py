@@ -15,6 +15,7 @@ from app.application.tools.climate import ListClimates, SetClimate
 from app.application.tools.finance import AddExpense, MonthTotal
 from app.application.tools.lights import ListLights, SetLight
 from app.application.tools.lynus import LynusStatus, StartLynus
+from app.application.tools.memory import Forget, ListMemories, Remember
 from app.application.tools.music import (
     ControlMusic,
     KnownUris,
@@ -43,6 +44,7 @@ if TYPE_CHECKING:
     from app.ports.expenses import ExpensesPort
     from app.ports.knowledge import KnowledgeStorePort
     from app.ports.light import LightPort
+    from app.ports.memory import MemoryStorePort
     from app.ports.music import MusicPort
     from app.ports.reminders import ReminderStorePort
     from app.ports.routine_source import RoutineSourcePort
@@ -65,6 +67,7 @@ def build_tool_registry(
     lynus: Lynus | None = None,
     routine: tuple[KnowledgeStorePort, EmbedderPort] | None = None,
     notion: RoutineSourcePort | None = None,
+    memory: tuple[MemoryStorePort, Callable[[], datetime]] | None = None,
 ) -> Registry[Tool]:
     """`reminders` is the store plus the owner's wall clock; without it there are no reminders.
 
@@ -73,7 +76,8 @@ def build_tool_registry(
     `weather` is the forecast source plus what the panel shows; without it, no weather.
     `lynus` is the agent that drives Claude Code; without it, nothing hands it a task.
     `routine` is the index holding the owner's routine; without it, there is no routine.
-    `notion` is the weekly planning, read live; it needs `reminders` for the clock."""
+    `notion` is the weekly planning, read live; it needs `reminders` for the clock.
+    `memory` is the store of facts about the owner plus the clock; without it, no memory."""
     known = known or KnownUris()
     registry: Registry[Tool] = Registry()
     tools: tuple[Tool, ...] = (
@@ -102,6 +106,8 @@ def build_tool_registry(
             ListReminders(store, clock),
             CancelReminder(store, clock),
         )
+    if memory is not None:
+        tools += (Remember(*memory), Forget(memory[0]), ListMemories(memory[0]))
     if routine is not None:
         tools += (SearchRoutine(*routine),)
     if notion is not None and reminders is not None:

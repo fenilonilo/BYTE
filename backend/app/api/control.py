@@ -15,6 +15,7 @@ from app.api.deps import (
     get_expenses,
     get_known_uris,
     get_light,
+    get_memory_store,
     get_music,
     get_pending,
     get_reminder_store,
@@ -38,6 +39,7 @@ from app.api.schemas import (
     LightPatchSchema,
     LightSchema,
     LightsSchema,
+    MemoriesSchema,
     MusicControlSchema,
     MusicDeviceSelectSchema,
     MusicDevicesSchema,
@@ -63,6 +65,7 @@ from app.domain.climate import ClimateMode, FanSpeed
 from app.domain.exceptions import (
     DomainError,
     EventNotFoundError,
+    MemoryNotFoundError,
     MusicOfflineError,
     UnknownMusicDeviceError,
 )
@@ -73,6 +76,7 @@ from app.ports.calendar import CalendarPort  # noqa: TC001
 from app.ports.climate import ClimatePort  # noqa: TC001
 from app.ports.expenses import ExpensesPort  # noqa: TC001
 from app.ports.light import LightPort  # noqa: TC001
+from app.ports.memory import MemoryStorePort  # noqa: TC001
 from app.ports.music import MusicPort  # noqa: TC001
 from app.ports.reminders import ReminderStorePort  # noqa: TC001
 from app.ports.weather import WeatherPort
@@ -377,6 +381,24 @@ async def create_reminder(
 @router.delete("/reminders/{reminder_id}", response_model=ActionSchema)
 async def cancel_reminder(reminder_id: Name, runner: Runner, pending: Pending) -> ActionSchema:
     return await _act(runner, pending, "cancel_reminder", {"id": reminder_id})
+
+
+@router.get("/memories", response_model=MemoriesSchema)
+async def list_memories(
+    store: Annotated[MemoryStorePort, Depends(get_memory_store)],
+) -> MemoriesSchema:
+    facts = sorted(await store.all(), key=lambda f: f.created_at, reverse=True)
+    return MemoriesSchema.model_validate({"memories": facts})
+
+
+@router.delete("/memories/{memory_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_memory(
+    memory_id: Name, store: Annotated[MemoryStorePort, Depends(get_memory_store)]
+) -> None:
+    try:
+        await store.remove(memory_id)
+    except MemoryNotFoundError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown memory") from exc
 
 
 @router.post("/confirm", response_model=ActionSchema)

@@ -15,6 +15,7 @@ from app.adapters.memory.in_memory_calendar import InMemoryCalendar
 from app.adapters.memory.in_memory_climate import InMemoryClimate
 from app.adapters.memory.in_memory_expenses import InMemoryExpenses
 from app.adapters.memory.in_memory_light import InMemoryLight
+from app.adapters.memory.in_memory_memory_store import InMemoryMemoryStore
 from app.adapters.memory.in_memory_music import InMemoryMusic
 from app.api import deps
 from app.api.control import router
@@ -24,6 +25,7 @@ from app.application.tool_runner import ToolRunner
 from app.application.tools.catalog import build_tool_registry
 from app.application.tools.music import KnownUris
 from app.domain.exceptions import LightError, MusicError, MusicOfflineError
+from app.domain.memory import MemoryFact
 from app.domain.reminders import calendar_warnings
 from app.domain.world import CalendarEvent
 from tests.fakes.clock import FakeClock
@@ -89,6 +91,7 @@ class Panel:
         music = music or InMemoryMusic()
         light = light or InMemoryLight()
         self.reminders = JsonReminderStore(Path(tempfile.mkdtemp()) / "r.json")
+        self.memories = InMemoryMemoryStore()
         registry = build_tool_registry(
             light,
             climate,
@@ -113,6 +116,7 @@ class Panel:
             deps.get_expenses: expenses,
             deps.get_known_uris: known,
             deps.get_reminder_store: self.reminders,
+            deps.get_memory_store: self.memories,
         }
         for dep, value in overrides.items():
             app.dependency_overrides[dep] = _provide(value)
@@ -147,6 +151,8 @@ NOW = datetime(2026, 10, 6, 12, 0, tzinfo=timezone(timedelta(hours=-3)))
         ("DELETE", "/agenda/evt-1"),
         ("GET", "/reminders"),
         ("DELETE", "/reminders/abc"),
+        ("GET", "/memories"),
+        ("DELETE", "/memories/abc"),
         ("POST", "/confirm"),
     ],
 )
@@ -449,3 +455,20 @@ def test_offline_device_is_a_clear_422_for_play_and_select() -> None:
         res = panel.send(method, url, body)
         assert res.status_code == 422
         assert "offline no Spotify" in res.json()["detail"]
+
+
+@pytest.mark.unit
+def test_memories_list_newest_first_and_delete() -> None:
+    panel = Panel()
+    asyncio.run(panel.memories.put(MemoryFact("a", "velho", NOW)))
+    asyncio.run(panel.memories.put(MemoryFact("b", "novo", NOW + timedelta(hours=1))))
+    listed = panel.get("/memories").json()["memories"]
+    assert [m["text"] for m in listed] == ["novo", "velho"]
+    assert set(listed[0]) == {"id", "text", "created_at"}
+    assert panel.send("DELETE", "/memories/b").status_code == 204
+    assert [m["id"] for m in panel.get("/memories").json()["memories"]] == ["a"]
+
+
+@pytest.mark.unit
+def test_deleting_an_unknown_memory_is_404() -> None:
+    assert Panel().send("DELETE", "/memories/nada").status_code == 404

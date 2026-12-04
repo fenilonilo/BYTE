@@ -14,6 +14,7 @@ from fastapi import Depends
 from openai import AsyncOpenAI
 
 from app.adapters.files.json_device_grants import JsonDeviceGrantStore
+from app.adapters.files.json_memory_store import JsonMemoryStore
 from app.adapters.files.json_reminder_store import JsonReminderStore
 from app.adapters.files.local_documents import LocalDocuments
 from app.adapters.logging.structlog_logger import StructlogLogger
@@ -66,6 +67,7 @@ if TYPE_CHECKING:
     from app.ports.light import LightPort
     from app.ports.live_session import LiveSessionPort
     from app.ports.logger import LoggerPort
+    from app.ports.memory import MemoryStorePort
     from app.ports.music import MusicPort
     from app.ports.reminders import ReminderStorePort
     from app.ports.routine_source import RoutineSourcePort
@@ -179,6 +181,11 @@ def get_expenses() -> ExpensesPort:
 @lru_cache
 def get_reminder_store() -> ReminderStorePort:
     return JsonReminderStore(Path(get_settings().reminders_path))
+
+
+@lru_cache
+def get_memory_store() -> MemoryStorePort:
+    return JsonMemoryStore(Path(get_settings().memory_path))
 
 
 @lru_cache
@@ -411,6 +418,7 @@ def get_tools() -> Registry[Tool]:
         lynus=get_lynus(),
         routine=(get_knowledge(), get_embedder()) if routine_indexed() else None,
         notion=get_notion(),
+        memory=(get_memory_store(), get_wall_clock()),
     )
 
 
@@ -493,6 +501,8 @@ def get_process_chat(
         history_limit=settings.history_limit,
         timeout_seconds=settings.chat_timeout_seconds,
         projects=get_project_names(),
+        memory=get_memory_store(),
+        memory_chars=settings.memory_prompt_chars,
     )
 
 
@@ -515,6 +525,8 @@ def get_run_live_session(
         clock=get_wall_clock(),
         ducker=ducker,
         projects=get_project_names(),
+        memory=get_memory_store(),
+        memory_chars=settings.memory_prompt_chars,
         limits=LiveLimits(
             idle_seconds=settings.live_idle_seconds,
             max_seconds=settings.live_max_seconds,
