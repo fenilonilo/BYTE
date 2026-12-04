@@ -52,3 +52,18 @@ dispositivo.
 Ordem de execução (2 agentes por rodada): 1+2, 3+5, 4+6, 7+8, 9.
 
 **Status (2026-12-04): os 9 itens implementados, revisados e mergeados em `byte-jarvis`** (1126 testes, cobertura 94%). Guia de uso: `docs/jarvis/FEATURES.md`; push: `docs/jarvis/ntfy.md`.
+
+## Rodada 2 (2026-12-04) — rotina, FinFlow, saúde, servidor
+
+| # | Item | Plano |
+|---|---|---|
+| 10 | Gastos e dinheiro pelo FinFlow (MCP), sai a planilha | `10-finflow.md` |
+| 11 | Check-in por voz, editar/reagendar/criar tasks no Notion, cobrança 21:45 | `11-routine-checkin.md` |
+| 12 | Card do dia (Go/corrida), avisos de bloco, planos editáveis | `12-day-cards.md` |
+| 13 | Relatório semanal de domingo | `13-weekly-report.md` |
+| 14 | Painel "Hoje" (linha do tempo do dia com check-in) | `14-today-panel.md` |
+| 15 | Exames do app Saúde | `15-health.md` |
+| 16 | Rotinas acordar/dormir (`say` + presets) | `16-wake-sleep.md` |
+| 17 | Status do servidor + alertas no celular | `17-server-status.md` |
+
+Ordem: 10+11, 12+15, 16+17, 13, 14.
