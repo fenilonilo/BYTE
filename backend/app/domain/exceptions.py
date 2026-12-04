@@ -77,6 +77,10 @@ class CalendarError(DomainError):
     """Raised when the calendar service fails or refuses a request."""
 
 
+class ExpensesError(DomainError):
+    """Raised when the expense spreadsheet fails or cannot be read."""
+
+
 class ListError(DomainError):
     """Raised when a task list service fails or a list or item does not exist."""
 
