@@ -32,6 +32,15 @@ async def test_remember_does_not_store_the_same_fact_twice() -> None:
 
 
 @pytest.mark.unit
+async def test_remember_keeps_a_fact_that_extends_an_old_one() -> None:
+    store = InMemoryMemoryStore()
+    remember = Remember(store, wall)
+    await remember.execute({"text": "academia segunda"}, "k1")
+    await remember.execute({"text": "academia segunda e quarta"}, "k2")
+    assert len(await store.all()) == 2
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("text", ["a senha do wifi é abc", "cartão 4111 1111 1111 1111"])
 async def test_remember_refuses_secrets(text: str) -> None:
     store = InMemoryMemoryStore()

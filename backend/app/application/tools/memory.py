@@ -4,7 +4,7 @@ import hashlib
 from typing import TYPE_CHECKING
 
 from app.application.tool import Tool
-from app.application.tools.args import matches, object_schema, str_arg
+from app.application.tools.args import matches, object_schema, same, str_arg
 from app.domain.exceptions import MemoryNotFoundError, ToolArgumentError
 from app.domain.memory import MAX_FACT_CHARS, MemoryFact, looks_secret
 from app.domain.tools import ToolSpec
@@ -37,7 +37,8 @@ class Remember(Tool):
             raise ToolArgumentError(f"fato longo demais (máximo {MAX_FACT_CHARS} caracteres)")
         if looks_secret(text):
             return "não guardo senhas nem números de cartão"
-        if any(matches(text, f.text) for f in await self._store.all()):
+        # strict equality: a fact that extends an old one is new, not a duplicate
+        if any(same(text, f.text) for f in await self._store.all()):
             return "guardado"
         fact_id = hashlib.sha256(key.encode()).hexdigest()[:6]
         await self._store.put(MemoryFact(fact_id, text, self._clock()))

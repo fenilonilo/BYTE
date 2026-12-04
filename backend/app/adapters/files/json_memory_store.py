@@ -3,10 +3,11 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import time
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from app.domain.exceptions import ConfigError, MemoryNotFoundError
+from app.domain.exceptions import MemoryNotFoundError
 from app.domain.memory import MemoryFact
 from app.ports.memory import MemoryStorePort
 
@@ -35,9 +36,10 @@ class JsonMemoryStore(MemoryStorePort):
                 json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
             )
             self._items = {f.id: f for f in map(_decode, raw)}
-        except (ValueError, KeyError, TypeError) as exc:
-            # refuse to boot: starting empty would overwrite what the owner told Byte
-            raise ConfigError(f"unreadable memory file: {path}") from exc
+        except (ValueError, KeyError, TypeError):
+            # a bad file must not stop the boot; set it aside so nothing the owner said is lost
+            path.replace(path.with_name(f"{path.name}.corrupt-{int(time.time())}"))
+            self._items = {}
 
     async def all(self) -> tuple[MemoryFact, ...]:
         return tuple(sorted(self._items.values(), key=lambda f: f.created_at))

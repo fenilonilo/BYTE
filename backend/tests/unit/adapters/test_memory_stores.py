@@ -6,7 +6,6 @@ import pytest
 
 from app.adapters.files.json_memory_store import JsonMemoryStore
 from app.adapters.memory.in_memory_memory_store import InMemoryMemoryStore
-from app.domain.exceptions import ConfigError
 from tests.contracts.memory_store_contract import MemoryStoreContract, fact
 
 if TYPE_CHECKING:
@@ -30,8 +29,9 @@ class TestJsonMemoryStore(MemoryStoreContract):
         await self.make().put(fact("a"))
         assert [f.id for f in await self.make().all()] == ["a"]
 
-    def test_corrupt_file_refuses_to_boot(self) -> None:
+    async def test_corrupt_file_is_set_aside_and_store_starts_empty(self) -> None:
         self.path.parent.mkdir(parents=True)
         self.path.write_text("{not json", encoding="utf-8")
-        with pytest.raises(ConfigError, match="memory"):
-            self.make()
+        assert await self.make().all() == ()
+        (aside,) = self.path.parent.glob(f"{self.path.name}.corrupt-*")
+        assert aside.read_text(encoding="utf-8") == "{not json"
