@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from datetime import time  # noqa: TC003 - pydantic reads the annotation at runtime
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -86,6 +87,10 @@ class Settings(BaseSettings):
     notion_routine_page: str = ""
     notion_tasks_db: str = ""
     notion_sync_hours: float = Field(default=6.0, gt=0)
+    # Daily briefing spoken through the reminder pipeline at this local time ("07:30"); unset: off.
+    owner_name: str = ""
+    briefing_time: time | None = None
+    briefing_days: str = "0,1,2,3,4,5,6"  # Monday = 0
     piper_model: str | None = None
     # Weather (Spec 6): the home city, "Cidade, UF". Open-Meteo needs no key.
     weather_home: str = "Goiânia, GO"
@@ -118,6 +123,16 @@ class Settings(BaseSettings):
         if len(value.get_secret_value()) < MIN_TOKEN_LENGTH:
             raise ValueError(f"must be at least {MIN_TOKEN_LENGTH} characters")
         return value
+
+    @field_validator("briefing_days")
+    @classmethod
+    def _briefing_days_are_weekdays(cls, value: str) -> str:
+        if not all(d.strip() in tuple("0123456") for d in value.split(",")):
+            raise ValueError("must be weekday numbers 0-6, comma separated")
+        return value
+
+    def briefing_day_set(self) -> frozenset[int]:
+        return frozenset(int(d) for d in self.briefing_days.split(","))
 
     @field_validator("projects")
     @classmethod

@@ -88,6 +88,7 @@ export const api = {
   addExpense: (expense) => request('POST', '/finance/expenses', expense),
   weather: () => request('GET', '/weather'),
   weatherHome: () => request('DELETE', '/weather/display'),
+  briefing: () => request('GET', '/briefing'),
   reminders: () => request('GET', '/reminders'),
   createReminder: (reminder) => request('POST', '/reminders', reminder),
   cancelReminder: (id) => request('DELETE', `/reminders/${seg(id)}`),
@@ -263,6 +264,7 @@ async function mockRoute(method, path, body) {
   if (method !== 'GET' && route !== '/confirm' && route !== '/messages') db.pending = null;
 
   const [head, sub] = parts;
+  if (head === 'briefing') return ok({ text: 'Bom dia. Hoje é quinta-feira, 4 de dezembro. Nenhum compromisso na agenda.' });
   if (head === 'weather') {
     if (method === 'DELETE') db.wxAway = false;
     return mockWeather();

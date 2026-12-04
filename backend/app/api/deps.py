@@ -31,6 +31,7 @@ from app.adapters.notion.notion_routine import NotionRoutine
 from app.adapters.openai.chat_model import OpenAIChatModel
 from app.adapters.openai.live_session import OpenAILiveSessionAdapter
 from app.api.live_slot import LiveSlot
+from app.application.briefing import Briefing, BriefingSchedule
 from app.application.claude_bridge import ClaudeBridge
 from app.application.device_auth import DeviceAuth
 from app.application.knowledge_indexer import KnowledgeIndexer
@@ -407,6 +408,27 @@ def get_weather_display() -> WeatherDisplay:
 
 
 @lru_cache
+def get_briefing() -> Briefing:
+    s = get_settings()
+    return Briefing(
+        get_weather(),
+        get_weather_display(),
+        get_calendar(),
+        get_reminder_store(),
+        get_notion(),
+        get_wall_clock(),
+        owner=s.owner_name,
+    )
+
+
+def get_briefing_schedule() -> BriefingSchedule | None:
+    s = get_settings()
+    if s.briefing_time is None:
+        return None
+    return BriefingSchedule(s.briefing_time, s.briefing_day_set())
+
+
+@lru_cache
 def get_tools() -> Registry[Tool]:
     return build_tool_registry(
         get_light(),
@@ -428,6 +450,7 @@ def get_tools() -> Registry[Tool]:
         memory=(get_memory_store(), get_wall_clock()),
         # a step gets a bit less than the whole call, so a slow one fails alone, not the scene
         scenes=(get_scenes(), get_logger(), get_settings().tool_timeout_seconds * 0.9),
+        briefing=get_briefing(),
     )
 
 

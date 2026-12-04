@@ -31,6 +31,7 @@ SYSTEM_PROMPT = (
     "ferramenta disser que há mais de um. Para planejar ou encaixar algo, consulte "
     "search_routine e decida você; para as tasks do Notion de um dia, período ou status, "
     "use routine_tasks. "
+    "Para 'bom dia' ou 'como está meu dia', chame daily_briefing e leia o texto como veio. "
     "Quando o dono disser uma preferência ou fato pessoal durável, chame remember com ele em "
     "terceira pessoa, curto; use a memória do dono para personalizar as respostas. "
     "Só a ferramenta decide o que pede confirmação: quando ela devolver needs_confirmation, "
