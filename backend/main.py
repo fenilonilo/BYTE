@@ -16,6 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.adapters.logging.structlog_logger import configure_logging
 from app.api.control import router as control_router
 from app.api.deps import (
+    get_action_scheduler,
     get_briefing,
     get_briefing_schedule,
     get_calendar,
@@ -50,6 +51,7 @@ from app.api.web import mount_web
 from app.application.briefing import run_briefing
 from app.application.knowledge_indexer import run_indexer
 from app.application.routine_sync import run_routine_sync
+from app.application.scheduled_actions import run_actions
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable
@@ -97,7 +99,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     reminders = asyncio.create_task(
         run_reminders(get_reminder_hub(), get_wall_clock(), get_logger())
     )
-    background = [reminders]
+    background = [
+        reminders,
+        asyncio.create_task(run_actions(get_action_scheduler(), get_logger())),
+    ]
     if (schedule := get_briefing_schedule()) is not None:
         background.append(
             asyncio.create_task(

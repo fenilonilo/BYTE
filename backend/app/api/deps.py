@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 from fastapi import Depends
 from openai import AsyncOpenAI
 
+from app.adapters.files.json_actions import JsonActionStore
 from app.adapters.files.json_device_grants import JsonDeviceGrantStore
 from app.adapters.files.json_memory_store import JsonMemoryStore
 from app.adapters.files.json_reminder_store import JsonReminderStore
@@ -41,6 +42,7 @@ from app.application.pending_actions import PendingActionStore
 from app.application.project_session import ProjectSession
 from app.application.reminder_hub import ReminderHub
 from app.application.routine_sync import RoutineSync
+from app.application.scheduled_actions import ActionScheduler
 from app.application.tool_runner import ToolRunner
 from app.application.tools.agenda import NOTION_DOC, ROUTINE
 from app.application.tools.catalog import build_tool_registry
@@ -59,6 +61,7 @@ if TYPE_CHECKING:
 
     from app.application.registry import Registry
     from app.application.tool import Tool
+    from app.ports.actions import ActionStorePort
     from app.ports.calendar import CalendarPort
     from app.ports.chat_model import ChatModelPort
     from app.ports.climate import ClimatePort
@@ -184,6 +187,11 @@ def get_expenses() -> ExpensesPort:
 @lru_cache
 def get_reminder_store() -> ReminderStorePort:
     return JsonReminderStore(Path(get_settings().reminders_path))
+
+
+@lru_cache
+def get_action_store() -> ActionStorePort:
+    return JsonActionStore(Path(get_settings().actions_path))
 
 
 @lru_cache
@@ -451,6 +459,7 @@ def get_tools() -> Registry[Tool]:
         # a step gets a bit less than the whole call, so a slow one fails alone, not the scene
         scenes=(get_scenes(), get_logger(), get_settings().tool_timeout_seconds * 0.9),
         briefing=get_briefing(),
+        actions=(get_action_store(), get_wall_clock()),
     )
 
 
@@ -461,6 +470,17 @@ def get_runner() -> ToolRunner:
         get_pending(),
         get_logger(),
         tool_timeout=get_settings().tool_timeout_seconds,
+    )
+
+
+@lru_cache
+def get_action_scheduler() -> ActionScheduler:
+    return ActionScheduler(
+        get_action_store(),
+        get_runner(),  # the runner holds the registry, which only holds the store: no cycle
+        get_wall_clock(),
+        get_logger(),
+        get_reminder_store() if get_settings().actions_announce else None,
     )
 
 

@@ -3,6 +3,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from app.application.registry import Registry
+from app.application.tools.actions import (
+    CancelScheduledAction,
+    ListScheduledActions,
+    ScheduleAction,
+)
 from app.application.tools.agenda import (
     CreateEvent,
     DeleteEvent,
@@ -41,6 +46,7 @@ if TYPE_CHECKING:
     from app.application.project_session import ProjectSession
     from app.application.tool import Tool
     from app.application.weather_display import WeatherDisplay
+    from app.ports.actions import ActionStorePort
     from app.ports.calendar import CalendarPort
     from app.ports.climate import ClimatePort
     from app.ports.embedder import EmbedderPort
@@ -75,6 +81,7 @@ def build_tool_registry(
     memory: tuple[MemoryStorePort, Callable[[], datetime]] | None = None,
     scenes: tuple[ScenesPort, LoggerPort, float] | None = None,
     briefing: Briefing | None = None,
+    actions: tuple[ActionStorePort, Callable[[], datetime]] | None = None,
 ) -> Registry[Tool]:
     """`reminders` is the store plus the owner's wall clock; without it there are no reminders.
 
@@ -86,7 +93,8 @@ def build_tool_registry(
     `notion` is the weekly planning, read live; it needs `reminders` for the clock.
     `memory` is the store of facts about the owner plus the clock; without it, no memory.
     `scenes` is the store, a logger and the per-step timeout; without it, no scenes.
-    `briefing` is the daily summary; without it, no `daily_briefing`."""
+    `briefing` is the daily summary; without it, no `daily_briefing`.
+    `actions` is the store of scheduled device actions plus the clock; without it, none."""
     known = known or KnownUris()
     registry: Registry[Tool] = Registry()
     tools: tuple[Tool, ...] = (
@@ -116,6 +124,13 @@ def build_tool_registry(
             SaveScene(store, light, climate),
             DeleteScene(store),
             RunScene(store, registry.get, log, step_timeout),  # reads the registry at run time
+        )
+    if actions is not None:
+        action_store, action_clock = actions
+        tools += (
+            ScheduleAction(action_store, registry.get, action_clock),  # reads the registry later
+            ListScheduledActions(action_store, action_clock),
+            CancelScheduledAction(action_store, action_clock),
         )
     if reminders is not None:
         store, clock = reminders

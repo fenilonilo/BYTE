@@ -77,6 +77,8 @@ class Settings(BaseSettings):
     google_calendar_id: str = "primary"
     # Reminders: kept in a JSON file; spoken with a local Piper voice (.onnx), beep-only if unset.
     reminders_path: str = "data/reminders.json"
+    actions_path: str = "data/actions.json"  # scheduled device actions
+    actions_announce: bool = False  # say "<label>, como pedido" when one fires
     memory_path: str = "data/memory.json"  # facts about the owner, put in every prompt
     memory_prompt_chars: int = Field(default=1500, gt=0)
     scenes_path: str = "data/scenes.json"  # named device presets, read on every call
