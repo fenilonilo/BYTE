@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import sys
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import pytest
 
+from app.adapters.finflow.finflow_finance import FinFlowFinance
 from app.adapters.gemini.chat_model import GeminiChatModel
 from app.adapters.gemini.live_session import GeminiLiveSessionAdapter
 from app.adapters.memory.in_memory_climate import InMemoryClimate
+from app.adapters.memory.in_memory_expenses import InMemoryExpenses
 from app.adapters.memory.in_memory_knowledge import InMemoryKnowledge
 from app.adapters.memory.in_memory_light import InMemoryLight
 from app.adapters.memory.in_memory_music import InMemoryMusic
@@ -16,6 +19,7 @@ from app.adapters.spotify.spotify_music import SpotifyMusic
 from app.adapters.thinq.thinq_climate import ThinQClimate
 from app.adapters.tuya.tuya_light import TuyaLight
 from app.api import deps
+from app.domain.finance import Bill
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -80,6 +84,40 @@ def test_the_tool_registry_uses_whatever_adapters_were_selected(
     monkeypatch.setenv("BYTE_TUYA_LIGHTS", LAMP)
     names = {t.spec.name for t in deps.get_tools().values()}
     assert {"set_light", "set_climate", "play_music", "delete_event", "add_expense"} <= names
+
+
+@pytest.mark.unit
+def test_money_goes_through_finflow_only_when_url_and_token_are_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("BYTE_FINFLOW_MCP_URL", "http://mcp:8001/mcp")
+    assert isinstance(deps.get_expenses(), InMemoryExpenses)
+    deps.get_settings.cache_clear()
+    deps.get_expenses.cache_clear()
+    monkeypatch.setenv("BYTE_FINFLOW_MCP_TOKEN", "f" * 32)
+    assert isinstance(deps.get_expenses(), FinFlowFinance)
+
+
+@pytest.mark.unit
+def test_a_missing_mcp_extra_falls_back_to_memory_instead_of_failing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("BYTE_FINFLOW_MCP_URL", "http://mcp:8001/mcp")
+    monkeypatch.setenv("BYTE_FINFLOW_MCP_TOKEN", "f" * 32)
+    monkeypatch.setitem(sys.modules, "app.adapters.finflow.client", None)
+    assert isinstance(deps.get_expenses(), InMemoryExpenses)
+
+
+@pytest.mark.unit
+async def test_the_briefing_names_bills_due_in_the_next_three_days() -> None:
+    today = deps.get_wall_clock()().date()
+    ledger = deps.get_expenses()
+    assert isinstance(ledger, InMemoryExpenses)
+    ledger.add_bill(Bill("1", "Unimed", 38000, today + timedelta(days=2)))
+    ledger.add_bill(Bill("2", "Longe", 100, today + timedelta(days=9)))
+    text = await deps.get_briefing().compose()
+    assert "Contas a vencer: Unimed, 380 reais" in text
+    assert "Longe" not in text
 
 
 @pytest.mark.unit

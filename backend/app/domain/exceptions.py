@@ -77,8 +77,8 @@ class CalendarError(DomainError):
     """Raised when the calendar service fails or refuses a request."""
 
 
-class ExpensesError(DomainError):
-    """Raised when the expense spreadsheet fails or cannot be read."""
+class FinanceError(DomainError):
+    """Raised when FinFlow fails, is unreachable or refuses a request."""
 
 
 class ListError(DomainError):

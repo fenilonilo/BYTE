@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from app.application.registry import Registry
@@ -18,7 +19,15 @@ from app.application.tools.agenda import (
 )
 from app.application.tools.briefing import DailyBriefing
 from app.application.tools.climate import ListClimates, SetClimate
-from app.application.tools.finance import AddExpense, MonthTotal
+from app.application.tools.finance import (
+    AddExpense,
+    AddIncome,
+    CardStatusTool,
+    FinanceSummary,
+    MonthTotal,
+    PayBill,
+    PendingBills,
+)
 from app.application.tools.lights import ListLights, SetLight
 from app.application.tools.lists import AddToList, CheckOff, ShowList, ShowLists
 from app.application.tools.lynus import LynusStatus, StartLynus
@@ -41,7 +50,6 @@ from app.application.tools.weather import GetWeather, ShowWeather
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
-    from datetime import datetime
 
     from app.application.briefing import Briefing
     from app.application.lynus import Lynus
@@ -88,6 +96,7 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
     lists: TaskListsPort | None = None,
     actions: tuple[ActionStorePort, Callable[[], datetime]] | None = None,
     push: PushPort | None = None,
+    wall_clock: Callable[[], datetime] | None = None,
 ) -> Registry[Tool]:
     """`reminders` is the store plus the owner's wall clock; without it there are no reminders.
 
@@ -102,8 +111,10 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
     `briefing` is the daily summary; without it, no `daily_briefing`.
     `lists` is the shopping and to-do lists; without it, no list tools.
     `actions` is the store of scheduled device actions plus the clock; without it, none.
-    `push` is the owner's phone; without it, no `notify_phone`."""
+    `push` is the owner's phone; without it, no `notify_phone`.
+    `wall_clock` is the owner's clock for the money tools; defaults to the reminders' clock."""
     known = known or KnownUris()
+    money_clock = wall_clock or (reminders[1] if reminders else lambda: datetime.now(UTC))
     registry: Registry[Tool] = Registry()
     tools: tuple[Tool, ...] = (
         ListLights(light),
@@ -123,6 +134,11 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
         DeleteEvent(calendar),
         AddExpense(expenses),
         MonthTotal(expenses),
+        FinanceSummary(expenses, money_clock),
+        PendingBills(expenses, money_clock),
+        PayBill(expenses, money_clock),
+        AddIncome(expenses, money_clock),
+        CardStatusTool(expenses, money_clock),
         HomeStatus(light, climate, music),
     )
     if scenes is not None:

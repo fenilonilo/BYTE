@@ -2,12 +2,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from app.domain.finance import reais_words
 from app.domain.reminders import spoken_time
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from datetime import date, datetime
 
+    from app.domain.finance import Bill
     from app.domain.reminders import Reminder
     from app.domain.routine import RoutineTask
     from app.domain.weather import Forecast
@@ -97,6 +99,20 @@ def tasks_line(tasks: Sequence[RoutineTask]) -> str | None:
     if not pending:
         return None
     return f"Tarefas do dia: {', '.join(t.title for t in pending[:MAX_ITEMS])}."
+
+
+def bills_line(bills: Sequence[Bill], today: date, days: int = 3) -> str | None:
+    """'Contas a vencer: Unimed, 380 reais, dia 12.' for bills due from today up to `days` ahead."""
+    due = sorted(
+        (b for b in bills if 0 <= (b.due - today).days <= days),
+        key=lambda b: (b.due, b.description),
+    )
+    if not due:
+        return None
+    items = "; ".join(
+        f"{b.description}, {reais_words(b.amount_cents)}, dia {b.due.day}" for b in due[:MAX_ITEMS]
+    )
+    return f"Contas a vencer: {items}."
 
 
 def cap(text: str, limit: int = MAX_CHARS) -> str:

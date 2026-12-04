@@ -55,6 +55,7 @@ from app.application.use_cases.process_chat_message import ProcessChatMessage
 from app.application.use_cases.run_live_session import LiveLimits, RunLiveSession
 from app.application.weather_display import WeatherDisplay
 from app.config import Settings, load_settings
+from app.domain.briefing import bills_line
 from app.domain.exceptions import ConfigError, SpeechError
 from app.domain.projects import Project
 
@@ -113,6 +114,9 @@ def get_store() -> ConversationStorePort:
         max(settings.history_limit, 50),
         get_logger(),
     )
+
+
+BILLS_AHEAD_DAYS = 3
 
 
 @lru_cache
@@ -212,25 +216,18 @@ def get_lists() -> TaskListsPort:
 @lru_cache
 def get_expenses() -> ExpensesPort:
     s = get_settings()
-    if (
-        s.expenses_sheet_id is None
-        or s.google_client_id is None
-        or s.google_client_secret is None
-        or s.google_refresh_token is None
-    ):
+    if s.finflow_mcp_url is None or s.finflow_mcp_token is None:
         return InMemoryExpenses()
-    from app.adapters.google.google_sheets_expenses import (  # noqa: PLC0415 - optional extra
-        GoogleSheetsExpenses,
+    try:
+        from app.adapters.finflow.client import FinFlowClient  # noqa: PLC0415 - optional extra
+        from app.adapters.finflow.finflow_finance import FinFlowFinance  # noqa: PLC0415
+    except ImportError:
+        get_logger().warning("finance.unavailable", reason="no_mcp_extra")
+        return InMemoryExpenses()
+    client = FinFlowClient(
+        s.finflow_mcp_url, s.finflow_mcp_token.get_secret_value(), s.finflow_timeout
     )
-
-    return GoogleSheetsExpenses(
-        s.google_client_id,
-        s.google_client_secret.get_secret_value(),
-        s.google_refresh_token.get_secret_value(),
-        s.expenses_sheet_id,
-        tab=s.expenses_tab,
-        columns=tuple(c.strip().lower() for c in s.expenses_columns.split(",")),
-    )
+    return FinFlowFinance(client.call)
 
 
 @lru_cache
@@ -481,6 +478,14 @@ def get_weather_display() -> WeatherDisplay:
     return WeatherDisplay(get_weather(), get_settings().weather_home)
 
 
+async def _bills_section() -> str | None:
+    today = get_wall_clock()().date()
+    ahead = today + timedelta(days=BILLS_AHEAD_DAYS)
+    months = {(today.year, today.month), (ahead.year, ahead.month)}
+    bills = [b for y, m in sorted(months) for b in await get_expenses().bills(y, m)]
+    return bills_line(bills, today, BILLS_AHEAD_DAYS)
+
+
 @lru_cache
 def get_briefing() -> Briefing:
     s = get_settings()
@@ -491,7 +496,7 @@ def get_briefing() -> Briefing:
         get_reminder_store(),
         get_notion(),
         get_wall_clock(),
-        [lambda: lists_briefing(get_lists())],
+        [lambda: lists_briefing(get_lists()), _bills_section],
         owner=s.owner_name,
     )
 
@@ -511,6 +516,7 @@ def get_tools() -> Registry[Tool]:
         get_music(),
         get_calendar(),
         get_expenses(),
+        wall_clock=get_wall_clock(),
         known=get_known_uris(),
         on_volume=get_ducker().note_volume,
         reminders=(get_reminder_store(), get_wall_clock()),

@@ -33,6 +33,8 @@ SYSTEM_PROMPT = (
     "search_routine e decida você; para as tasks do Notion de um dia, período ou status, "
     "use routine_tasks. "
     "Para 'bom dia' ou 'como está meu dia', chame daily_briefing e leia o texto como veio. "
+    "Dinheiro (gastos, contas, entradas, cartões): use finance_summary, pending_bills, "
+    "pay_bill, add_income, card_status e add_expense, e responda com o texto da ferramenta. "
     "Quando o dono disser uma preferência ou fato pessoal durável, chame remember com ele em "
     "terceira pessoa, curto; use a memória do dono para personalizar as respostas. "
     "Só a ferramenta decide o que pede confirmação: quando ela devolver needs_confirmation, "
