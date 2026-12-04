@@ -605,6 +605,8 @@ def get_process_chat(
         projects=get_project_names(),
         memory=get_memory_store(),
         memory_chars=settings.memory_prompt_chars,
+        fast_path=settings.fast_path,
+        scenes=get_scenes(),
     )
 
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
@@ -8,8 +9,10 @@ from uuid import uuid4
 
 from app.application.prompts import SYSTEM_PROMPT, now_line, projects_line, stored_memory_line
 from app.domain.entities import Message
-from app.domain.exceptions import AgentError
+from app.domain.exceptions import AgentError, DomainError
+from app.domain.fast_path import FastCommand, match
 from app.domain.model import ModelMessage
+from app.domain.tools import ToolCall
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -20,6 +23,7 @@ if TYPE_CHECKING:
     from app.ports.conversation_store import ConversationStorePort
     from app.ports.logger import LoggerPort
     from app.ports.memory import MemoryStorePort
+    from app.ports.scenes import ScenesPort
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +54,8 @@ class ProcessChatMessage:
         projects: Sequence[str] = (),
         memory: MemoryStorePort | None = None,
         memory_chars: int = 1500,
+        fast_path: bool = False,
+        scenes: ScenesPort | None = None,
     ) -> None:
         self._model = model
         self._store = store
@@ -63,6 +69,8 @@ class ProcessChatMessage:
         self._projects_line = projects_line(projects)
         self._memory = memory
         self._memory_chars = memory_chars
+        self._fast_path = fast_path
+        self._scenes = scenes
 
     async def execute(
         self, conversation_id: str, text: str, segment: str | None, *, panel: bool = False
@@ -78,7 +86,14 @@ class ProcessChatMessage:
     async def _run(
         self, conversation_id: str, text: str, segment: str | None, panel: bool
     ) -> ChatReply:
+        command = None
+        if self._fast_path and self._pending.peek(conversation_id) is None:
+            command = match(text, await self._scene_names())
         self._pending.on_user_utterance(conversation_id, text)
+        if command is not None and (
+            fast := await self._fast(command, conversation_id, text, segment, panel)
+        ):
+            return fast
         user_msg = Message(
             id=str(uuid4()), role="user", content=text, timestamp=datetime.now(tz=UTC)
         )
@@ -104,6 +119,37 @@ class ProcessChatMessage:
                     ModelMessage(role="tool", content=result.output, tool_call_id=result.call_id)
                 )
         raise AgentError("tool loop exceeded the step limit")
+
+    async def _scene_names(self) -> list[str]:
+        if self._scenes is None:
+            return []
+        try:
+            return [s.name for s in await self._scenes.all()]
+        except DomainError:
+            return []
+
+    async def _fast(
+        self,
+        command: FastCommand,
+        conversation_id: str,
+        text: str,
+        segment: str | None,
+        panel: bool,
+    ) -> ChatReply | None:
+        """Runs the command without the model; None when the tool is not offered here."""
+        if command.tool not in {t.name for t in self._runner.specs(segment, panel=panel)}:
+            return None
+        call = ToolCall(id=uuid4().hex, name=command.tool, arguments=json.dumps(command.args))
+        output = (await self._runner.run(call, conversation_id, segment, panel=panel)).output
+        self._log.info("chat.fast_path", conversation_id=conversation_id, tool=command.tool)
+        if output.startswith(("erro", "estado desconhecido", "needs_confirmation")):
+            answer = f"Não consegui: {output}"
+        else:
+            answer = command.reply or output
+        user_msg = Message(
+            id=str(uuid4()), role="user", content=text, timestamp=datetime.now(tz=UTC)
+        )
+        return await self._finish(conversation_id, user_msg, answer)
 
     async def _system_prompt(self, conversation_id: str) -> str:
         known = await stored_memory_line(self._memory, self._memory_chars)
