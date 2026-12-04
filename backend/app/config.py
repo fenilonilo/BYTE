@@ -75,6 +75,10 @@ class Settings(BaseSettings):
     google_client_secret: SecretStr | None = None
     google_refresh_token: SecretStr | None = None
     google_calendar_id: str = "primary"
+    # Expenses in a Google Sheet (needs the Google credentials above). Unset: in-memory.
+    expenses_sheet_id: str | None = None
+    expenses_tab: str = "Gastos"
+    expenses_columns: str = "data,descricao,categoria,valor"
     # Reminders: kept in a JSON file; spoken with a local Piper voice (.onnx), beep-only if unset.
     reminders_path: str = "data/reminders.json"
     actions_path: str = "data/actions.json"  # scheduled device actions

@@ -201,8 +201,26 @@ def get_lists() -> TaskListsPort:
 
 @lru_cache
 def get_expenses() -> ExpensesPort:
-    # ponytail: in memory until the Google Sheets adapter exists
-    return InMemoryExpenses()
+    s = get_settings()
+    if (
+        s.expenses_sheet_id is None
+        or s.google_client_id is None
+        or s.google_client_secret is None
+        or s.google_refresh_token is None
+    ):
+        return InMemoryExpenses()
+    from app.adapters.google.google_sheets_expenses import (  # noqa: PLC0415 - optional extra
+        GoogleSheetsExpenses,
+    )
+
+    return GoogleSheetsExpenses(
+        s.google_client_id,
+        s.google_client_secret.get_secret_value(),
+        s.google_refresh_token.get_secret_value(),
+        s.expenses_sheet_id,
+        tab=s.expenses_tab,
+        columns=tuple(c.strip().lower() for c in s.expenses_columns.split(",")),
+    )
 
 
 @lru_cache
