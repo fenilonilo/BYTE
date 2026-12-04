@@ -1,0 +1,68 @@
+# Byte JARVIS: o que mudou e como usar
+
+Tudo continua rodando no servidor e acessível pelo Tailscale. Os arquivos novos ficam em
+`data/` (volume `byte-data` no compose, persiste entre rebuilds).
+
+## Casa
+
+- **Cenas** — "Byte, boa noite", "modo cinema". Salve o estado atual por voz: "salva isso como
+  cena cinema". Ou edite `data/scenes.json` (`BYTE_SCENES_PATH`) à mão, sem reiniciar:
+  ```json
+  {"boa noite": [
+    {"tool": "set_light", "args": {"power": false}},
+    {"tool": "set_climate", "args": {"power": true, "mode": "cool", "target_temperature": 23}},
+    {"tool": "control_music", "args": {"paused": true}}
+  ]}
+  ```
+  Passos permitidos: `set_light`, `set_climate`, `control_music`, `play_music`, `queue_music`,
+  `show_weather`. Painel: botões de cena acima das luzes. Apagar cena pede confirmação.
+- **Estado da casa** — "como está a casa?" lê luzes, ar e música numa chamada só.
+- **Ações agendadas e recorrentes** — "desliga a luz em 30 minutos", "liga o ar às 18h",
+  "todo dia útil às 6h50 acende a luz". Repetição: `daily`, `weekdays`, `weekends`. Disparam sem
+  chamar o modelo; atrasadas mais de 10 min (servidor desligado) são puladas. Painel: lista com
+  cancelar em "Lembretes e alarmes". `BYTE_ACTIONS_ANNOUNCE=true` faz o Byte avisar por voz.
+
+## Memória
+
+- "Lembra que eu prefiro o ar em 23" → guardado em `data/memory.json` e colocado em todo prompt
+  (chat e voz), mais novos primeiro, até `BYTE_MEMORY_PROMPT_CHARS` (1500).
+- "O que você sabe sobre mim?", "esquece que...". Senhas e números de cartão são recusados.
+- Painel: seção "Memória" com botão de apagar.
+- Conversas do chat sobrevivem a restart (`data/conversations.json`, 0600).
+
+## Proatividade
+
+- **Briefing do dia** — `BYTE_BRIEFING_TIME=07:00` (e `BYTE_BRIEFING_DAYS`, `BYTE_OWNER_NAME`):
+  no horário o Byte fala saudação, data, clima (avisa chuva ≥ 50%), agenda, lembretes, tasks do
+  Notion e listas. Sem modelo: texto montado por código e falado pelo Piper. "Bom dia" no chat ou
+  voz também traz o briefing. Painel: botão "Briefing".
+- **Notificações no celular** — ver `docs/jarvis/ntfy.md` (plano 08).
+
+## Listas (Google Tasks)
+
+- "Adiciona leite, café e pão na lista de compras", "o que tem na lista de compras", "risca o
+  leite". As listas são as do Google Tasks: edite também pelo celular. Painel: seção "Listas".
+
+## Gastos (Google Sheets)
+
+- `add_expense`/`month_total` gravam na sua planilha. Configure `BYTE_EXPENSES_SHEET_ID` (id na
+  URL), `BYTE_EXPENSES_TAB` (padrão `Gastos`; aceita `{month:02d}`/`{year}` para aba por mês) e
+  `BYTE_EXPENSES_COLUMNS` (ordem a partir da coluna A; padrão `data,descricao,categoria,valor`).
+  A planilha deve estar em locale pt-BR. Sem o id, continua em memória.
+
+## Economia de tokens
+
+- **Atalho local** (`BYTE_FAST_PATH=true`): no chat, frases curtas rodam sem chamar o modelo —
+  "apaga/acende a luz", "liga/desliga o ar", "pausa", "continua", "próxima", "volume 30",
+  "bom dia", o nome de uma cena, "modo X", "ativa a cena X". Qualquer coisa a mais (horário,
+  condição, pergunta, "e", cômodo) vai para o modelo.
+
+## O que você precisa fazer uma vez
+
+1. No Google Cloud Console, ative **Google Tasks API** e **Google Sheets API** no projeto do
+   OAuth do Calendar.
+2. Rode `python backend/scripts/google_login.py` de novo (agora pede os escopos de Tasks e
+   Sheets); sem isso, listas e planilha respondem 403 e ficam fora do briefing.
+3. Crie as listas "compras" e "tarefas" no Google Tasks (o Byte não cria listas).
+4. Configure `BYTE_EXPENSES_*` e, se quiser, `BYTE_BRIEFING_TIME` e `BYTE_OWNER_NAME`.
+5. `docker compose up --build -d` no servidor.
