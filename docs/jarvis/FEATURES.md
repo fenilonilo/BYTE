@@ -43,12 +43,13 @@ Tudo continua rodando no servidor e acessível pelo Tailscale. Os arquivos novos
 - "Adiciona leite, café e pão na lista de compras", "o que tem na lista de compras", "risca o
   leite". As listas são as do Google Tasks: edite também pelo celular. Painel: seção "Listas".
 
-## Gastos (Google Sheets)
+## Dinheiro (FinFlow)
 
-- `add_expense`/`month_total` gravam na sua planilha. Configure `BYTE_EXPENSES_SHEET_ID` (id na
-  URL), `BYTE_EXPENSES_TAB` (padrão `Gastos`; aceita `{month:02d}`/`{year}` para aba por mês) e
-  `BYTE_EXPENSES_COLUMNS` (ordem a partir da coluna A; padrão `data,descricao,categoria,valor`).
-  A planilha deve estar em locale pt-BR. Sem o id, continua em memória.
+- Gastos e contas vêm do FinFlow (MCP): "gastei 50 no mercado", "quanto gastei esse mês",
+  "resumo de dezembro", "que contas faltam pagar", "paga a Unimed", "recebi 3000 de salário",
+  "como estão os cartões". Gravar gasto, pagar conta e registrar entrada pedem confirmação.
+  O briefing cita as contas que vencem nos próximos 3 dias. Configuração: `docs/jarvis/finflow.md`.
+  Sem `BYTE_FINFLOW_MCP_URL`, continua em memória.
 
 ## Economia de tokens
 
@@ -59,10 +60,9 @@ Tudo continua rodando no servidor e acessível pelo Tailscale. Os arquivos novos
 
 ## O que você precisa fazer uma vez
 
-1. No Google Cloud Console, ative **Google Tasks API** e **Google Sheets API** no projeto do
-   OAuth do Calendar.
-2. Rode `python backend/scripts/google_login.py` de novo (agora pede os escopos de Tasks e
-   Sheets); sem isso, listas e planilha respondem 403 e ficam fora do briefing.
+1. No Google Cloud Console, ative a **Google Tasks API** no projeto do OAuth do Calendar.
+2. Rode `python backend/scripts/google_login.py` de novo (agora pede o escopo de Tasks); sem
+   isso, as listas respondem 403 e ficam fora do briefing.
 3. Crie as listas "compras" e "tarefas" no Google Tasks (o Byte não cria listas).
-4. Configure `BYTE_EXPENSES_*` e, se quiser, `BYTE_BRIEFING_TIME` e `BYTE_OWNER_NAME`.
+4. Configure o FinFlow (`docs/jarvis/finflow.md`) e, se quiser, `BYTE_BRIEFING_TIME` e `BYTE_OWNER_NAME`.
 5. `docker compose up --build -d` no servidor.

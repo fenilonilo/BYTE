@@ -75,10 +75,10 @@ class Settings(BaseSettings):
     google_client_secret: SecretStr | None = None
     google_refresh_token: SecretStr | None = None
     google_calendar_id: str = "primary"
-    # Expenses in a Google Sheet (needs the Google credentials above). Unset: in-memory.
-    expenses_sheet_id: str | None = None
-    expenses_tab: str = "Gastos"
-    expenses_columns: str = "data,descricao,categoria,valor"
+    # Money through FinFlow's MCP server (docs/jarvis/finflow.md). Unset: in-memory.
+    finflow_mcp_url: str | None = None
+    finflow_mcp_token: SecretStr | None = None
+    finflow_timeout: float = Field(default=8.0, gt=0)
     # Reminders: kept in a JSON file; spoken with a local Piper voice (.onnx), beep-only if unset.
     reminders_path: str = "data/reminders.json"
     # Transcripts survive restarts here; "memory" = in-memory only (empty env is ignored).

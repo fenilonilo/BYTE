@@ -1,0 +1,15 @@
+# Opt-in: lets Byte reach FinFlow's MCP server. Enable with, in .env:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.finflow.yml
+# Needs FinFlow running (project "finflow") so the external network exists.
+services:
+  api:
+    networks:
+      - default
+      - finflow
+    environment:
+      BYTE_FINFLOW_MCP_URL: http://mcp:8001/mcp
+
+networks:
+  finflow:
+    name: finflow_default
+    external: true

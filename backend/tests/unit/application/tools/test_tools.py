@@ -67,7 +67,7 @@ async def run(
 
 
 @pytest.mark.unit
-def test_catalog_has_eighteen_tools_in_four_segments(registry: Registry[Tool]) -> None:
+def test_catalog_has_twenty_three_tools_in_four_segments(registry: Registry[Tool]) -> None:
     specs = [t.spec for t in registry.values()]
     assert {s.name for s in specs} == {
         "list_lights",
@@ -87,6 +87,11 @@ def test_catalog_has_eighteen_tools_in_four_segments(registry: Registry[Tool]) -
         "delete_event",
         "add_expense",
         "month_total",
+        "finance_summary",
+        "pending_bills",
+        "pay_bill",
+        "add_income",
+        "card_status",
         "home_status",
     }
     assert {s.segment for s in specs} == {"home", "music", "agenda", "finance"}
@@ -95,7 +100,7 @@ def test_catalog_has_eighteen_tools_in_four_segments(registry: Registry[Tool]) -
 @pytest.mark.unit
 def test_irreversible_data_changes_always_ask(registry: Registry[Tool]) -> None:
     flagged = {t.spec.name for t in registry.values() if t.spec.requires_confirmation}
-    assert flagged == {"delete_event", "add_expense"}
+    assert flagged == {"delete_event", "add_expense", "pay_bill", "add_income"}
 
 
 @pytest.mark.unit
