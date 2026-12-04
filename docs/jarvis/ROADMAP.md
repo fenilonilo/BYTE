@@ -50,3 +50,5 @@ dispositivo.
 | 9 | Atalho local para comandos curtos (zero tokens) | melhoria | `09-fast-path.md` |
 
 Ordem de execução (2 agentes por rodada): 1+2, 3+5, 4+6, 7+8, 9.
+
+**Status (2026-12-04): os 9 itens implementados, revisados e mergeados em `byte-jarvis`** (1126 testes, cobertura 94%). Guia de uso: `docs/jarvis/FEATURES.md`; push: `docs/jarvis/ntfy.md`.
