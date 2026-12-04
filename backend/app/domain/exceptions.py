@@ -81,6 +81,10 @@ class ReminderNotFoundError(DomainError):
     """Raised when a reminder id does not exist."""
 
 
+class MemoryNotFoundError(DomainError):
+    """Raised when a memory fact id does not exist."""
+
+
 class SpeechError(DomainError):
     """Raised when text-to-speech fails."""
 
@@ -134,6 +138,7 @@ def failure_reason(exc: BaseException) -> str:
         | RegistryKeyError
         | EventNotFoundError
         | ReminderNotFoundError
+        | MemoryNotFoundError
         | UnknownLightDeviceError
         | UnknownClimateDeviceError
         | UnknownMusicDeviceError

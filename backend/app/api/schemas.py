@@ -177,6 +177,16 @@ class RemindersSchema(BaseModel):
     reminders: list[ReminderSchema]
 
 
+class MemorySchema(_View):
+    id: str
+    text: str
+    created_at: dt.datetime
+
+
+class MemoriesSchema(BaseModel):
+    memories: list[MemorySchema]
+
+
 class StateSchema(BaseModel):
     lights: list[LightSchema] | None
     climates: list[ClimateSchema] | None

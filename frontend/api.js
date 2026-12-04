@@ -89,6 +89,12 @@ export const api = {
   reminders: () => request('GET', '/reminders'),
   createReminder: (reminder) => request('POST', '/reminders', reminder),
   cancelReminder: (id) => request('DELETE', `/reminders/${seg(id)}`),
+  memories: () => request('GET', '/memories'),
+  // 204 has no body: runAction wants an Action
+  forgetMemory: async (id) => {
+    await request('DELETE', `/memories/${seg(id)}`);
+    return { status: 'done', message: 'Esquecido.', pending_confirmation: null };
+  },
   confirm: (approve) => request('POST', '/confirm', { approve }),
   lynus: () => request('GET', '/lynus'),
   lynusSay: (content) => request('POST', '/lynus/messages', { content }),
@@ -178,6 +184,10 @@ const db = {
     { id: 'a1b2c3', text: 'Tomar o remédio', at: inMinutes(1.5), kind: 'lembrete' },
     { id: '9f8e7d', text: 'Tirar a roupa da máquina', at: inMinutes(38), kind: 'lembrete' },
     { id: 'd4e5f6', text: 'Acordar', at: `${ymd(1)}T07:00:00${tz()}`, kind: 'alarme' },
+  ],
+  memories: [
+    { id: 'm1a2b3', text: 'prefere o ar em 23', created_at: new Date().toISOString() },
+    { id: 'm4c5d6', text: 'academia é segunda, quarta e sexta', created_at: new Date(Date.now() - 864e5).toISOString() },
   ],
   // `?mock=1&wx=away` previews another city on the panel; `wx=rain` makes it rain at home.
   wxAway: new URLSearchParams(location.search).get('wx') === 'away',
@@ -389,6 +399,12 @@ async function mockRoute(method, path, body) {
     const r = { id: (db.seq++ * 0x9e3779b1 >>> 0).toString(16).slice(0, 6), ...body };
     db.reminders.push(r);
     return done(`${r.kind} ${r.id} ${new Date(r.at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}`);
+  }
+  if (head === 'memories') {
+    if (method === 'GET') return ok({ memories: clone(db.memories) });
+    if (!db.memories.some((m) => m.id === sub)) return fail(404, 'Unknown memory');
+    db.memories = db.memories.filter((m) => m.id !== sub);
+    return ok(null);
   }
   if (head === 'confirm') {
     const p = livePending();

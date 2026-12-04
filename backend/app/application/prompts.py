@@ -2,9 +2,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from app.domain.exceptions import DomainError
+from app.domain.memory import memory_line
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from datetime import datetime
+
+    from app.ports.memory import MemoryStorePort
 
 SYSTEM_PROMPT = (
     "Você é o Byte, assistente pessoal de uma única pessoa. "
@@ -24,6 +29,8 @@ SYSTEM_PROMPT = (
     "ferramenta disser que há mais de um. Para planejar ou encaixar algo, consulte "
     "search_routine e decida você; para as tasks do Notion de um dia, período ou status, "
     "use routine_tasks. "
+    "Quando o dono disser uma preferência ou fato pessoal durável, chame remember com ele em "
+    "terceira pessoa, curto; use a memória do dono para personalizar as respostas. "
     "Só a ferramenta decide o que pede confirmação: quando ela devolver needs_confirmation, "
     "você lê o resumo ao usuário palavra por palavra e espera. "
     "Só chame confirm_action depois que o usuário responder."
@@ -48,6 +55,16 @@ def now_line(now: datetime) -> str:
 def projects_line(names: Sequence[str]) -> str:
     """Only the names: project content reaches the model through search_projects."""
     return f"Projetos: {', '.join(names)}." if names else ""
+
+
+async def stored_memory_line(store: MemoryStorePort | None, max_chars: int) -> str:
+    """A memory store that is down must not stop a conversation: it just goes without."""
+    if store is None:
+        return ""
+    try:
+        return memory_line(await store.all(), max_chars)
+    except DomainError:
+        return ""
 
 
 LYNUS_PROMPT = (

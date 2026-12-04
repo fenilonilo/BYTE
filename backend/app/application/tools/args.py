@@ -106,6 +106,11 @@ def _plain(text: str) -> str:
     ).strip()
 
 
+def same(a: str, b: str) -> bool:
+    """Equal once case and accents are gone: strict, unlike `matches`."""
+    return _plain(a) == _plain(b)
+
+
 def matches(query: str, name: str) -> bool:
     """The model says "o dentista" for an event titled "Dentista - Dr. Paulo": loose on purpose."""
     q, n = _plain(query), _plain(name)

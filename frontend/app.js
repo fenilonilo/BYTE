@@ -60,7 +60,7 @@ const FANS = { auto: 'auto', low: 'baixa', mid: 'média', high: 'alta', nature: 
 const KINDS = { track: 'faixa', album: 'álbum', playlist: 'playlist', artist: 'artista' };
 const AGENT_LABEL = { idle: 'em espera', listening: 'ouvindo', thinking: 'pensando', speaking: 'falando' };
 const VOICE_LABEL = { off: 'desligada', wake: 'esperando “Ei Byte”', connecting: 'conectando', listening: 'ouvindo', thinking: 'pensando', speaking: 'falando' };
-const SECTION_TAG = { lights: 'luzes', climate: 'clima', music: 'música', agenda: 'agenda', finance: 'finanças', alerts: 'alertas', weather: 'tempo' };
+const SECTION_TAG = { lights: 'luzes', climate: 'clima', music: 'música', agenda: 'agenda', finance: 'finanças', alerts: 'alertas', weather: 'tempo', memory: 'memória' };
 
 const brl = (cents) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const localDate = (d = new Date()) => d.toLocaleDateString('sv-SE');
@@ -695,6 +695,26 @@ async function loadReminders(quiet = false) {
   tickAlerts();
 }
 
+async function loadMemories(quiet = false) {
+  const list = $('#memory-list');
+  if (!quiet) list.replaceChildren(h('li', {}, skeleton()));
+  try {
+    const { memories } = await api.memories();
+    if (!token.get()) return;
+    if (quiet && inUse(list)) return;
+    list.replaceChildren(...(memories.length ? memories.map((m) => h('li', { 'data-id': m.id },
+      h('div', { style: 'min-width:0' }, h('div', { class: 'row-title' }, m.text)),
+      h('button', {
+        class: 'icon-btn', type: 'button', 'aria-label': `Esquecer ${m.text}`,
+        onclick: () => runAction('memory', () => api.forgetMemory(m.id)),
+      }, svg(ICON.trash))))
+      : [h('li', {}, empty('Nada guardado ainda.', 'Diga ao Byte: “prefiro o ar em 23”, e ele lembra.'))]));
+  } catch (err) {
+    if (err.status === 401) return handleError('memory', err);
+    if (!quiet) list.replaceChildren(h('li', {}, sectionError('Não consegui ler a memória.', () => loadMemories())));
+  }
+}
+
 // Runs every second: countdowns, urgency, the bar's "next" chip and the Funções badge.
 function tickAlerts() {
   const now = Date.now();
@@ -759,6 +779,7 @@ const BOX = { lights: '#lights-list', climate: '#climate-list', music: '#music-n
 
 async function refreshAll(section, quiet = false) {
   if (section === 'alerts') return loadReminders(quiet);
+  if (section === 'memory') return loadMemories(quiet);
   if (section === 'agenda') return loadAgenda(quiet);
   if (section === 'finance') return loadFinance(quiet);
   if (section === 'weather') return loadWeather(quiet);
@@ -1309,6 +1330,7 @@ function enter(initial) {
   applyState(initial, false);
   if (initial.pending_confirmation) showPanelPending(initial.pending_confirmation.summary, null);
   loadReminders();
+  loadMemories();
   loadAgenda();
   loadFinance();
   loadWeather();
@@ -1430,6 +1452,7 @@ function wire() {
   document.querySelectorAll('[data-refresh]').forEach((b) => b.addEventListener('click', () => {
     const key = b.dataset.refresh;
     if (key === 'alerts') return loadReminders();
+    if (key === 'memory') return loadMemories();
     const box = $(BOX[key]);
     box.replaceChildren(box.tagName === 'UL' ? h('li', {}, skeleton()) : skeleton());
     refreshAll(key);

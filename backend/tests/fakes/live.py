@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from app.application.tool import Tool
     from app.domain.live import LiveEvent
     from app.domain.tools import ToolResult, ToolSpec
+    from app.ports.memory import MemoryStorePort
 
 
 async def eventually(predicate: Callable[[], bool], within: float = 1.0) -> None:
@@ -151,6 +152,8 @@ class LiveWorld:
         limits: LiveLimits | None = None,
         open_error: Exception | None = None,
         projects: Sequence[str] = (),
+        memory: MemoryStorePort | None = None,
+        memory_chars: int = 1500,
     ) -> None:
         self.light = InMemoryLight()
         self.calendar = InMemoryCalendar()
@@ -184,6 +187,8 @@ class LiveWorld:
             limits=limits or LiveLimits(),
             ducker=self.ducker,
             projects=projects,
+            memory=memory,
+            memory_chars=memory_chars,
         )
 
     def start(self, segment: str | None = None) -> asyncio.Task[None]:

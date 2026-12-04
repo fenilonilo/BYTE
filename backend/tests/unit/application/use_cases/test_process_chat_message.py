@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
 
+from app.adapters.memory.in_memory_memory_store import InMemoryMemoryStore
 from app.application.use_cases.process_chat_message import ProcessChatMessage
 from app.domain.entities import Message
-from app.domain.exceptions import AgentError
+from app.domain.exceptions import AgentError, MemoryNotFoundError
+from app.domain.memory import MemoryFact
 from app.domain.model import ModelMessage, ModelTurn
 from app.ports.chat_model import ChatModelPort
 from tests.fakes.clock import wall
@@ -194,3 +196,35 @@ async def test_system_prompt_names_the_projects() -> None:
     world = World([text_turn("oi")], projects=("FinFlow",))
     await world.chat.execute(CID, "oi", None)
     assert "Projetos: FinFlow." in world.model.calls[0][0][0].content
+
+
+class DownMemory(InMemoryMemoryStore):
+    async def all(self) -> tuple[MemoryFact, ...]:
+        raise MemoryNotFoundError("fora do ar")
+
+
+@pytest.mark.unit
+async def test_system_prompt_carries_the_memory_line_newest_first() -> None:
+    memory = InMemoryMemoryStore()
+    await memory.put(MemoryFact("a", "mãe se chama Ana", wall()))
+    await memory.put(MemoryFact("b", "prefere o ar em 23", wall() + timedelta(hours=1)))
+    world = World([text_turn("oi")], memory=memory)
+    await world.chat.execute(CID, "oi", None)
+    assert "Memória do dono: prefere o ar em 23; mãe se chama Ana" in (
+        world.model.calls[0][0][0].content
+    )
+
+
+@pytest.mark.unit
+async def test_system_prompt_has_no_memory_line_without_facts() -> None:
+    world = World([text_turn("oi")], memory=InMemoryMemoryStore())
+    await world.chat.execute(CID, "oi", None)
+    assert "Memória do dono" not in world.model.calls[0][0][0].content
+
+
+@pytest.mark.unit
+async def test_a_failing_memory_store_does_not_stop_the_chat() -> None:
+    world = World([text_turn("oi")], memory=DownMemory())
+    reply = await world.chat.execute(CID, "oi", None)
+    assert reply.message.content == "oi"
+    assert "Memória do dono" not in world.model.calls[0][0][0].content
