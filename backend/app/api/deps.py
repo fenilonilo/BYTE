@@ -25,6 +25,7 @@ from app.adapters.memory.in_memory_conversation_store import InMemoryConversatio
 from app.adapters.memory.in_memory_expenses import InMemoryExpenses
 from app.adapters.memory.in_memory_knowledge import InMemoryKnowledge
 from app.adapters.memory.in_memory_light import InMemoryLight
+from app.adapters.memory.in_memory_lists import InMemoryLists
 from app.adapters.memory.in_memory_music import InMemoryMusic
 from app.adapters.memory.silent_speech import SilentSpeech
 from app.adapters.notion.notion_routine import NotionRoutine
@@ -44,6 +45,7 @@ from app.application.routine_sync import RoutineSync
 from app.application.tool_runner import ToolRunner
 from app.application.tools.agenda import NOTION_DOC, ROUTINE
 from app.application.tools.catalog import build_tool_registry
+from app.application.tools.lists import lists_briefing
 from app.application.tools.music import KnownUris
 from app.application.use_cases.process_chat_message import ProcessChatMessage
 from app.application.use_cases.run_live_session import LiveLimits, RunLiveSession
@@ -67,6 +69,7 @@ if TYPE_CHECKING:
     from app.ports.expenses import ExpensesPort
     from app.ports.knowledge import KnowledgeStorePort
     from app.ports.light import LightPort
+    from app.ports.lists import TaskListsPort
     from app.ports.live_session import LiveSessionPort
     from app.ports.logger import LoggerPort
     from app.ports.memory import MemoryStorePort
@@ -172,6 +175,24 @@ def get_calendar() -> CalendarPort:
         s.google_refresh_token.get_secret_value(),
         s.google_calendar_id,
         ZoneInfo(s.timezone),
+    )
+
+
+@lru_cache
+def get_lists() -> TaskListsPort:
+    s = get_settings()
+    if (
+        s.google_client_id is None
+        or s.google_client_secret is None
+        or s.google_refresh_token is None
+    ):
+        return InMemoryLists()
+    from app.adapters.google.google_tasks import GoogleTasks  # noqa: PLC0415 - optional extra
+
+    return GoogleTasks(
+        s.google_client_id,
+        s.google_client_secret.get_secret_value(),
+        s.google_refresh_token.get_secret_value(),
     )
 
 
@@ -417,6 +438,7 @@ def get_briefing() -> Briefing:
         get_reminder_store(),
         get_notion(),
         get_wall_clock(),
+        [lambda: lists_briefing(get_lists())],
         owner=s.owner_name,
     )
 
@@ -451,6 +473,7 @@ def get_tools() -> Registry[Tool]:
         # a step gets a bit less than the whole call, so a slow one fails alone, not the scene
         scenes=(get_scenes(), get_logger(), get_settings().tool_timeout_seconds * 0.9),
         briefing=get_briefing(),
+        lists=get_lists(),
     )
 
 

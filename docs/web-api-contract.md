@@ -27,6 +27,9 @@ routes. Never send raw device or spreadsheet ids; an unknown name is `422`.
 | `GET /weather` | `{is_home, home: {name, region, country, label}\|null, forecast: Forecast\|null, home_now: Current\|null, errors: string[]}`. `forecast` is the city the panel shows (home unless the owner asked Byte to show another); `home_now` is the home city's current weather, for the bar chip. Each fails on its own: `null` plus `"forecast"` / `"home"` in `errors`, still 200. |
 | `GET /briefing` | `{text}`: the spoken day summary (greeting, weather, agenda, reminders, Notion tasks), composed in code, no model call. Parts that fail are left out. |
 | `GET /memories` | `{memories: [{id, text, created_at}]}`, newest first: the facts Byte remembers about the owner (`BYTE_MEMORY_PATH`). |
+| `GET /lists` | `{lists: [{title, items: [{id, title}]}]}`: every Google Tasks list with its open items (in-memory "compras" and "tarefas" without Google credentials). |
+| `POST /lists/{title}/items` | `{items: "leite, café"}` (comma or " e " separated). Adds the ones not already open; message like `compras: +leite`. Unknown list is `422`. |
+| `POST /lists/{title}/items/{id}/done` | none. Checks the item off; unknown list or item is `404`. |
 | `GET /scenes` | `{scenes: string[]}`: names of the saved scenes (`BYTE_SCENES_PATH`), empty when none. |
 | `GET /reminders` | `{reminders: Reminder[]}`, soonest first. Calendar warnings are left out (the agenda shows the events). A reminder stays listed after its time until the device has played it and acked. |
 

@@ -15,6 +15,7 @@ from app.application.tools.briefing import DailyBriefing
 from app.application.tools.climate import ListClimates, SetClimate
 from app.application.tools.finance import AddExpense, MonthTotal
 from app.application.tools.lights import ListLights, SetLight
+from app.application.tools.lists import AddToList, CheckOff, ShowList, ShowLists
 from app.application.tools.lynus import LynusStatus, StartLynus
 from app.application.tools.memory import Forget, ListMemories, Remember
 from app.application.tools.music import (
@@ -47,6 +48,7 @@ if TYPE_CHECKING:
     from app.ports.expenses import ExpensesPort
     from app.ports.knowledge import KnowledgeStorePort
     from app.ports.light import LightPort
+    from app.ports.lists import TaskListsPort
     from app.ports.logger import LoggerPort
     from app.ports.memory import MemoryStorePort
     from app.ports.music import MusicPort
@@ -75,6 +77,7 @@ def build_tool_registry(
     memory: tuple[MemoryStorePort, Callable[[], datetime]] | None = None,
     scenes: tuple[ScenesPort, LoggerPort, float] | None = None,
     briefing: Briefing | None = None,
+    lists: TaskListsPort | None = None,
 ) -> Registry[Tool]:
     """`reminders` is the store plus the owner's wall clock; without it there are no reminders.
 
@@ -86,7 +89,8 @@ def build_tool_registry(
     `notion` is the weekly planning, read live; it needs `reminders` for the clock.
     `memory` is the store of facts about the owner plus the clock; without it, no memory.
     `scenes` is the store, a logger and the per-step timeout; without it, no scenes.
-    `briefing` is the daily summary; without it, no `daily_briefing`."""
+    `briefing` is the daily summary; without it, no `daily_briefing`.
+    `lists` is the shopping and to-do lists; without it, no list tools."""
     known = known or KnownUris()
     registry: Registry[Tool] = Registry()
     tools: tuple[Tool, ...] = (
@@ -130,6 +134,8 @@ def build_tool_registry(
         tools += (SearchRoutine(*routine),)
     if notion is not None and reminders is not None:
         tools += (RoutineTasks(notion, reminders[1]),)
+    if lists is not None:
+        tools += (ShowLists(lists), ShowList(lists), AddToList(lists), CheckOff(lists))
     if briefing is not None:
         tools += (DailyBriefing(briefing),)
     if knowledge is not None:

@@ -6,7 +6,7 @@ from BYTE_GOOGLE_CLIENT_ID / BYTE_GOOGLE_CLIENT_SECRET (environment or `.env`). 
 secret and refresh token into `.env`, so no secret is printed to the terminal.
 
 Google Cloud Console setup, once:
-- Enable the Google Calendar API.
+- Enable the Google Calendar API and the Google Tasks API (lists).
 - Create an OAuth client of type "Desktop app" (loopback redirects need no registration).
 - Set the OAuth consent screen to "In production": in "Testing", refresh tokens expire
   after 7 days.
@@ -25,7 +25,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import ClassVar
 
-SCOPE = "https://www.googleapis.com/auth/calendar.events"
+SCOPE = "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/tasks"
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"  # noqa: S105
 

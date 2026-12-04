@@ -77,6 +77,10 @@ class CalendarError(DomainError):
     """Raised when the calendar service fails or refuses a request."""
 
 
+class ListError(DomainError):
+    """Raised when a task list service fails or a list or item does not exist."""
+
+
 class ReminderNotFoundError(DomainError):
     """Raised when a reminder id does not exist."""
 
@@ -142,6 +146,7 @@ def failure_reason(exc: BaseException) -> str:
         | RegistryKeyError
         | EventNotFoundError
         | ReminderNotFoundError
+        | ListError
         | MemoryNotFoundError
         | SceneError
         | UnknownLightDeviceError
