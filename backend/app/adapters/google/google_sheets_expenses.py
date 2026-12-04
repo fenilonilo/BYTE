@@ -124,7 +124,8 @@ class GoogleSheetsExpenses(ExpensesPort):
 
     def _range(self, year: int, month: int, suffix: str = "") -> str:
         tab = tab_name(self._tab, year, month).replace("'", "''")
-        return f"/{self._sheet}/values/" + urllib.parse.quote(f"'{tab}'!A:Z{suffix}", safe="")
+        # the range is one encoded path segment; a method suffix (":append") must stay literal
+        return f"/{self._sheet}/values/" + urllib.parse.quote(f"'{tab}'!A:Z", safe="") + suffix
 
     async def _call(
         self,

@@ -169,7 +169,7 @@ async def test_append_request_shape(monkeypatch: pytest.MonkeyPatch) -> None:
     assert method == "POST"
     assert url == (
         "https://sheets.googleapis.com/v4/spreadsheets/sheet1/values/"
-        "%27Gastos%2010%27%21A%3AZ%3Aappend"
+        "%27Gastos%2010%27%21A%3AZ:append"
     )
     assert kw["params"]["valueInputOption"] == "USER_ENTERED"
     assert kw["headers"] == {"Authorization": "Bearer at"}
