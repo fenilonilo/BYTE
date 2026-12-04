@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 
 from app.api.auth import require_token
 from app.api.deps import (
+    get_briefing,
     get_calendar,
     get_climate,
     get_expenses,
@@ -26,6 +27,7 @@ from app.api.deps import (
 )
 from app.api.schemas import (
     ActionSchema,
+    BriefingSchema,
     ClimatePatchSchema,
     ClimateSchema,
     ClimatesSchema,
@@ -54,6 +56,7 @@ from app.api.schemas import (
     WeatherForecastSchema,
     WeatherSchema,
 )
+from app.application.briefing import Briefing  # noqa: TC001
 from app.application.pending_actions import NOTHING_PENDING, PendingActionStore
 from app.application.tool_runner import CONFIRM_ACTION, UNKNOWN_STATE, ToolRunner
 
@@ -366,8 +369,8 @@ async def add_expense(body: ExpenseCreateSchema, runner: Runner, pending: Pendin
 async def list_reminders(
     store: Annotated[ReminderStorePort, Depends(get_reminder_store)],
 ) -> RemindersSchema:
-    # calendar warnings are derived from the agenda, which the panel already shows
-    reminders = [r for r in await store.all() if not r.is_calendar]
+    # calendar warnings and the briefing are derived by code; the panel shows the agenda
+    reminders = [r for r in await store.all() if r.is_owned]
     return RemindersSchema.model_validate({"reminders": reminders})
 
 
@@ -381,6 +384,13 @@ async def create_reminder(
 @router.delete("/reminders/{reminder_id}", response_model=ActionSchema)
 async def cancel_reminder(reminder_id: Name, runner: Runner, pending: Pending) -> ActionSchema:
     return await _act(runner, pending, "cancel_reminder", {"id": reminder_id})
+
+
+@router.get("/briefing", response_model=BriefingSchema)
+async def daily_briefing(
+    briefing: Annotated[Briefing, Depends(get_briefing)],
+) -> BriefingSchema:
+    return BriefingSchema(text=await briefing.compose())
 
 
 @router.get("/memories", response_model=MemoriesSchema)

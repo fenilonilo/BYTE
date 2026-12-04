@@ -1428,6 +1428,9 @@ function wire() {
   trackSections();
   watchMusicSection();
   $('#devices-refresh').addEventListener('click', loadDevices);
+  $('#briefing-btn').addEventListener('click', async () => {
+    try { note('alerts', (await api.briefing()).text); } catch (err) { handleError('alerts', err); }
+  });
   $('#wx-home').addEventListener('click', weatherHome);
   $('#gate-form').addEventListener('submit', signIn);
   $('#logout').addEventListener('click', () => signOut());

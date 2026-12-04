@@ -173,6 +173,10 @@ class ReminderSchema(_View):
     kind: ReminderKind
 
 
+class BriefingSchema(BaseModel):
+    text: str
+
+
 class RemindersSchema(BaseModel):
     reminders: list[ReminderSchema]
 

@@ -11,6 +11,7 @@ from app.application.tools.agenda import (
     SearchRoutine,
     UpdateEvent,
 )
+from app.application.tools.briefing import DailyBriefing
 from app.application.tools.climate import ListClimates, SetClimate
 from app.application.tools.finance import AddExpense, MonthTotal
 from app.application.tools.lights import ListLights, SetLight
@@ -34,6 +35,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from datetime import datetime
 
+    from app.application.briefing import Briefing
     from app.application.lynus import Lynus
     from app.application.project_session import ProjectSession
     from app.application.tool import Tool
@@ -68,6 +70,7 @@ def build_tool_registry(
     routine: tuple[KnowledgeStorePort, EmbedderPort] | None = None,
     notion: RoutineSourcePort | None = None,
     memory: tuple[MemoryStorePort, Callable[[], datetime]] | None = None,
+    briefing: Briefing | None = None,
 ) -> Registry[Tool]:
     """`reminders` is the store plus the owner's wall clock; without it there are no reminders.
 
@@ -77,7 +80,8 @@ def build_tool_registry(
     `lynus` is the agent that drives Claude Code; without it, nothing hands it a task.
     `routine` is the index holding the owner's routine; without it, there is no routine.
     `notion` is the weekly planning, read live; it needs `reminders` for the clock.
-    `memory` is the store of facts about the owner plus the clock; without it, no memory."""
+    `memory` is the store of facts about the owner plus the clock; without it, no memory.
+    `briefing` is the daily summary; without it, no `daily_briefing`."""
     known = known or KnownUris()
     registry: Registry[Tool] = Registry()
     tools: tuple[Tool, ...] = (
@@ -112,6 +116,8 @@ def build_tool_registry(
         tools += (SearchRoutine(*routine),)
     if notion is not None and reminders is not None:
         tools += (RoutineTasks(notion, reminders[1]),)
+    if briefing is not None:
+        tools += (DailyBriefing(briefing),)
     if knowledge is not None:
         tools += (SearchProjects(*knowledge),)
     if session is not None:

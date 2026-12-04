@@ -77,7 +77,7 @@ class ListReminders(Tool):
         lines = [
             f"{_local(r.at, now):%d/%m %H:%M} {r.kind} {r.text}"
             for r in await self._store.all()
-            if not r.is_calendar
+            if r.is_owned
         ]
         return "; ".join(lines) or "nenhum lembrete"
 
@@ -114,9 +114,7 @@ class CancelReminder(Tool):
         found = [
             r
             for r in await self._store.all()
-            if not r.is_calendar
-            and matches(text, r.text)
-            and time in (None, f"{_local(r.at, now):%H:%M}")
+            if r.is_owned and matches(text, r.text) and time in (None, f"{_local(r.at, now):%H:%M}")
         ]
         if not found:
             raise ReminderNotFoundError("nenhum lembrete com esse assunto")

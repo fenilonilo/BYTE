@@ -11,6 +11,7 @@ if TYPE_CHECKING:
     from app.domain.world import CalendarEvent
 
 CALENDAR_PREFIX = "cal-"
+BRIEFING_PREFIX = "brief-"
 
 
 class ReminderKind(StrEnum):
@@ -35,6 +36,11 @@ class Reminder:
     @property
     def is_calendar(self) -> bool:
         return self.id.startswith(CALENDAR_PREFIX)
+
+    @property
+    def is_owned(self) -> bool:
+        """Made by the owner, not derived by code (calendar warnings, the daily briefing)."""
+        return not self.id.startswith((CALENDAR_PREFIX, BRIEFING_PREFIX))
 
 
 def spoken_time(at: datetime) -> str:
