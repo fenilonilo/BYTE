@@ -42,6 +42,12 @@ _CACHED = (
 
 
 @pytest.fixture(autouse=True)
+def no_conversation_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests that boot the app must not write `data/conversations.json`."""
+    monkeypatch.setenv("BYTE_CONVERSATIONS_PATH", "memory")
+
+
+@pytest.fixture(autouse=True)
 def clear_dependency_caches() -> Iterator[None]:
     """`lru_cache` singletons must not leak between tests."""
     for fn in _CACHED:

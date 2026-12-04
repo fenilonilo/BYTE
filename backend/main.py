@@ -37,6 +37,7 @@ from app.api.deps import (
     get_runner,
     get_settings,
     get_speech,
+    get_store,
     get_wall_clock,
 )
 from app.api.errors import install_error_handlers
@@ -142,6 +143,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         await lynus.aclose()
     if session is not None:
         await session.aclose()  # never leave a claude process behind the server
+    if (flush := getattr(get_store(), "aclose", None)) is not None:
+        await flush()
     if (close := getattr(get_knowledge(), "aclose", None)) is not None:
         await close()
     if (notion := get_notion()) is not None:

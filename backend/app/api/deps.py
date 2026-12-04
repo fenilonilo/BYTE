@@ -14,6 +14,7 @@ from fastapi import Depends
 from openai import AsyncOpenAI
 
 from app.adapters.files.json_actions import JsonActionStore
+from app.adapters.files.json_conversation_store import JsonConversationStore
 from app.adapters.files.json_device_grants import JsonDeviceGrantStore
 from app.adapters.files.json_memory_store import JsonMemoryStore
 from app.adapters.files.json_reminder_store import JsonReminderStore
@@ -102,7 +103,15 @@ def get_logger() -> LoggerPort:
 
 @lru_cache
 def get_store() -> ConversationStorePort:
-    return InMemoryConversationStore(get_settings().max_conversations)
+    settings = get_settings()
+    if settings.conversations_path in ("", "memory"):
+        return InMemoryConversationStore(settings.max_conversations)
+    return JsonConversationStore(
+        Path(settings.conversations_path),
+        settings.max_conversations,
+        max(settings.history_limit, 50),
+        get_logger(),
+    )
 
 
 @lru_cache
