@@ -195,6 +195,24 @@ class ScenesSchema(BaseModel):
     scenes: list[str]
 
 
+class ListItemSchema(_View):
+    id: str
+    title: str
+
+
+class TaskListSchema(BaseModel):
+    title: str
+    items: list[ListItemSchema]
+
+
+class ListsSchema(BaseModel):
+    lists: list[TaskListSchema]
+
+
+class ListItemsCreateSchema(_Body):
+    items: str = Field(min_length=1, max_length=500)
+
+
 class StateSchema(BaseModel):
     lights: list[LightSchema] | None
     climates: list[ClimateSchema] | None

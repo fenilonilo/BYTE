@@ -16,6 +16,7 @@ from app.api.deps import (
     get_expenses,
     get_known_uris,
     get_light,
+    get_lists,
     get_memory_store,
     get_music,
     get_pending,
@@ -42,6 +43,8 @@ from app.api.schemas import (
     LightPatchSchema,
     LightSchema,
     LightsSchema,
+    ListItemsCreateSchema,
+    ListsSchema,
     MemoriesSchema,
     MusicControlSchema,
     MusicDeviceSelectSchema,
@@ -61,6 +64,7 @@ from app.api.schemas import (
 from app.application.briefing import Briefing  # noqa: TC001
 from app.application.pending_actions import NOTHING_PENDING, PendingActionStore
 from app.application.tool_runner import CONFIRM_ACTION, UNKNOWN_STATE, ToolRunner
+from app.application.tools.lists import resolve_list
 
 # FastAPI resolves these annotations at runtime, so they are real imports.
 from app.application.tools.music import KnownUris  # noqa: TC001
@@ -72,6 +76,7 @@ from app.domain.exceptions import (
     EventNotFoundError,
     MemoryNotFoundError,
     MusicOfflineError,
+    ToolArgumentError,
     UnknownMusicDeviceError,
 )
 from app.domain.light import LightMode
@@ -81,6 +86,7 @@ from app.ports.calendar import CalendarPort  # noqa: TC001
 from app.ports.climate import ClimatePort  # noqa: TC001
 from app.ports.expenses import ExpensesPort  # noqa: TC001
 from app.ports.light import LightPort  # noqa: TC001
+from app.ports.lists import TaskListsPort  # noqa: TC001
 from app.ports.memory import MemoryStorePort  # noqa: TC001
 from app.ports.music import MusicPort  # noqa: TC001
 from app.ports.reminders import ReminderStorePort  # noqa: TC001
@@ -394,6 +400,36 @@ async def daily_briefing(
     briefing: Annotated[Briefing, Depends(get_briefing)],
 ) -> BriefingSchema:
     return BriefingSchema(text=await briefing.compose())
+
+
+@router.get("/lists", response_model=ListsSchema)
+async def list_lists(lists: Annotated[TaskListsPort, Depends(get_lists)]) -> ListsSchema:
+    titles = await lists.lists()
+    rows = await asyncio.gather(*(lists.items(t) for t in titles))
+    return ListsSchema.model_validate(
+        {"lists": [{"title": t, "items": items} for t, items in zip(titles, rows, strict=True)]}
+    )
+
+
+@router.post("/lists/{title}/items", response_model=ActionSchema)
+async def add_list_items(
+    title: Name, body: ListItemsCreateSchema, runner: Runner, pending: Pending
+) -> ActionSchema:
+    return await _act(runner, pending, "add_to_list", {"list": title, "items": body.items})
+
+
+@router.post("/lists/{title}/items/{item_id}/done", response_model=ActionSchema)
+async def check_list_item(
+    title: Name, item_id: str, lists: Annotated[TaskListsPort, Depends(get_lists)]
+) -> ActionSchema:
+    try:
+        exact = await resolve_list(lists, title)
+    except ToolArgumentError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    if all(i.id != item_id for i in await lists.items(exact)):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="item desconhecido")
+    await lists.complete(exact, item_id)
+    return ActionSchema(status="done", message=f"{exact}: riscado")
 
 
 @router.get("/memories", response_model=MemoriesSchema)

@@ -60,7 +60,7 @@ const FANS = { auto: 'auto', low: 'baixa', mid: 'média', high: 'alta', nature: 
 const KINDS = { track: 'faixa', album: 'álbum', playlist: 'playlist', artist: 'artista' };
 const AGENT_LABEL = { idle: 'em espera', listening: 'ouvindo', thinking: 'pensando', speaking: 'falando' };
 const VOICE_LABEL = { off: 'desligada', wake: 'esperando “Ei Byte”', connecting: 'conectando', listening: 'ouvindo', thinking: 'pensando', speaking: 'falando' };
-const SECTION_TAG = { lights: 'luzes', climate: 'clima', music: 'música', agenda: 'agenda', finance: 'finanças', alerts: 'alertas', weather: 'tempo', memory: 'memória' };
+const SECTION_TAG = { lights: 'luzes', climate: 'clima', music: 'música', agenda: 'agenda', finance: 'finanças', alerts: 'alertas', weather: 'tempo', memory: 'memória', lists: 'listas' };
 
 const brl = (cents) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const localDate = (d = new Date()) => d.toLocaleDateString('sv-SE');
@@ -711,6 +711,39 @@ async function loadReminders(quiet = false) {
   tickAlerts();
 }
 
+async function loadLists(quiet = false) {
+  const box = $('#lists-box');
+  if (!quiet) box.replaceChildren(h('li', {}, skeleton()));
+  try {
+    const { lists } = await api.lists();
+    if (!token.get()) return;
+    if (quiet && inUse(box)) return;
+    box.replaceChildren(...lists.map((l) => h('li', { 'data-list': l.title, style: 'display:block' },
+      h('div', { class: 'row-title' }, l.title),
+      h('div', { class: 'scenes', role: 'group', 'aria-label': `Itens de ${l.title}` }, ...(l.items.length
+        ? l.items.map((i) => h('button', {
+          class: 'btn small', type: 'button', title: 'Riscar',
+          onclick: () => runAction('lists', () => api.checkItem(l.title, i.id)),
+        }, i.title))
+        : [h('span', { class: 'note' }, 'Vazia.')])),
+      h('form', {
+        class: 'scenes',
+        onsubmit: (ev) => {
+          ev.preventDefault();
+          const input = ev.target.elements.item;
+          const text = input.value.trim();
+          if (!text) return;
+          input.value = '';
+          runAction('lists', () => api.addToList(l.title, text));
+        },
+      }, h('input', { name: 'item', maxlength: 200, placeholder: 'leite, café…', 'aria-label': `Adicionar a ${l.title}` }),
+      h('button', { class: 'btn small', type: 'submit' }, 'Adicionar')))));
+  } catch (err) {
+    if (err.status === 401) return handleError('lists', err);
+    if (!quiet) box.replaceChildren(h('li', {}, sectionError('Não consegui ler as listas.', () => loadLists())));
+  }
+}
+
 async function loadMemories(quiet = false) {
   const list = $('#memory-list');
   if (!quiet) list.replaceChildren(h('li', {}, skeleton()));
@@ -795,6 +828,7 @@ const BOX = { lights: '#lights-list', climate: '#climate-list', music: '#music-n
 
 async function refreshAll(section, quiet = false) {
   if (section === 'alerts') return loadReminders(quiet);
+  if (section === 'lists') return loadLists(quiet);
   if (section === 'memory') return loadMemories(quiet);
   if (section === 'agenda') return loadAgenda(quiet);
   if (section === 'finance') return loadFinance(quiet);
@@ -1349,6 +1383,7 @@ function enter(initial) {
   loadScenes();
   loadReminders();
   loadMemories();
+  loadLists();
   loadAgenda();
   loadFinance();
   loadWeather();
@@ -1473,6 +1508,7 @@ function wire() {
   document.querySelectorAll('[data-refresh]').forEach((b) => b.addEventListener('click', () => {
     const key = b.dataset.refresh;
     if (key === 'alerts') return loadReminders();
+    if (key === 'lists') return loadLists();
     if (key === 'memory') return loadMemories();
     const box = $(BOX[key]);
     box.replaceChildren(box.tagName === 'UL' ? h('li', {}, skeleton()) : skeleton());

@@ -92,6 +92,9 @@ export const api = {
   reminders: () => request('GET', '/reminders'),
   createReminder: (reminder) => request('POST', '/reminders', reminder),
   cancelReminder: (id) => request('DELETE', `/reminders/${seg(id)}`),
+  lists: () => request('GET', '/lists'),
+  addToList: (title, items) => request('POST', `/lists/${seg(title)}/items`, { items }),
+  checkItem: (title, id) => request('POST', `/lists/${seg(title)}/items/${seg(id)}/done`),
   memories: () => request('GET', '/memories'),
   // 204 has no body: runAction wants an Action
   forgetMemory: async (id) => {
@@ -131,6 +134,7 @@ const tz = () => {
 const inMinutes = (m) => new Date(Date.now() + m * 60_000).toISOString();
 
 const db = {
+  lists: [{ title: 'compras', items: [{ id: 'i1', title: 'leite' }] }, { title: 'tarefas', items: [] }],
   lights: [
     { name: 'Sala', power: true, mode: 'white', brightness: 72, color_temperature: 28,
       color: { hue: 0, saturation: 0, brightness: 72 }, timer_seconds: 0, do_not_disturb: false },
@@ -403,6 +407,19 @@ async function mockRoute(method, path, body) {
     const r = { id: (db.seq++ * 0x9e3779b1 >>> 0).toString(16).slice(0, 6), ...body };
     db.reminders.push(r);
     return done(`${r.kind} ${r.id} ${new Date(r.at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}`);
+  }
+  if (head === 'lists') {
+    if (method === 'GET') return ok({ lists: clone(db.lists) });
+    const list = db.lists.find((l) => l.title === sub);
+    if (!list) return fail(422, 'lista desconhecida');
+    if (route.endsWith('/done')) {
+      list.items = list.items.filter((i) => i.id !== parts[3]);
+      return done(`${list.title}: riscado`);
+    }
+    for (const t of String(body.items || '').split(/\s*,\s*|\s+e\s+/).filter(Boolean)) {
+      list.items.push({ id: `i${db.seq++}`, title: t });
+    }
+    return done(`${list.title}: +${body.items}`);
   }
   if (head === 'memories') {
     if (method === 'GET') return ok({ memories: clone(db.memories) });

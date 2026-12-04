@@ -15,6 +15,7 @@ from app.adapters.memory.in_memory_calendar import InMemoryCalendar
 from app.adapters.memory.in_memory_climate import InMemoryClimate
 from app.adapters.memory.in_memory_expenses import InMemoryExpenses
 from app.adapters.memory.in_memory_light import InMemoryLight
+from app.adapters.memory.in_memory_lists import InMemoryLists
 from app.adapters.memory.in_memory_memory_store import InMemoryMemoryStore
 from app.adapters.memory.in_memory_music import InMemoryMusic
 from app.adapters.memory.in_memory_scenes import InMemoryScenes
@@ -95,6 +96,7 @@ class Panel:
         self.reminders = JsonReminderStore(Path(tempfile.mkdtemp()) / "r.json")
         self.memories = InMemoryMemoryStore()
         self.scenes = InMemoryScenes()
+        self.lists = InMemoryLists()
         registry = build_tool_registry(
             light,
             climate,
@@ -104,6 +106,7 @@ class Panel:
             known=known,
             reminders=(self.reminders, lambda: NOW),
             scenes=(self.scenes, self.log, 1.0),
+            lists=self.lists,
         )
         runner = ToolRunner(registry, self.pending, self.log, tool_timeout=tool_timeout)
         app = FastAPI()
@@ -122,6 +125,7 @@ class Panel:
             deps.get_reminder_store: self.reminders,
             deps.get_memory_store: self.memories,
             deps.get_scenes: self.scenes,
+            deps.get_lists: self.lists,
         }
         for dep, value in overrides.items():
             app.dependency_overrides[dep] = _provide(value)
@@ -156,6 +160,9 @@ NOW = datetime(2026, 10, 6, 12, 0, tzinfo=timezone(timedelta(hours=-3)))
         ("DELETE", "/agenda/evt-1"),
         ("GET", "/reminders"),
         ("GET", "/scenes"),
+        ("GET", "/lists"),
+        ("POST", "/lists/compras/items"),
+        ("POST", "/lists/compras/items/i1/done"),
         ("POST", "/scenes/x/run"),
         ("DELETE", "/reminders/abc"),
         ("GET", "/memories"),
