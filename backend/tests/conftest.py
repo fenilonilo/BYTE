@@ -21,6 +21,7 @@ _CACHED = (
     deps.get_expenses,
     deps.get_known_uris,
     deps.get_ducker,
+    deps.get_scenes,
     deps.get_tools,
     deps.get_embedder,
     deps.get_knowledge,

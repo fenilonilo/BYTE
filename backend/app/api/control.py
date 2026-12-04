@@ -20,6 +20,7 @@ from app.api.deps import (
     get_pending,
     get_reminder_store,
     get_runner,
+    get_scenes,
     get_settings,
     get_weather,
     get_weather_display,
@@ -50,6 +51,7 @@ from app.api.schemas import (
     PlaceSchema,
     ReminderCreateSchema,
     RemindersSchema,
+    ScenesSchema,
     StateSchema,
     WeatherForecastSchema,
     WeatherSchema,
@@ -79,6 +81,7 @@ from app.ports.light import LightPort  # noqa: TC001
 from app.ports.memory import MemoryStorePort  # noqa: TC001
 from app.ports.music import MusicPort  # noqa: TC001
 from app.ports.reminders import ReminderStorePort  # noqa: TC001
+from app.ports.scenes import ScenesPort  # noqa: TC001
 from app.ports.weather import WeatherPort
 
 if TYPE_CHECKING:
@@ -399,6 +402,18 @@ async def delete_memory(
         await store.remove(memory_id)
     except MemoryNotFoundError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown memory") from exc
+
+
+@router.get("/scenes", response_model=ScenesSchema)
+async def list_scenes(
+    scenes: Annotated[ScenesPort, Depends(get_scenes)],
+) -> ScenesSchema:
+    return ScenesSchema(scenes=[s.name for s in await scenes.all()])
+
+
+@router.post("/scenes/{name}/run", response_model=ActionSchema)
+async def run_scene(name: Name, runner: Runner, pending: Pending) -> ActionSchema:
+    return await _act(runner, pending, "run_scene", {"name": name})
 
 
 @router.post("/confirm", response_model=ActionSchema)

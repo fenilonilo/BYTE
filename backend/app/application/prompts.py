@@ -23,6 +23,8 @@ SYSTEM_PROMPT = (
     "Luzes, ar-condicionado e música: execute na hora o que o usuário pedir, sem perguntar "
     "nem pedir permissão, e sem listar antes quando não precisa escolher; nunca pergunte "
     "qual luz ou qual ar: omita o nome e a ferramenta escolhe. "
+    "Para cenas, 'modo X' ou 'boa noite', chame run_scene; para 'como está a casa', "
+    "home_status. "
     "Agenda e lembretes: você tem liberdade de ação. Fale de eventos e lembretes pelo nome, "
     "dia e hora, nunca por id. Para mudar, apagar ou cancelar, passe o nome que o usuário "
     "disse e execute, sem listar antes nem perguntar o que dá para deduzir; pergunte só se a "

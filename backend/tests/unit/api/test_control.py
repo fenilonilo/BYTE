@@ -17,6 +17,7 @@ from app.adapters.memory.in_memory_expenses import InMemoryExpenses
 from app.adapters.memory.in_memory_light import InMemoryLight
 from app.adapters.memory.in_memory_memory_store import InMemoryMemoryStore
 from app.adapters.memory.in_memory_music import InMemoryMusic
+from app.adapters.memory.in_memory_scenes import InMemoryScenes
 from app.api import deps
 from app.api.control import router
 from app.api.errors import install_error_handlers
@@ -27,6 +28,7 @@ from app.application.tools.music import KnownUris
 from app.domain.exceptions import LightError, MusicError, MusicOfflineError
 from app.domain.memory import MemoryFact
 from app.domain.reminders import calendar_warnings
+from app.domain.scenes import Scene, SceneStep
 from app.domain.world import CalendarEvent
 from tests.fakes.clock import FakeClock
 from tests.fakes.logger import RecordingLogger
@@ -92,6 +94,7 @@ class Panel:
         light = light or InMemoryLight()
         self.reminders = JsonReminderStore(Path(tempfile.mkdtemp()) / "r.json")
         self.memories = InMemoryMemoryStore()
+        self.scenes = InMemoryScenes()
         registry = build_tool_registry(
             light,
             climate,
@@ -100,6 +103,7 @@ class Panel:
             expenses,
             known=known,
             reminders=(self.reminders, lambda: NOW),
+            scenes=(self.scenes, self.log, 1.0),
         )
         runner = ToolRunner(registry, self.pending, self.log, tool_timeout=tool_timeout)
         app = FastAPI()
@@ -117,6 +121,7 @@ class Panel:
             deps.get_known_uris: known,
             deps.get_reminder_store: self.reminders,
             deps.get_memory_store: self.memories,
+            deps.get_scenes: self.scenes,
         }
         for dep, value in overrides.items():
             app.dependency_overrides[dep] = _provide(value)
@@ -150,6 +155,8 @@ NOW = datetime(2026, 10, 6, 12, 0, tzinfo=timezone(timedelta(hours=-3)))
         ("GET", "/music/search?q=a"),
         ("DELETE", "/agenda/evt-1"),
         ("GET", "/reminders"),
+        ("GET", "/scenes"),
+        ("POST", "/scenes/x/run"),
         ("DELETE", "/reminders/abc"),
         ("GET", "/memories"),
         ("DELETE", "/memories/abc"),
@@ -472,3 +479,20 @@ def test_memories_list_newest_first_and_delete() -> None:
 @pytest.mark.unit
 def test_deleting_an_unknown_memory_is_404() -> None:
     assert Panel().send("DELETE", "/memories/nada").status_code == 404
+
+
+@pytest.mark.unit
+def test_scenes_list_and_run() -> None:
+    panel = Panel()
+    assert panel.get("/scenes").json() == {"scenes": []}
+    step = SceneStep("set_light", {"name": "x", "power": True})
+    asyncio.run(panel.scenes.put(Scene("cinema", (step,))))
+    assert panel.get("/scenes").json() == {"scenes": ["cinema"]}
+    body = panel.send("POST", "/scenes/Cinema/run").json()
+    assert body["message"] == "cena cinema: 1 ok"
+    assert panel.get("/lights").json()["lights"][0]["power"] is True
+
+
+@pytest.mark.unit
+def test_running_an_unknown_scene_is_422() -> None:
+    assert Panel().send("POST", "/scenes/nada/run").status_code == 422

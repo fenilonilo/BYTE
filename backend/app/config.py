@@ -78,6 +78,7 @@ class Settings(BaseSettings):
     reminders_path: str = "data/reminders.json"
     memory_path: str = "data/memory.json"  # facts about the owner, put in every prompt
     memory_prompt_chars: int = Field(default=1500, gt=0)
+    scenes_path: str = "data/scenes.json"  # named device presets, read on every call
     routine_path: str = "data/rotina.md"  # the owner's routine, Markdown, in the vector index
     # Notion (the weekly planning), copied next to the routine as rotina-notion.md. Needs an
     # internal integration token shared with the Rotina page. Unset: no copy.

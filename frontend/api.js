@@ -70,6 +70,8 @@ export const api = {
   state: () => request('GET', '/state'),
   lights: () => request('GET', '/lights'),
   setLight: (name, change) => request('PATCH', `/lights/${seg(name)}`, change),
+  scenes: () => request('GET', '/scenes'),
+  runScene: (name) => request('POST', `/scenes/${seg(name)}/run`),
   climates: () => request('GET', '/climate'),
   setClimate: (name, change) => request('PATCH', `/climate/${seg(name)}`, change),
   music: () => request('GET', '/music/state'),
@@ -405,6 +407,10 @@ async function mockRoute(method, path, body) {
     if (!db.memories.some((m) => m.id === sub)) return fail(404, 'Unknown memory');
     db.memories = db.memories.filter((m) => m.id !== sub);
     return ok(null);
+  }
+  if (head === 'scenes') {
+    if (method === 'GET') return ok({ scenes: ['boa noite', 'modo cinema'] });
+    return done(`cena ${sub} executada`);
   }
   if (head === 'confirm') {
     const p = livePending();

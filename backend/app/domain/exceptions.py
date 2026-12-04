@@ -85,6 +85,10 @@ class MemoryNotFoundError(DomainError):
     """Raised when a memory fact id does not exist."""
 
 
+class SceneError(DomainError):
+    """Raised when a scene is invalid or does not exist."""
+
+
 class SpeechError(DomainError):
     """Raised when text-to-speech fails."""
 
@@ -139,6 +143,7 @@ def failure_reason(exc: BaseException) -> str:
         | EventNotFoundError
         | ReminderNotFoundError
         | MemoryNotFoundError
+        | SceneError
         | UnknownLightDeviceError
         | UnknownClimateDeviceError
         | UnknownMusicDeviceError

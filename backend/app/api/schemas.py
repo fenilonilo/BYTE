@@ -187,6 +187,10 @@ class MemoriesSchema(BaseModel):
     memories: list[MemorySchema]
 
 
+class ScenesSchema(BaseModel):
+    scenes: list[str]
+
+
 class StateSchema(BaseModel):
     lights: list[LightSchema] | None
     climates: list[ClimateSchema] | None

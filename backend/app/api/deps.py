@@ -16,6 +16,7 @@ from openai import AsyncOpenAI
 from app.adapters.files.json_device_grants import JsonDeviceGrantStore
 from app.adapters.files.json_memory_store import JsonMemoryStore
 from app.adapters.files.json_reminder_store import JsonReminderStore
+from app.adapters.files.json_scenes import JsonScenes
 from app.adapters.files.local_documents import LocalDocuments
 from app.adapters.logging.structlog_logger import StructlogLogger
 from app.adapters.memory.in_memory_calendar import InMemoryCalendar
@@ -71,6 +72,7 @@ if TYPE_CHECKING:
     from app.ports.music import MusicPort
     from app.ports.reminders import ReminderStorePort
     from app.ports.routine_source import RoutineSourcePort
+    from app.ports.scenes import ScenesPort
     from app.ports.speech import SpeechPort
     from app.ports.weather import WeatherPort
 
@@ -186,6 +188,11 @@ def get_reminder_store() -> ReminderStorePort:
 @lru_cache
 def get_memory_store() -> MemoryStorePort:
     return JsonMemoryStore(Path(get_settings().memory_path))
+
+
+@lru_cache
+def get_scenes() -> ScenesPort:
+    return JsonScenes(Path(get_settings().scenes_path))
 
 
 @lru_cache
@@ -419,6 +426,8 @@ def get_tools() -> Registry[Tool]:
         routine=(get_knowledge(), get_embedder()) if routine_indexed() else None,
         notion=get_notion(),
         memory=(get_memory_store(), get_wall_clock()),
+        # a step gets a bit less than the whole call, so a slow one fails alone, not the scene
+        scenes=(get_scenes(), get_logger(), get_settings().tool_timeout_seconds * 0.9),
     )
 
 

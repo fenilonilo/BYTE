@@ -532,6 +532,8 @@ body[data-agent="thinking"] .led, body[data-agent="speaking"] .led, body[data-ag
 .note.error { color: var(--danger); }
 
 /* Rows: lists separated by hairlines, no boxes. */
+.scenes { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.scenes[hidden] { display: none; }
 .rows { list-style: none; margin: 0; padding: 0; }
 .rows > li {
   display: grid; align-items: center; gap: 8px 16px;
