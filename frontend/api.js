@@ -95,6 +95,8 @@ export const api = {
   lists: () => request('GET', '/lists'),
   addToList: (title, items) => request('POST', `/lists/${seg(title)}/items`, { items }),
   checkItem: (title, id) => request('POST', `/lists/${seg(title)}/items/${seg(id)}/done`),
+  actions: () => request('GET', '/actions'),
+  cancelAction: (id) => request('DELETE', `/actions/${seg(id)}`),
   memories: () => request('GET', '/memories'),
   // 204 has no body: runAction wants an Action
   forgetMemory: async (id) => {
@@ -191,6 +193,10 @@ const db = {
     { id: 'a1b2c3', text: 'Tomar o remédio', at: inMinutes(1.5), kind: 'lembrete' },
     { id: '9f8e7d', text: 'Tirar a roupa da máquina', at: inMinutes(38), kind: 'lembrete' },
     { id: 'd4e5f6', text: 'Acordar', at: `${ymd(1)}T07:00:00${tz()}`, kind: 'alarme' },
+  ],
+  actions: [
+    { id: 'c7d8e9', tool: 'set_light', label: 'desligar luz da sala', at: inMinutes(25), repeat: 'none' },
+    { id: 'f0a1b2', tool: 'set_light', label: 'ligar luz do quarto', at: `${ymd(1)}T06:50:00${tz()}`, repeat: 'weekdays' },
   ],
   memories: [
     { id: 'm1a2b3', text: 'prefere o ar em 23', created_at: new Date().toISOString() },
@@ -420,6 +426,12 @@ async function mockRoute(method, path, body) {
       list.items.push({ id: `i${db.seq++}`, title: t });
     }
     return done(`${list.title}: +${body.items}`);
+  }
+  if (head === 'actions') {
+    if (method === 'GET') return ok({ actions: clone(db.actions) });
+    if (!db.actions.some((a) => a.id === sub)) return fail(422, `Unknown action: '${sub}'`);
+    db.actions = db.actions.filter((a) => a.id !== sub);
+    return done(`${sub} cancelado`);
   }
   if (head === 'memories') {
     if (method === 'GET') return ok({ memories: clone(db.memories) });

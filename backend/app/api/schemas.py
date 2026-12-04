@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.domain.actions import Repeat as ActionRepeat
 from app.domain.climate import ClimateMode, FanSpeed
 from app.domain.light import LightMode
 from app.domain.music import MediaKind, Repeat, Skip
@@ -171,6 +172,18 @@ class ReminderSchema(_View):
     text: str
     at: dt.datetime
     kind: ReminderKind
+
+
+class ScheduledActionSchema(_View):
+    id: str
+    tool: str
+    label: str
+    at: dt.datetime
+    repeat: ActionRepeat
+
+
+class ScheduledActionsSchema(BaseModel):
+    actions: list[ScheduledActionSchema]
 
 
 class BriefingSchema(BaseModel):

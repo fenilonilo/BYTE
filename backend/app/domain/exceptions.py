@@ -85,6 +85,10 @@ class ReminderNotFoundError(DomainError):
     """Raised when a reminder id does not exist."""
 
 
+class ActionNotFoundError(DomainError):
+    """Raised when a scheduled action id does not exist."""
+
+
 class MemoryNotFoundError(DomainError):
     """Raised when a memory fact id does not exist."""
 
@@ -147,6 +151,7 @@ def failure_reason(exc: BaseException) -> str:
         | EventNotFoundError
         | ReminderNotFoundError
         | ListError
+        | ActionNotFoundError
         | MemoryNotFoundError
         | SceneError
         | UnknownLightDeviceError

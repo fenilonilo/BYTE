@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 
 from app.api.auth import require_token
 from app.api.deps import (
+    get_action_store,
     get_briefing,
     get_calendar,
     get_climate,
@@ -57,6 +58,7 @@ from app.api.schemas import (
     ReminderCreateSchema,
     RemindersSchema,
     ScenesSchema,
+    ScheduledActionsSchema,
     StateSchema,
     WeatherForecastSchema,
     WeatherSchema,
@@ -82,6 +84,7 @@ from app.domain.exceptions import (
 from app.domain.light import LightMode
 from app.domain.music import MediaKind
 from app.domain.tools import ToolCall
+from app.ports.actions import ActionStorePort  # noqa: TC001
 from app.ports.calendar import CalendarPort  # noqa: TC001
 from app.ports.climate import ClimatePort  # noqa: TC001
 from app.ports.expenses import ExpensesPort  # noqa: TC001
@@ -393,6 +396,18 @@ async def create_reminder(
 @router.delete("/reminders/{reminder_id}", response_model=ActionSchema)
 async def cancel_reminder(reminder_id: Name, runner: Runner, pending: Pending) -> ActionSchema:
     return await _act(runner, pending, "cancel_reminder", {"id": reminder_id})
+
+
+@router.get("/actions", response_model=ScheduledActionsSchema)
+async def list_actions(
+    store: Annotated[ActionStorePort, Depends(get_action_store)],
+) -> ScheduledActionsSchema:
+    return ScheduledActionsSchema.model_validate({"actions": await store.all()})
+
+
+@router.delete("/actions/{action_id}", response_model=ActionSchema)
+async def cancel_action(action_id: Name, runner: Runner, pending: Pending) -> ActionSchema:
+    return await _act(runner, pending, "cancel_scheduled_action", {"id": action_id})
 
 
 @router.get("/briefing", response_model=BriefingSchema)

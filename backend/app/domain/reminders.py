@@ -12,6 +12,7 @@ if TYPE_CHECKING:
 
 CALENDAR_PREFIX = "cal-"
 BRIEFING_PREFIX = "brief-"
+ACTION_PREFIX = "act-"
 
 
 class ReminderKind(StrEnum):
@@ -40,7 +41,7 @@ class Reminder:
     @property
     def is_owned(self) -> bool:
         """Made by the owner, not derived by code (calendar warnings, the daily briefing)."""
-        return not self.id.startswith((CALENDAR_PREFIX, BRIEFING_PREFIX))
+        return not self.id.startswith((CALENDAR_PREFIX, BRIEFING_PREFIX, ACTION_PREFIX))
 
 
 def spoken_time(at: datetime) -> str:

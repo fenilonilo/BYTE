@@ -700,7 +700,10 @@ async function loadReminders(quiet = false) {
     // An unchanged list is left alone: re-rendering would restart a bell mid-swing.
     const same = JSON.stringify(sorted) === JSON.stringify(state.reminders);
     state.reminders = sorted;
-    if (quiet && (same || inUse(list))) return tickAlerts();
+    if (quiet && (same || inUse(list))) {
+      loadActions();
+      return tickAlerts();
+    }
     list.classList.toggle('settled', Boolean(list.querySelector('.reminder')));
     list.replaceChildren(...(reminders.length ? state.reminders.map(reminderRow)
       : [h('li', {}, empty('Nenhum lembrete ou alarme.', 'Crie um abaixo ou peça ao Byte: “me lembra às 18h de ligar pro João”.'))]));
@@ -709,6 +712,28 @@ async function loadReminders(quiet = false) {
     if (!quiet || !state.reminders) list.replaceChildren(h('li', {}, sectionError('Não consegui ler os lembretes.', () => loadReminders())));
   }
   tickAlerts();
+  loadActions();
+}
+
+const REPEAT_TEXT = { daily: 'todo dia', weekdays: 'dias úteis', weekends: 'fins de semana' };
+
+// Scheduled device actions ("desliga a luz em 30 minutos"), listed under the reminders.
+async function loadActions() {
+  const list = $('#actions-list');
+  try {
+    const { actions } = await api.actions();
+    if (!token.get() || inUse(list)) return;
+    list.replaceChildren(...actions.sort((a, b) => new Date(a.at) - new Date(b.at)).map((a) => h('li', { 'data-id': a.id },
+      h('div', { style: 'min-width:0' },
+        h('div', { class: 'row-title' }, a.label),
+        h('div', { class: 'row-meta' }, `ação · ${whenText(new Date(a.at))}${REPEAT_TEXT[a.repeat] ? ` · ${REPEAT_TEXT[a.repeat]}` : ''}`)),
+      h('button', {
+        class: 'icon-btn', type: 'button', 'aria-label': `Cancelar ação ${a.label}`,
+        onclick: () => runAction('alerts', () => api.cancelAction(a.id)),
+      }, svg(ICON.trash)))));
+  } catch {
+    // the reminders above already report an unreachable server; this list just stays as it was
+  }
 }
 
 async function loadLists(quiet = false) {
