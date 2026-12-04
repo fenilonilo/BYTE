@@ -34,6 +34,7 @@ from app.application.tools.music import (
     SearchMusic,
 )
 from app.application.tools.projects import CloseProject, OpenProject, SearchProjects
+from app.application.tools.push import NotifyPhone
 from app.application.tools.reminders import CancelReminder, CreateReminder, ListReminders
 from app.application.tools.scenes import DeleteScene, HomeStatus, ListScenes, RunScene, SaveScene
 from app.application.tools.weather import GetWeather, ShowWeather
@@ -58,6 +59,7 @@ if TYPE_CHECKING:
     from app.ports.logger import LoggerPort
     from app.ports.memory import MemoryStorePort
     from app.ports.music import MusicPort
+    from app.ports.push import PushPort
     from app.ports.reminders import ReminderStorePort
     from app.ports.routine_source import RoutineSourcePort
     from app.ports.scenes import ScenesPort
@@ -85,6 +87,7 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
     briefing: Briefing | None = None,
     lists: TaskListsPort | None = None,
     actions: tuple[ActionStorePort, Callable[[], datetime]] | None = None,
+    push: PushPort | None = None,
 ) -> Registry[Tool]:
     """`reminders` is the store plus the owner's wall clock; without it there are no reminders.
 
@@ -98,7 +101,8 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
     `scenes` is the store, a logger and the per-step timeout; without it, no scenes.
     `briefing` is the daily summary; without it, no `daily_briefing`.
     `lists` is the shopping and to-do lists; without it, no list tools.
-    `actions` is the store of scheduled device actions plus the clock; without it, none."""
+    `actions` is the store of scheduled device actions plus the clock; without it, none.
+    `push` is the owner's phone; without it, no `notify_phone`."""
     known = known or KnownUris()
     registry: Registry[Tool] = Registry()
     tools: tuple[Tool, ...] = (
@@ -159,6 +163,8 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
         tools += (OpenProject(session), CloseProject(session))
     if weather is not None:
         tools += (GetWeather(*weather), ShowWeather(*weather))
+    if push is not None:
+        tools += (NotifyPhone(push),)
     if lynus is not None:
         tools += (StartLynus(lynus), LynusStatus(lynus))
     for tool in tools:

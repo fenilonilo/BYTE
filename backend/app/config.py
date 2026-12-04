@@ -98,6 +98,10 @@ class Settings(BaseSettings):
     briefing_time: time | None = None
     briefing_days: str = "0,1,2,3,4,5,6"  # Monday = 0
     piper_model: str | None = None
+    # Phone notifications through a self-hosted ntfy (docs/jarvis/ntfy.md); unset URL: off.
+    ntfy_url: str | None = None
+    ntfy_token: SecretStr | None = None
+    push_after_seconds: float = Field(default=60.0, ge=0)
     # Weather (Spec 6): the home city, "Cidade, UF". Open-Meteo needs no key.
     weather_home: str = "Goiânia, GO"
     # Projects (Spec 4): name -> folder + Markdown docs to index. Empty: the feature is off.

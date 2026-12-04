@@ -12,6 +12,7 @@ from app.domain.exceptions import SpeechError
 from app.domain.reminders import Reminder, ReminderKind
 from app.ports.speech import SpeechPort
 from tests.fakes.logger import RecordingLogger
+from tests.fakes.push import RecordingPush
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -39,11 +40,20 @@ class Device(ReminderListener):
 
 
 class Harness:
-    def __init__(self, tmp_path: Path, speech: SpeechPort | None = None) -> None:
+    def __init__(
+        self, tmp_path: Path, speech: SpeechPort | None = None, phone: RecordingPush | None = None
+    ) -> None:
         self.store = JsonReminderStore(tmp_path / "r.json")
         self.calendar = InMemoryCalendar()
         self.log = RecordingLogger()
-        self.hub = ReminderHub(self.store, speech or EchoSpeech(), self.calendar, self.log)
+        self.hub = ReminderHub(
+            self.store,
+            speech or EchoSpeech(),
+            self.calendar,
+            self.log,
+            phone=phone,
+            push_after=timedelta(seconds=60),
+        )
 
     async def ids(self) -> list[str]:
         return [r.id for r in await self.store.all()]
@@ -183,3 +193,77 @@ async def test_sync_reads_tomorrow_too_and_skips_started_events(h: Harness) -> N
     await h.hub.sync_calendar(late)
     (only,) = await h.store.all()
     assert only.text.startswith("virada")
+
+
+DELAY = timedelta(seconds=60)
+
+
+@pytest.mark.unit
+async def test_acked_reminder_never_reaches_the_phone(tmp_path: Path) -> None:
+    phone = RecordingPush()
+    h = Harness(tmp_path, phone=phone)
+    h.hub.attach(Device())
+    await h.store.put(due())
+    await h.hub.tick(NOW)
+    await h.hub.ack("r1")
+    await h.hub.tick(NOW + DELAY)
+    assert phone.sent == []
+
+
+@pytest.mark.unit
+async def test_unacked_reminder_goes_to_the_phone_once_after_the_delay(tmp_path: Path) -> None:
+    phone = RecordingPush()
+    h = Harness(tmp_path, phone=phone)
+    h.hub.attach(Device())
+    await h.store.put(due())
+    await h.hub.tick(NOW)
+    await h.hub.tick(NOW + DELAY - timedelta(seconds=1))
+    assert phone.sent == []
+    await h.hub.tick(NOW + DELAY)
+    await h.hub.tick(NOW + DELAY * 2)
+    assert phone.sent == [("Byte", "pagar a luz", "default")]
+    assert await h.ids() == []
+
+
+@pytest.mark.unit
+async def test_offline_alarm_goes_urgent_to_the_phone(tmp_path: Path) -> None:
+    phone = RecordingPush()
+    h = Harness(tmp_path, phone=phone)
+    await h.store.put(Reminder("a1", "acordar", NOW, ReminderKind.ALARM))
+    await h.hub.tick(NOW)
+    assert phone.sent == []
+    await h.hub.tick(NOW + DELAY)
+    assert phone.sent == [("Byte", "acordar", "urgent")]
+
+
+@pytest.mark.unit
+async def test_failed_push_keeps_the_reminder_and_retries_later(tmp_path: Path) -> None:
+    phone = RecordingPush(ok=False)
+    h = Harness(tmp_path, phone=phone)
+    await h.store.put(due())
+    await h.hub.tick(NOW + DELAY)
+    await h.hub.tick(NOW + DELAY + timedelta(seconds=5))
+    assert len(phone.sent) == 1
+    assert await h.ids() == ["r1"]
+    assert "reminders.push_failed" in h.log.names()
+    phone.ok = True
+    await h.hub.tick(NOW + DELAY * 2)
+    assert len(phone.sent) == 2
+    assert await h.ids() == []
+    device = Device()
+    h.hub.attach(device)
+    await h.hub.tick(NOW + DELAY * 2)
+    assert device.got == []
+
+
+@pytest.mark.unit
+async def test_pushed_calendar_warning_is_not_recreated(tmp_path: Path) -> None:
+    phone = RecordingPush()
+    h = Harness(tmp_path, phone=phone)
+    await h.calendar.create_event("a", "dentista", NOW + timedelta(minutes=30), 30)
+    at = NOW + timedelta(minutes=20)
+    await h.hub.sync_calendar(at)
+    await h.hub.tick(at + DELAY)
+    await h.hub.sync_calendar(at + DELAY)
+    await h.hub.tick(at + DELAY * 2)
+    assert len(phone.sent) == 1

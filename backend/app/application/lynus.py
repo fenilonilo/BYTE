@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from app.ports.chat_model import ChatModelPort
     from app.ports.documents import DocumentSourcePort
     from app.ports.logger import LoggerPort
+    from app.ports.push import PushPort
 
 STRICT_PERMISSIONS = ("--permission-mode", "default")  # every request reaches the hook
 INTERRUPT = b"\x1b"
@@ -130,6 +131,7 @@ class Lynus:
         clock: Callable[[], datetime],
         limits: LynusLimits | None = None,
         trust_file: str | None = None,
+        phone: PushPort | None = None,
     ) -> None:
         """`trust_file`: Claude Code's own state file, read only, to see the folders it trusts."""
         self._model = model
@@ -141,6 +143,7 @@ class Lynus:
         self._clock = clock
         self._limits = limits or LynusLimits()
         self._trust_file = trust_file
+        self._phone = phone
         self._phase = LynusPhase.OFF
         self._project: Project | None = None
         self._task = ""
@@ -381,6 +384,10 @@ class Lynus:
         self._bridge.pilot = None
         await self._set_phase(phase)
         await self._note(role, text)
+        if self._phone is not None and phase in (LynusPhase.DONE, LynusPhase.FAILED):
+            name = self._project.name if self._project else "Lynus"
+            line = " ".join(text.split())[:200]
+            await self._phone.send(f"Lynus: {name}", line, "default")
 
     def _messages(self) -> list[ModelMessage]:
         system = f"{LYNUS_PROMPT} {now_line(self._clock())}"

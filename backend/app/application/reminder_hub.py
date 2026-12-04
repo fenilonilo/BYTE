@@ -6,7 +6,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from app.domain.exceptions import ReminderNotFoundError, SpeechError
-from app.domain.reminders import CALENDAR_PREFIX, calendar_warnings
+from app.domain.reminders import CALENDAR_PREFIX, ReminderKind, calendar_warnings
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from app.domain.reminders import Reminder
     from app.ports.calendar import CalendarPort
     from app.ports.logger import LoggerPort
+    from app.ports.push import PushPort
     from app.ports.reminders import ReminderStorePort
     from app.ports.speech import SpeechPort
 
@@ -39,11 +40,17 @@ class ReminderHub:
         speech: SpeechPort,
         calendar: CalendarPort,
         log: LoggerPort,
+        *,
+        phone: PushPort | None = None,
+        push_after: timedelta = timedelta(seconds=60),
     ) -> None:
         self._store = store
         self._speech = speech
         self._calendar = calendar
         self._log = log
+        self._phone = phone
+        self._push_after = push_after
+        self._phone_retry: dict[str, datetime] = {}
         self._listener: ReminderListener | None = None
         self._sent: set[str] = set()
         # ponytail: in memory, so a restart inside the 10-minute window repeats a warning once
@@ -69,12 +76,29 @@ class ReminderHub:
                 self._sent.add(reminder.id)
                 await self._listener.push(reminder, await self._voice(reminder))
                 self._log.info("reminders.sent", reminder_id=reminder.id)
+            elif self._phone is not None and reminder.at + self._push_after <= now:
+                await self._to_phone(self._phone, reminder, now)
 
     async def ack(self, reminder_id: str) -> None:
+        await self._delivered(reminder_id)
+        self._log.info("reminders.acked", reminder_id=reminder_id)
+
+    async def _delivered(self, reminder_id: str) -> None:
         if reminder_id.startswith(CALENDAR_PREFIX):
             self._warned.add(reminder_id)
         await self._forget(reminder_id)
-        self._log.info("reminders.acked", reminder_id=reminder_id)
+
+    async def _to_phone(self, phone: PushPort, reminder: Reminder, now: datetime) -> None:
+        """The device did not ack in time (or is away): tell the phone, once it gets through."""
+        if self._phone_retry.get(reminder.id, now) > now:
+            return
+        urgent = reminder.kind is ReminderKind.ALARM
+        if await phone.send("Byte", reminder.text, "urgent" if urgent else "default"):
+            await self._delivered(reminder.id)
+            self._log.info("reminders.pushed", reminder_id=reminder.id)
+        else:  # keep it: the device still says it on reconnect; the phone is retried later
+            self._phone_retry[reminder.id] = now + self._push_after
+            self._log.warning("reminders.push_failed", reminder_id=reminder.id)
 
     async def sync_calendar(self, now: datetime) -> None:
         """Recompute warnings from the calendar, which stays the source of truth."""
@@ -101,5 +125,6 @@ class ReminderHub:
 
     async def _forget(self, reminder_id: str) -> None:
         self._sent.discard(reminder_id)
+        self._phone_retry.pop(reminder_id, None)
         with contextlib.suppress(ReminderNotFoundError):
             await self._store.remove(reminder_id)
