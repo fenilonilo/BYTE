@@ -211,12 +211,30 @@ async def test_acked_reminder_never_reaches_the_phone(tmp_path: Path) -> None:
 
 
 @pytest.mark.unit
-async def test_unacked_reminder_goes_to_the_phone_once_after_the_delay(tmp_path: Path) -> None:
+async def test_a_reminder_the_device_is_still_playing_stays_off_the_phone(
+    tmp_path: Path,
+) -> None:
     phone = RecordingPush()
     h = Harness(tmp_path, phone=phone)
     h.hub.attach(Device())
     await h.store.put(due())
     await h.hub.tick(NOW)
+    await h.hub.tick(NOW + DELAY * 5)  # an alarm rings until the owner stops it
+    assert phone.sent == []
+    assert await h.ids() == ["r1"]
+
+
+@pytest.mark.unit
+async def test_unacked_reminder_of_a_device_that_left_goes_to_the_phone_once(
+    tmp_path: Path,
+) -> None:
+    phone = RecordingPush()
+    h = Harness(tmp_path, phone=phone)
+    device = Device()
+    h.hub.attach(device)
+    await h.store.put(due())
+    await h.hub.tick(NOW)
+    h.hub.detach(device)
     await h.hub.tick(NOW + DELAY - timedelta(seconds=1))
     assert phone.sent == []
     await h.hub.tick(NOW + DELAY)

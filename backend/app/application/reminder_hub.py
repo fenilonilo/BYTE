@@ -63,6 +63,7 @@ class ReminderHub:
     def detach(self, listener: ReminderListener) -> None:
         if self._listener is listener:
             self._listener = None
+            self._sent.clear()  # never acked by the link that left: the phone may take it
 
     async def tick(self, now: datetime) -> None:
         for reminder in await self._store.all():
@@ -76,7 +77,12 @@ class ReminderHub:
                 self._sent.add(reminder.id)
                 await self._listener.push(reminder, await self._voice(reminder))
                 self._log.info("reminders.sent", reminder_id=reminder.id)
-            elif self._phone is not None and reminder.at + self._push_after <= now:
+            elif (
+                self._phone is not None
+                # a device that got it is still playing it (an alarm rings until stopped)
+                and reminder.id not in self._sent
+                and reminder.at + self._push_after <= now
+            ):
                 await self._to_phone(self._phone, reminder, now)
 
     async def ack(self, reminder_id: str) -> None:
@@ -89,7 +95,7 @@ class ReminderHub:
         await self._forget(reminder_id)
 
     async def _to_phone(self, phone: PushPort, reminder: Reminder, now: datetime) -> None:
-        """The device did not ack in time (or is away): tell the phone, once it gets through."""
+        """No device took it in time (away from home): tell the phone, once it gets through."""
         if self._phone_retry.get(reminder.id, now) > now:
             return
         urgent = reminder.kind is ReminderKind.ALARM
