@@ -31,6 +31,7 @@ from app.api.deps import (
     get_music,
     get_notion,
     get_project_session,
+    get_push,
     get_reminder_hub,
     get_reminder_store,
     get_routine_sync,
@@ -149,6 +150,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         await close()
     if (notion := get_notion()) is not None:
         await notion.aclose()
+    if (phone := get_push()) is not None:
+        await phone.aclose()
 
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "frontend"

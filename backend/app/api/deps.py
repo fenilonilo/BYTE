@@ -4,7 +4,7 @@ import json
 import os
 import shutil
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -31,6 +31,7 @@ from app.adapters.memory.in_memory_lists import InMemoryLists
 from app.adapters.memory.in_memory_music import InMemoryMusic
 from app.adapters.memory.silent_speech import SilentSpeech
 from app.adapters.notion.notion_routine import NotionRoutine
+from app.adapters.ntfy.ntfy_push import NtfyPush
 from app.adapters.openai.chat_model import OpenAIChatModel
 from app.adapters.openai.live_session import OpenAILiveSessionAdapter
 from app.api.live_slot import LiveSlot
@@ -274,8 +275,24 @@ def get_speech() -> SpeechPort:
 
 
 @lru_cache
+def get_push() -> NtfyPush | None:
+    """The owner's phone through self-hosted ntfy; off without the URL."""
+    s = get_settings()
+    if not s.ntfy_url:
+        return None
+    return NtfyPush(s.ntfy_url, s.ntfy_token.get_secret_value() if s.ntfy_token else None)
+
+
+@lru_cache
 def get_reminder_hub() -> ReminderHub:
-    return ReminderHub(get_reminder_store(), get_speech(), get_calendar(), get_logger())
+    return ReminderHub(
+        get_reminder_store(),
+        get_speech(),
+        get_calendar(),
+        get_logger(),
+        phone=get_push(),
+        push_after=timedelta(seconds=get_settings().push_after_seconds),
+    )
 
 
 @lru_cache
@@ -434,6 +451,7 @@ def get_lynus() -> Lynus | None:
         clock=get_wall_clock(),
         limits=LynusLimits(max_turns=s.lynus_max_turns, turn_seconds=s.lynus_turn_minutes * 60),
         trust_file=str(Path.home() / ".claude.json"),
+        phone=get_push(),
     )
 
 
@@ -510,6 +528,7 @@ def get_tools() -> Registry[Tool]:
         briefing=get_briefing(),
         lists=get_lists(),
         actions=(get_action_store(), get_wall_clock()),
+        push=get_push(),
     )
 
 

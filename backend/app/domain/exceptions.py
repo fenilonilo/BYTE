@@ -105,6 +105,10 @@ class SpeechError(DomainError):
     """Raised when text-to-speech fails."""
 
 
+class PushError(DomainError):
+    """Raised when a phone notification was not delivered."""
+
+
 class KnowledgeError(DomainError):
     """Raised when the knowledge store, the embedder or a document source fails."""
 

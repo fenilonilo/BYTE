@@ -32,6 +32,8 @@ services:
       # inside compose the API reaches the database by service name
       BYTE_DATABASE_URL: postgresql+asyncpg://byte:${BYTE_DB_PASSWORD}@db:5432/byte
       BYTE_WEB: "false"  # the panel is served elsewhere
+      # phone push is on only once the token exists (docs/jarvis/ntfy.md)
+      BYTE_NTFY_URL: ${BYTE_NTFY_TOKEN:+http://ntfy:80/byte}
     depends_on:
       db:
         condition: service_healthy
@@ -55,8 +57,26 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # Self-hosted push for the phone (Plan 08). Host loopback only: the phone reaches it through
+  # `tailscale serve` on the tailnet, never the public internet (docs/jarvis/ntfy.md).
+  ntfy:
+    image: binwiederhier/ntfy:v2.11.0
+    command: serve
+    ports:
+      - "127.0.0.1:2586:80"
+    environment:
+      NTFY_BASE_URL: ${BYTE_NTFY_BASE_URL:-http://127.0.0.1:2586}  # the tailnet https URL
+      NTFY_BEHIND_PROXY: "true"
+      NTFY_AUTH_FILE: /var/lib/ntfy/user.db
+      NTFY_AUTH_DEFAULT_ACCESS: deny-all
+      NTFY_CACHE_FILE: /var/lib/ntfy/cache.db
+    volumes:
+      - ntfy-data:/var/lib/ntfy
+    restart: unless-stopped
+
 volumes:
   byte-data:
+  ntfy-data:
   byte-db:
   caddy-data:
   caddy-config:
