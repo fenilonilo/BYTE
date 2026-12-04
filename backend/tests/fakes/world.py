@@ -44,6 +44,7 @@ class World:
         projects: Sequence[str] = (),
         memory: MemoryStorePort | None = None,
         memory_chars: int = 1500,
+        fast_path: bool = False,
     ) -> None:
         self.light = InMemoryLight()
         self.calendar = InMemoryCalendar()
@@ -68,6 +69,7 @@ class World:
             projects=projects,
             memory=memory,
             memory_chars=memory_chars,
+            fast_path=fast_path,
         )
 
 
