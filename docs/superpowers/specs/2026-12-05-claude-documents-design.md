@@ -107,8 +107,9 @@ Lives in `deploy/docs-worker/`: `docs-worker.sh`, `prompt.md`, `install-docs-wor
   `byte-docs.service` (`Type=oneshot`, `User=byte-docs`, `UMask=0007`). One run drains the inbox
   oldest first, one job at a time, then exits.
 - **On start:** any `<id>/` with `working` and no terminal marker (power loss, reboot) gets
-  `failed` with "interrompido". `byte-docs.service` is also enabled at boot (ordered after
-  `multi-user.target`), so this sweep runs even when the inbox is empty.
+  `failed` with "interrompido". `byte-docs-boot.timer` (`OnBootSec=2min`) also starts
+  `byte-docs.service` after each boot, so this sweep runs even when the inbox is empty; a timer
+  rather than `WantedBy=multi-user.target`, so a long job never holds the boot.
 - **Per job:** move `inbox/<id>.json` to `<id>/job.json`, touch `working`, then run, with
   `<id>/work/` as working directory and a 20-minute `timeout`:
 

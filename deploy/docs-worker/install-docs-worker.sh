@@ -4,7 +4,8 @@
 #   sudo bash deploy/docs-worker/install-docs-worker.sh
 # Creates the system user byte-docs (its own claude install and login, none of the owner's
 # config), the shared folder /srv/byte-docs, a copy of the worker in /opt/byte-docs (byte-docs
-# cannot read the owner's home), Playwright's Chromium for the PDF, and the systemd units.
+# cannot read the owner's home), Playwright's Chromium for the PDF, and the systemd units
+# (byte-docs.path, byte-docs.service, byte-docs-boot.timer).
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "run with sudo" >&2; exit 1; }
 OWNER=${SUDO_USER:?run with sudo from the owner account}
@@ -42,8 +43,6 @@ cat > /etc/systemd/system/byte-docs.service << X
 Description=Byte documents worker (Claude Code)
 Wants=network-online.target
 After=network-online.target
-# started at boot for the sweep, but after it: a long job must not hold multi-user.target
-After=multi-user.target
 StartLimitIntervalSec=0
 [Service]
 Type=oneshot
@@ -60,12 +59,21 @@ ProtectHome=yes
 ReadWritePaths=$DOCS $HOME_DIR
 PrivateTmp=yes
 NoNewPrivileges=yes
+X
+# A run after each boot fails a job the reboot cut off, even with an empty inbox. A timer, not
+# WantedBy=multi-user.target: a oneshot wanted by a target would hold the boot for a whole job.
+cat > /etc/systemd/system/byte-docs-boot.timer << 'X'
+[Unit]
+Description=Byte documents worker after boot (sweeps interrupted jobs)
+[Timer]
+OnBootSec=2min
+Unit=byte-docs.service
 [Install]
-WantedBy=multi-user.target
+WantedBy=timers.target
 X
 systemctl daemon-reload
-systemctl enable --now byte-docs.path
-systemctl enable byte-docs.service
+systemctl disable byte-docs.service 2> /dev/null || true # enabled by an earlier install
+systemctl enable --now byte-docs.path byte-docs-boot.timer
 
 cat << X
 

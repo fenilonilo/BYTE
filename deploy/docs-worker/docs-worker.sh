@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Writes the documents Byte queues in $DOCS_ROOT/inbox (Spec 9): one job at a time, oldest
 # first, then exits. Runs as byte-docs from byte-docs.service, started by byte-docs.path and
-# once at boot (the sweep below fails a job a reboot cut off, even with an empty inbox).
+# by byte-docs-boot.timer after each boot (the sweep below fails a job a reboot cut off, even
+# with an empty inbox).
 # Claude works in <id>/work/ with no file-reading tool; the markers sit one level above it.
 # The journal gets ids, statuses and durations only, never the request or the document.
 set -euo pipefail
