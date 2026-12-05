@@ -26,6 +26,7 @@ SYSTEM_PROMPT = (
     "Para cenas, 'modo X' ou 'boa noite', chame run_scene; para 'como está a casa', "
     "home_status. Para agir num horário ou repetir ('desliga a luz em 30 minutos', "
     "'todo dia às 7 liga o ar'), use schedule_action. "
+    "Para 'me acorda às 9:30 nos dias úteis' ou 'quero dormir à 1h', use setup_routine. "
     "Agenda e lembretes: você tem liberdade de ação. Fale de eventos e lembretes pelo nome, "
     "dia e hora, nunca por id. Para mudar, apagar ou cancelar, passe o nome que o usuário "
     "disse e execute, sem listar antes nem perguntar o que dá para deduzir; pergunte só se a "

@@ -9,7 +9,15 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 SCENE_TOOLS = frozenset(
-    {"set_light", "set_climate", "control_music", "play_music", "queue_music", "show_weather"}
+    {
+        "set_light",
+        "set_climate",
+        "control_music",
+        "play_music",
+        "queue_music",
+        "show_weather",
+        "say",
+    }
 )
 
 

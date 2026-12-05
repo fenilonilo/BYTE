@@ -48,6 +48,7 @@ from app.application.tools.projects import CloseProject, OpenProject, SearchProj
 from app.application.tools.push import NotifyPhone
 from app.application.tools.reminders import CancelReminder, CreateReminder, ListReminders
 from app.application.tools.routine_edit import CheckinTask, CreateTask, EditTask
+from app.application.tools.routines import Say, SetupRoutine
 from app.application.tools.scenes import DeleteScene, HomeStatus, ListScenes, RunScene, SaveScene
 from app.application.tools.weather import GetWeather, ShowWeather
 
@@ -173,7 +174,10 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
             CreateReminder(store, clock),
             ListReminders(store, clock),
             CancelReminder(store, clock),
+            Say(store, clock, briefing),
         )
+    if scenes is not None and actions is not None:
+        tools += (SetupRoutine(scenes[0], actions[0], actions[1], light, climate),)
     if memory is not None:
         tools += (Remember(*memory), Forget(memory[0]), ListMemories(memory[0]))
     if routine is not None:
