@@ -54,7 +54,7 @@ def build_connect_config(
             language_codes=[LANGUAGE], custom_vocabulary=list(VOCABULARY)
         ),
         output_audio_transcription=types.AudioTranscriptionConfig(),
-        tools=to_gemini_tools(tools),
+        tools=[*to_gemini_tools(tools)],  # genai widens the list type when mcp is installed
         # Every turn re-reads the whole session; a sliding window caps that as audio piles up.
         context_window_compression=types.ContextWindowCompressionConfig(
             sliding_window=types.SlidingWindow()
