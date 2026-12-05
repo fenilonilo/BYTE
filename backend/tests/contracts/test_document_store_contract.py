@@ -203,6 +203,11 @@ async def test_file_store_inbox_file_mode_and_content(tmp_path: Path) -> None:
     assert list((tmp_path / "inbox").glob(".*")) == []
 
 
+async def test_file_store_creates_the_inbox_group_writable(tmp_path: Path) -> None:
+    await FileDocuments(tmp_path).submit(job())
+    assert stat.S_IMODE((tmp_path / "inbox").stat().st_mode) == 0o2770
+
+
 async def test_file_store_skips_corrupt_job(tmp_path: Path) -> None:
     (tmp_path / "inbox").mkdir()
     (tmp_path / "inbox" / f"{ID}.json").write_text("{bad", encoding="utf-8")

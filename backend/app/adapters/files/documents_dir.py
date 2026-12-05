@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import shutil
@@ -57,7 +58,9 @@ class FileDocuments(DocumentStorePort):
 
     def _submit(self, job: DocumentJob) -> None:
         inbox = self._root / "inbox"
-        inbox.mkdir(exist_ok=True)
+        with contextlib.suppress(FileExistsError):
+            inbox.mkdir()
+            inbox.chmod(0o2770)  # mkdir's mode obeys the umask; the worker's group must move jobs
         body = {
             "id": job.id,
             "title": job.title,
