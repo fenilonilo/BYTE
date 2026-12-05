@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime as dt
 import json
 import os
 import shutil
@@ -81,7 +82,7 @@ if TYPE_CHECKING:
     from app.ports.memory import MemoryStorePort
     from app.ports.music import MusicPort
     from app.ports.reminders import ReminderStorePort
-    from app.ports.routine_source import RoutineSourcePort
+    from app.ports.routine_writer import RoutineWriterPort
     from app.ports.scenes import ScenesPort
     from app.ports.speech import SpeechPort
     from app.ports.weather import WeatherPort
@@ -355,7 +356,7 @@ def _save_atomically(path: Path) -> Callable[[str], None]:
 
 
 @lru_cache
-def get_notion() -> RoutineSourcePort | None:
+def get_notion() -> NotionRoutine | None:
     """The owner's Notion planning; off without the token and both ids."""
     s = get_settings()
     if s.notion_token is None or not (s.notion_routine_page and s.notion_tasks_db):
@@ -365,6 +366,10 @@ def get_notion() -> RoutineSourcePort | None:
     return NotionRoutine(
         s.notion_token.get_secret_value(), s.notion_routine_page, s.notion_tasks_db, timeout
     )
+
+
+def get_routine_writer() -> RoutineWriterPort | None:
+    return get_notion()
 
 
 @lru_cache
@@ -501,6 +506,12 @@ def get_briefing() -> Briefing:
     )
 
 
+def get_routine_nudge_time() -> dt.time | None:
+    """When the evening nudge runs; off unless Notion is configured and the time is set."""
+    s = get_settings()
+    return s.routine_nudge_time if get_notion() is not None else None
+
+
 def get_briefing_schedule() -> BriefingSchedule | None:
     s = get_settings()
     if s.briefing_time is None:
@@ -528,6 +539,7 @@ def get_tools() -> Registry[Tool]:
         lynus=get_lynus(),
         routine=(get_knowledge(), get_embedder()) if routine_indexed() else None,
         notion=get_notion(),
+        routine_writer=get_routine_writer(),
         memory=(get_memory_store(), get_wall_clock()),
         # a step gets a bit less than the whole call, so a slow one fails alone, not the scene
         scenes=(get_scenes(), get_logger(), get_settings().tool_timeout_seconds * 0.9),

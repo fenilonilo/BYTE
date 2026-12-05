@@ -45,6 +45,7 @@ from app.application.tools.music import (
 from app.application.tools.projects import CloseProject, OpenProject, SearchProjects
 from app.application.tools.push import NotifyPhone
 from app.application.tools.reminders import CancelReminder, CreateReminder, ListReminders
+from app.application.tools.routine_edit import CheckinTask, CreateTask, EditTask
 from app.application.tools.scenes import DeleteScene, HomeStatus, ListScenes, RunScene, SaveScene
 from app.application.tools.weather import GetWeather, ShowWeather
 
@@ -70,6 +71,7 @@ if TYPE_CHECKING:
     from app.ports.push import PushPort
     from app.ports.reminders import ReminderStorePort
     from app.ports.routine_source import RoutineSourcePort
+    from app.ports.routine_writer import RoutineWriterPort
     from app.ports.scenes import ScenesPort
     from app.ports.weather import WeatherPort
 
@@ -90,6 +92,7 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
     lynus: Lynus | None = None,
     routine: tuple[KnowledgeStorePort, EmbedderPort] | None = None,
     notion: RoutineSourcePort | None = None,
+    routine_writer: RoutineWriterPort | None = None,
     memory: tuple[MemoryStorePort, Callable[[], datetime]] | None = None,
     scenes: tuple[ScenesPort, LoggerPort, float] | None = None,
     briefing: Briefing | None = None,
@@ -169,6 +172,13 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
         tools += (SearchRoutine(*routine),)
     if notion is not None and reminders is not None:
         tools += (RoutineTasks(notion, reminders[1]),)
+        if routine_writer is not None:
+            clock = reminders[1]
+            tools += (
+                CheckinTask(notion, routine_writer, clock),
+                EditTask(notion, routine_writer, clock),
+                CreateTask(routine_writer),
+            )
     if lists is not None:
         tools += (ShowLists(lists), ShowList(lists), AddToList(lists), CheckOff(lists))
     if briefing is not None:
