@@ -88,8 +88,9 @@ Tudo continua rodando no servidor e acessível pelo Tailscale. Os arquivos novos
   (fim de semana, feriado) não avisa. Se existir a cena `estudo` (Go) ou `corrida`, ela roda junto.
 - Ligar: `BYTE_PLANS_DIR` (fora do Docker) ou, no servidor, `COMPOSE_FILE=docker-compose.yml:docker-compose.organizacao.yml`
   e `BYTE_ORGANIZACAO_HOST=~/Projetos/Organizacao`. Pasta ausente: as ferramentas somem, o boot segue.
-  Para "muda o card" gravar, o usuário do container (uid 10001) precisa escrever nas duas pastas:
-  `setfacl -R -m u:10001:rwX -m d:u:10001:rwX ~/Projetos/Organizacao/golang ~/Projetos/Organizacao/projetos-claude/corrida/conhecimento`.
+  O container entra no grupo do dono (`BYTE_ORGANIZACAO_GID`, padrão 1000); as pastas precisam
+  liberar o grupo (feito uma vez, sem sudo):
+  `cd ~/Projetos/Organizacao && chmod g+x . projetos-claude projetos-claude/corrida && chmod -R g+rwX golang projetos-claude/corrida/conhecimento && chmod g+s golang projetos-claude/corrida/conhecimento`.
 
 ## Servidor (status e alertas)
 

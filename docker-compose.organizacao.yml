@@ -4,6 +4,10 @@
 # mounted read-write because update_card writes the plan and a timestamped .bak beside it.
 services:
   api:
+    # the container user joins the owner's group: the plan folders are group-readable/writable,
+    # nothing else of the owner's home is mounted
+    group_add:
+      - "${BYTE_ORGANIZACAO_GID:-1000}"
     volumes:
       - ${BYTE_ORGANIZACAO_HOST:-~/Projetos/Organizacao}:/organizacao
     environment:
