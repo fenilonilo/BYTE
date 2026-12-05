@@ -50,6 +50,7 @@ from app.application.project_session import ProjectSession
 from app.application.reminder_hub import ReminderHub
 from app.application.routine_sync import RoutineSync
 from app.application.scheduled_actions import ActionScheduler
+from app.application.today import TodayTimeline
 from app.application.tool_runner import ToolRunner
 from app.application.tools.agenda import NOTION_DOC, ROUTINE
 from app.application.tools.catalog import build_tool_registry
@@ -536,6 +537,19 @@ def get_briefing() -> Briefing:
         get_wall_clock(),
         [lambda: lists_briefing(get_lists()), _bills_section],
         owner=s.owner_name,
+    )
+
+
+def get_today() -> TodayTimeline:
+    return TodayTimeline(
+        get_calendar(),
+        get_reminder_store(),
+        get_action_store(),
+        get_expenses(),
+        clock=get_wall_clock(),
+        log=get_logger(),
+        routine=get_notion(),
+        alerts=get_block_alerts(),
     )
 
 

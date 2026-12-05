@@ -504,6 +504,37 @@ body[data-agent="thinking"] .led, body[data-agent="speaking"] .led, body[data-ag
 .day-nav { display: flex; align-items: center; gap: 4px; }
 .day-nav input { height: 32px; }
 
+/* Hoje: a vertical timeline, time column + card. Past items dim; status is always also text. */
+.today-cards { display: flex; gap: 8px; margin-left: auto; }
+.today-cards + .icon-btn { margin-left: 0; }
+.today-card { white-space: pre-wrap; margin: 0 0 12px; color: var(--fg); }
+.timeline { list-style: none; margin: 0; padding: 0; }
+.timeline > li { animation: rise 0.5s var(--ease) both; }
+.today-item { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; padding: 6px 0; align-items: start; }
+.today-item .when { color: var(--fg-2); font-size: 13px; padding-top: 10px; text-align: right; }
+.today-item .card {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px;
+  border: 1px solid var(--line); border-left: 2px solid var(--line-2); background: rgba(var(--accent-rgb), 0.03);
+}
+.today-item .card > div { flex: 1 1 160px; }
+.today-item .icon { font-size: 18px; line-height: 1; }
+.today-item .row-title { white-space: normal; }
+.today-item.past { opacity: 0.55; }
+.today-item.done .row-title { text-decoration: line-through; }
+.today-item.k-bill .card { border-left-color: var(--violet); }
+.today-item.k-alarm .card, .today-item.k-alert .card { border-left-color: var(--accent); }
+.chip { font: 400 11px/1 var(--mono); letter-spacing: 0.06em; padding: 4px 8px; border: 1px solid var(--line-2); color: var(--fg-2); text-transform: uppercase; }
+.task-status { display: inline-flex; gap: 4px; }
+.task-status .btn { height: 28px; padding: 0 10px; font-size: 12px; }
+.task-status .btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.task-status .btn[aria-pressed="true"]::before { content: "✓ "; }
+.now-marker { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: center; color: var(--accent); }
+.now-marker span { text-align: right; font-size: 12px; }
+.now-marker hr { margin: 0; border: 0; border-top: 1px dashed var(--accent); }
+@media (max-width: 560px) {
+  .today-item, .now-marker { grid-template-columns: 48px minmax(0, 1fr); gap: 8px; }
+}
+
 /* Reminders and alarms: countdown on the right, warms to amber, alarms blink red when due. */
 .reminder { grid-template-columns: 30px minmax(0, 1fr) auto auto; }
 .reminder .kind { display: grid; place-items: center; }

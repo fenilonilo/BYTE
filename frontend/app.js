@@ -9,6 +9,7 @@ import { panelSocket } from './panel-socket.js';
 import { wsUrl } from './server.js';
 import { createTerminal } from './terminal.js';
 import { countdown, elapsed, urgency } from './time.js';
+import { KIND, TASK_STATUSES, clockText, isPast, markerIndex } from './today.js';
 import { CONDITION_WORD, chart, dayLabel, hourLabel, rangeBar } from './weather.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -60,7 +61,7 @@ const FANS = { auto: 'auto', low: 'baixa', mid: 'média', high: 'alta', nature: 
 const KINDS = { track: 'faixa', album: 'álbum', playlist: 'playlist', artist: 'artista' };
 const AGENT_LABEL = { idle: 'em espera', listening: 'ouvindo', thinking: 'pensando', speaking: 'falando' };
 const VOICE_LABEL = { off: 'desligada', wake: 'esperando “Ei Byte”', connecting: 'conectando', listening: 'ouvindo', thinking: 'pensando', speaking: 'falando' };
-const SECTION_TAG = { lights: 'luzes', climate: 'clima', music: 'música', agenda: 'agenda', finance: 'finanças', alerts: 'alertas', weather: 'tempo', memory: 'memória', lists: 'listas' };
+const SECTION_TAG = { lights: 'luzes', climate: 'clima', music: 'música', today: 'hoje', agenda: 'agenda', finance: 'finanças', alerts: 'alertas', weather: 'tempo', memory: 'memória', lists: 'listas' };
 
 const brl = (cents) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const localDate = (d = new Date()) => d.toLocaleDateString('sv-SE');
@@ -567,6 +568,86 @@ async function loadResults(fetcher, emptyText) {
   }
 }
 
+// ---------------------------------------------------------------- today
+
+const SOURCE_WORD = { calendar: 'agenda', reminders: 'lembretes', actions: 'ações', bills: 'contas', notion: 'tarefas do Notion' };
+
+function taskButtons(item) {
+  return h('span', { class: 'task-status', role: 'group', 'aria-label': `Status de ${item.title}` },
+    ...TASK_STATUSES.map((st) => h('button', {
+      class: 'btn small seg', type: 'button', 'aria-pressed': String(item.status === st),
+      'aria-label': `Marcar ${item.title} como ${st}`,
+      onclick: async () => {
+        try {
+          await withAgent(api.setTaskStatus(item.id, st));
+          note('today', `${item.title}: ${st}.`);
+        } catch (err) {
+          handleError('today', err);
+        }
+        loadToday();
+      },
+    }, st)));
+}
+
+function todayRow(item, past) {
+  const kind = KIND[item.kind] || { icon: '•', word: item.kind };
+  const done = item.status === 'Feita' || item.status === 'Mínima';
+  return h('li', { class: `today-item k-${item.kind}${past ? ' past' : ''}${done ? ' done' : ''}` },
+    h('span', { class: 'when mono' }, item.time || 'dia todo'),
+    h('div', { class: 'card' },
+      h('span', { class: 'icon', 'aria-hidden': 'true' }, kind.icon),
+      h('div', { style: 'min-width:0' },
+        h('div', { class: 'row-title' }, h('span', { class: 'sr-only' }, `${kind.word}: `), item.title),
+        item.detail || (item.status && item.kind !== 'task')
+          ? h('div', { class: 'row-meta' }, [item.detail, item.kind === 'task' ? null : item.status].filter(Boolean).join(' · '))
+          : null),
+      item.kind === 'task' && item.id
+        ? taskButtons(item)
+        : (item.status ? h('span', { class: 'chip' }, item.status) : null),
+      item.kind === 'task' && item.status && !item.id ? h('span', { class: 'chip' }, item.status) : null));
+}
+
+function renderToday(data) {
+  const list = $('#today-list');
+  const focused = list.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') : null;
+  const now = clockText(new Date());
+  const at = markerIndex(data.items, now);
+  const rows = data.items.map((i) => todayRow(i, isPast(i, now)));
+  const marker = h('li', { class: 'now-marker', 'aria-label': `Agora, ${now}` }, h('span', { class: 'mono' }, now), h('hr'));
+  if (!data.items.length) rows.push(h('li', {}, empty('Dia livre.', 'Nada marcado para hoje. Aproveite, ou peça ao Byte para planejar algo.')));
+  else rows.splice(at, 0, marker);
+  if (data.unavailable.length) {
+    rows.push(h('li', { class: 'row-meta', role: 'status' },
+      `Indisponível agora: ${data.unavailable.map((s) => SOURCE_WORD[s] || s).join(', ')}.`));
+  }
+  list.replaceChildren(...rows);
+  // A re-render drops focus; give it back to the same control so the keyboard keeps its place.
+  if (focused) [...list.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === focused)?.focus();
+}
+
+async function loadToday(quiet = false) {
+  const list = $('#today-list');
+  if (quiet && inUse(list)) return;
+  if (!quiet && !list.children.length) list.replaceChildren(h('li', {}, skeleton()));
+  try {
+    renderToday(await api.today());
+  } catch (err) {
+    if (err.status === 401) return handleError('today', err);
+    if (!quiet) list.replaceChildren(h('li', {}, sectionError('Não consegui ler o dia.', () => loadToday())));
+  }
+}
+
+async function showDayCard(front) {
+  const box = $('#today-card');
+  box.hidden = false;
+  box.textContent = 'Lendo o card…';
+  try {
+    box.textContent = `${front === 'go' ? 'Go' : 'Corrida'}: ${(await api.dayCard(front)).text}`;
+  } catch (err) {
+    box.textContent = err.status === 503 ? 'Planos não configurados no servidor.' : 'Não consegui ler o card agora.';
+  }
+}
+
 // ---------------------------------------------------------------- agenda
 
 function eventRow(e) {
@@ -855,6 +936,7 @@ async function refreshAll(section, quiet = false) {
   if (section === 'alerts') return loadReminders(quiet);
   if (section === 'lists') return loadLists(quiet);
   if (section === 'memory') return loadMemories(quiet);
+  if (section === 'today') return loadToday(quiet);
   if (section === 'agenda') return loadAgenda(quiet);
   if (section === 'finance') return loadFinance(quiet);
   if (section === 'weather') return loadWeather(quiet);
@@ -1409,6 +1491,7 @@ function enter(initial) {
   loadReminders();
   loadMemories();
   loadLists();
+  loadToday();
   loadAgenda();
   loadFinance();
   loadWeather();
@@ -1434,6 +1517,7 @@ function enter(initial) {
     // ponytail: polling; /ws/notifications has one listener and it belongs to the device.
     setInterval(() => { if (!document.hidden && busy === 0) refreshAll(null, true); }, 20_000),
     setInterval(() => { if (!document.hidden) loadReminders(true); }, 10_000),
+    setInterval(() => { if (!document.hidden) loadToday(true); }, 60_000),
     setInterval(() => { if (!document.hidden) loadWeather(true); }, 10 * 60_000),
   );
 }
@@ -1528,11 +1612,13 @@ function wire() {
   $('#term-clear').addEventListener('click', () => term.clear());
   $('#new-conv').addEventListener('click', newConversation);
   $('#alert-form').addEventListener('submit', submitAlert);
+  document.querySelectorAll('[data-card]').forEach((b) => b.addEventListener('click', () => showDayCard(b.dataset.card)));
   $('#al-at').value = localInput(new Date(Date.now() + 10 * 60_000));
 
   document.querySelectorAll('[data-refresh]').forEach((b) => b.addEventListener('click', () => {
     const key = b.dataset.refresh;
     if (key === 'alerts') return loadReminders();
+    if (key === 'today') return loadToday();
     if (key === 'lists') return loadLists();
     if (key === 'memory') return loadMemories();
     const box = $(BOX[key]);
