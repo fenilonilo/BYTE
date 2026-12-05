@@ -7,29 +7,28 @@ import { STATUS_WORD, VIEWER_CSP, VIEWER_SANDBOX, createdText, wrapForViewer } f
 const META = `<meta http-equiv="Content-Security-Policy" content="${VIEWER_CSP}">`;
 const BASE = '<base target="_blank">';
 
-test('CSP meta and base come first in an existing head, before title', () => {
-  const out = wrapForViewer('<html><head><title>x</title></head><body>hi</body></html>');
-  assert.ok(out.includes(`<head>${META}${BASE}<title>x</title>`));
+const GUARD = META + BASE;
+const DOCTYPE = '<!DOCTYPE html>';
+
+test('guard is first, whatever the head looks like', () => {
+  for (const html of [
+    '<!-- <head> --><head><script>x</script>',
+    '<html><head><title>x</title></head><body>hi</body></html>',
+    '<HTML><HEAD lang="pt"><script>1</script></HEAD></HTML>',
+    '<script>"<head>"</script><p>x</p>',
+    '<script>1</script><head></head>',
+    '<html><body><script>1</script></body></html>',
+    'texto',
+  ]) assert.ok(wrapForViewer(html).startsWith(GUARD + html), html);
 });
 
-test('head with attributes is handled', () => {
-  const out = wrapForViewer('<HTML><HEAD lang="pt"><script>1</script></HEAD></HTML>');
-  assert.ok(out.indexOf(META) < out.indexOf('<script>'));
-  assert.ok(out.indexOf(META) > out.indexOf('<HEAD lang="pt">'));
-});
-
-test('no head: both tags are created before any script', () => {
-  for (const html of ['<script>alert(1)</script><p>x</p>', '<html><body><script>1</script></body></html>', 'texto']) {
-    const out = wrapForViewer(html);
-    assert.match(out, /<head>/);
-    assert.ok(out.indexOf(META) !== -1 && out.indexOf(BASE) !== -1);
-    if (out.includes('<script>')) assert.ok(out.indexOf(META) < out.indexOf('<script>'));
+test('guard goes right after a doctype, never before it', () => {
+  for (const rest of ['<HTML><HEAD><title>t</title>', '<html><body>x</body></html>', '<!-- <head> --><head>']) {
+    for (const lead of ['', '\ufeff', '  \n']) {
+      const out = wrapForViewer(`${lead}${DOCTYPE}${rest}`);
+      assert.equal(out, `${lead}${DOCTYPE}${GUARD}${rest}`);
+    }
   }
-});
-
-test('a "<head>" inside a comment or script before the real head does not win', () => {
-  const out = wrapForViewer('<script>"<head>"</script><p>x</p>');
-  assert.ok(out.indexOf(META) < out.indexOf('<script>'));
 });
 
 test('sandbox never shares the panel origin', () => {

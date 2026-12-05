@@ -9,17 +9,14 @@ export const VIEWER_CSP = "default-src 'none'; style-src 'unsafe-inline'; script
 
 const GUARD = `<meta http-equiv="Content-Security-Policy" content="${VIEWER_CSP}"><base target="_blank">`;
 
-/** Puts the CSP meta and `<base target="_blank">` first in `<head>` (created if missing). */
+/**
+ * Puts the CSP meta and `<base target="_blank">` first in the document, right after a doctype if
+ * any (before it would force quirks mode). Bare meta/base before other content are parsed into
+ * the real head, so no regex has to find the head (comments and scripts can fake one).
+ */
 export function wrapForViewer(html) {
-  const head = /<head(\s[^>]*)?>/i.exec(html);
-  const active = /<(script|body|style)[\s>]/i.exec(html); // a "<head>" after these is not the head
-  if (head && (!active || head.index < active.index)) {
-    const at = head.index + head[0].length;
-    return html.slice(0, at) + GUARD + html.slice(at);
-  }
-  const root = /^\s*(<!doctype[^>]*>\s*)?<html(\s[^>]*)?>/i.exec(html);
-  const at = root ? root[0].length : 0;
-  return `${html.slice(0, at)}<head>${GUARD}</head>${html.slice(at)}`;
+  const at = /^[\s\ufeff]*<!doctype[^>]*>/i.exec(html)?.[0].length ?? 0;
+  return html.slice(0, at) + GUARD + html.slice(at);
 }
 
 const pad = (n) => String(n).padStart(2, '0');
