@@ -1,19 +1,23 @@
 from __future__ import annotations
 
+import json
 import re
 from datetime import time  # noqa: TC003 - pydantic reads the annotation at runtime
-from typing import Literal
+from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, Field, SecretStr, ValidationError, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import BaseModel, Field, PrivateAttr, SecretStr, ValidationError, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from app.domain.diagnostics import ConfigIssue
 from app.domain.exceptions import ConfigError
 from app.domain.plans import parse_block_alerts
 from app.domain.projects import PROJECT_NAME_PATTERN, Project, is_inside
 from app.domain.weekly import parse_weekly_report
 
 MIN_TOKEN_LENGTH = 32
+# Only the token may stop the boot: it is the one guard of a service that drives devices.
+CRITICAL_FIELDS = frozenset({"api_token"})
 
 
 class TuyaLightSettings(BaseModel):
@@ -68,7 +72,7 @@ class Settings(BaseSettings):
     thinq_access_secret: SecretStr | None = None
     thinq_country: str = "BR"
     thinq_client_id: str = "byte-thinq-client"
-    tuya_lights: dict[str, TuyaLightSettings] = {}
+    tuya_lights: Annotated[dict[str, TuyaLightSettings], NoDecode] = {}
     spotify_client_id: str | None = None
     spotify_refresh_token: SecretStr | None = None
     spotify_device: str = ""
@@ -123,7 +127,7 @@ class Settings(BaseSettings):
     # Weather (Spec 6): the home city, "Cidade, UF". Open-Meteo needs no key.
     weather_home: str = "Goiânia, GO"
     # Projects (Spec 4): name -> folder + Markdown docs to index. Empty: the feature is off.
-    projects: dict[str, ProjectSettings] = {}
+    projects: Annotated[dict[str, ProjectSettings], NoDecode] = {}
     database_url: SecretStr | None = None  # postgresql+asyncpg://...; unset: in-memory index
     embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     embedding_cache: str = "data/models"
@@ -145,6 +149,22 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    _issues: tuple[ConfigIssue, ...] = PrivateAttr(default=())
+
+    @property
+    def issues(self) -> tuple[ConfigIssue, ...]:
+        return self._issues
+
+    def with_issues(self, issues: tuple[ConfigIssue, ...]) -> Settings:
+        self._issues = issues
+        return self
+
+    @field_validator("tuya_lights", "projects", mode="before")
+    @classmethod
+    def _json_object(cls, value: object) -> object:
+        # NoDecode: a malformed JSON value must be a field error, not a crash before validation
+        return json.loads(value) if isinstance(value, str) else value
+
     @field_validator("api_token")
     @classmethod
     def _token_is_long_enough(cls, value: SecretStr) -> SecretStr:
@@ -162,13 +182,19 @@ class Settings(BaseSettings):
     @field_validator("block_alerts")
     @classmethod
     def _block_alerts_parse(cls, value: str) -> str:
-        parse_block_alerts(value)
+        try:
+            parse_block_alerts(value)
+        except ConfigError as exc:
+            raise ValueError("expected front@HH:MM@weekdays") from exc
         return value
 
     @field_validator("weekly_report")
     @classmethod
     def _weekly_report_parses(cls, value: str) -> str:
-        parse_weekly_report(value)
+        try:
+            parse_weekly_report(value)
+        except ConfigError as exc:
+            raise ValueError("expected weekday@HH:MM") from exc
         return value
 
     def briefing_day_set(self) -> frozenset[int]:
@@ -205,23 +231,40 @@ class Settings(BaseSettings):
             raise ValueError("must not be empty")
         return value
 
-    @model_validator(mode="after")
-    def _providers_have_their_keys(self) -> Settings:
-        providers = {self.chat_provider, self.live_provider}
-        if "openai" in providers and self.openai_api_key is None:
-            raise ValueError("openai_api_key is required when a provider is openai")
-        if "gemini" in providers and self.gemini_api_key is None:
-            raise ValueError("gemini_api_key is required when a provider is gemini")
-        return self
+
+def provider_problem(settings: Settings, provider: str) -> str | None:
+    """Why a provider cannot be used (missing key), or None. Names the variable, never a value."""
+    if provider == "openai" and settings.openai_api_key is None:
+        return "modelo indisponível: falta BYTE_OPENAI_API_KEY"
+    if provider == "gemini" and settings.gemini_api_key is None:
+        return "modelo indisponível: falta BYTE_GEMINI_API_KEY"
+    return None
+
+
+def _bad_fields(exc: ValidationError) -> dict[str, str]:
+    fields: dict[str, str] = {}
+    for err in exc.errors(include_input=False, include_url=False):
+        if err["loc"]:
+            fields.setdefault(str(err["loc"][0]), err["msg"])
+    return fields
 
 
 def load_settings() -> Settings:
-    """Build Settings or raise ConfigError naming the bad fields, never their values."""
-    try:
-        return Settings()  # pyright: ignore[reportCallIssue]
-    except ValidationError as exc:
-        problems = ", ".join(
-            f"{'.'.join(str(part) for part in err['loc'])}: {err['msg']}"
-            for err in exc.errors(include_input=False, include_url=False)
-        )
-        raise ConfigError(f"invalid settings ({problems})") from exc
+    """Build Settings. Only a bad `api_token` raises ConfigError; any other invalid field falls
+    back to its default and is listed in `Settings.issues` (names and messages, never values)."""
+    overrides: dict[str, Any] = {}
+    issues: list[ConfigIssue] = []
+    while True:
+        try:
+            settings = Settings(**overrides)  # pyright: ignore[reportCallIssue]
+            break
+        except ValidationError as exc:
+            bad = _bad_fields(exc)
+            fatal = CRITICAL_FIELDS & bad.keys() or not bad or bad.keys() <= overrides.keys()
+            if fatal:
+                problems = ", ".join(f"{name}: {msg}" for name, msg in bad.items())
+                raise ConfigError(f"invalid settings ({problems or 'unknown'})") from exc
+            for name, message in bad.items():
+                overrides[name] = Settings.model_fields[name].get_default(call_default_factory=True)
+                issues.append(ConfigIssue(name, f"BYTE_{name.upper()}", message))
+    return settings.with_issues(tuple(issues))

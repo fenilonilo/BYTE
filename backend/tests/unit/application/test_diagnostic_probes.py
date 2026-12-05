@@ -1,0 +1,99 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING
+
+import pytest
+
+from app.adapters.memory.in_memory_calendar import InMemoryCalendar
+from app.adapters.memory.in_memory_expenses import InMemoryExpenses
+from app.adapters.memory.in_memory_host_status import InMemoryHostStatus
+from app.adapters.memory.in_memory_knowledge import InMemoryKnowledge
+from app.adapters.memory.in_memory_light import InMemoryLight
+from app.adapters.memory.in_memory_lists import InMemoryLists
+from app.adapters.memory.in_memory_music import InMemoryMusic
+from app.adapters.memory.silent_speech import SilentSpeech
+from app.application import diagnostic_probes as probes
+from app.domain.exceptions import LightError, MusicOfflineError
+from app.domain.host_status import HostStatus
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from app.domain.light import LightState
+
+pytestmark = pytest.mark.unit
+
+NOW = datetime(2026, 12, 4, 12, 0, tzinfo=UTC)
+
+
+class _HalfDeadLights(InMemoryLight):
+    async def get_state(self, device: str) -> LightState:
+        if device == "quarto":
+            raise LightError("timeout")
+        return await super().get_state(device)
+
+
+class _DeadLights(InMemoryLight):
+    async def get_state(self, device: str) -> LightState:
+        raise LightError("timeout")
+
+
+class _OfflineMusic(InMemoryMusic):
+    async def state(self):  # type: ignore[no-untyped-def]
+        raise MusicOfflineError("no device")
+
+
+async def test_all_lamps_answering_is_ok() -> None:
+    assert await probes.lights(InMemoryLight(("sala", "quarto")))() == ("ok", "2 lâmpada(s)")
+
+
+async def test_one_of_two_lamps_down_is_degraded() -> None:
+    status, reason = await probes.lights(_HalfDeadLights(("sala", "quarto")))()
+    assert (status, reason) == ("degraded", "1 de 2 lâmpada(s) sem resposta")
+
+
+async def test_every_lamp_down_is_an_error() -> None:
+    status, _ = await probes.lights(_DeadLights(("sala", "quarto")))()
+    assert status == "error"
+
+
+async def test_no_device_at_all_is_an_error() -> None:
+    assert (await probes.lights(InMemoryLight(()))())[0] == "error"
+
+
+async def test_music_without_an_active_device_is_degraded() -> None:
+    assert (await probes.music(_OfflineMusic())())[0] == "degraded"
+    assert await probes.music(InMemoryMusic())() == ("ok", "")
+
+
+async def test_read_only_probes_pass_against_in_memory_adapters() -> None:
+    clock = lambda: NOW  # noqa: E731
+    assert (await probes.calendar(InMemoryCalendar(), clock)())[0] == "ok"
+    assert (await probes.task_lists(InMemoryLists())())[0] == "ok"
+    assert (await probes.finance(InMemoryExpenses(), clock)())[0] == "ok"
+    assert (await probes.knowledge(InMemoryKnowledge())())[0] == "ok"
+
+
+async def test_a_voice_that_returns_nothing_is_an_error() -> None:
+    assert await probes.speech(SilentSpeech())() == ("error", "o modelo de voz não carregou")
+
+
+async def test_plans_folder_states(tmp_path: Path) -> None:
+    assert (await probes.plans_dir(tmp_path)())[0] == "ok"
+    assert (await probes.plans_dir(tmp_path / "missing")())[0] == "error"
+    tmp_path.chmod(0o500)  # noqa: ASYNC240
+    try:
+        status = (await probes.plans_dir(tmp_path)())[0]
+    finally:
+        tmp_path.chmod(0o700)  # noqa: ASYNC240
+    assert status in ("degraded", "ok")  # root ignores the permission bits
+
+
+async def test_host_probe_reports_problems_as_degraded_not_error() -> None:
+    host = InMemoryHostStatus()
+    host.status = None
+    status, _ = await probes.host(host, lambda: NOW)()
+    assert status == "degraded"
+    host.status = HostStatus(time=NOW)
+    assert (await probes.host(host, lambda: NOW)())[0] == "ok"

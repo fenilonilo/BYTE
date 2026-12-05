@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING
 import pytest
 
 from app.config import load_settings
-from app.domain.exceptions import ConfigError
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -34,7 +33,8 @@ def test_briefing_time_and_days_parse(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.briefing_day_set() == {0, 2, 4}
 
 
-def test_briefing_days_must_be_weekdays(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_bad_briefing_days_degrade_to_every_day(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BYTE_BRIEFING_DAYS", "1,7")
-    with pytest.raises(ConfigError):
-        load_settings()
+    settings = load_settings()
+    assert settings.briefing_days == "0,1,2,3,4,5,6"
+    assert [i.field for i in settings.issues] == ["briefing_days"]

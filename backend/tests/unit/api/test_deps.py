@@ -14,6 +14,7 @@ from app.adapters.memory.in_memory_expenses import InMemoryExpenses
 from app.adapters.memory.in_memory_knowledge import InMemoryKnowledge
 from app.adapters.memory.in_memory_light import InMemoryLight
 from app.adapters.memory.in_memory_music import InMemoryMusic
+from app.adapters.memory.unavailable import UnavailableChatModel, UnavailableLive
 from app.adapters.openai.live_session import OpenAILiveSessionAdapter
 from app.adapters.spotify.spotify_music import SpotifyMusic
 from app.adapters.thinq.thinq_climate import ThinQClimate
@@ -170,10 +171,7 @@ def test_the_routine_is_indexed_and_searchable_without_projects() -> None:
 
 @pytest.mark.unit
 def test_no_embedder_means_no_routine(monkeypatch: pytest.MonkeyPatch) -> None:
-    def missing() -> None:
-        raise deps.ConfigError("no fastembed")
-
-    monkeypatch.setattr(deps, "get_embedder", missing)
+    monkeypatch.setattr(deps, "get_embedder", lambda: None)
     assert deps.routine_indexed() is False
     assert "search_routine" not in {t.spec.name for t in deps.get_tools().values()}
 
@@ -251,3 +249,34 @@ def test_health_tools_need_the_url_and_the_password(monkeypatch: pytest.MonkeyPa
     assert "health_exam" not in names()  # no password yet
     monkeypatch.setenv("BYTE_SAUDE_PASSWORD", "pw")
     assert {"health_exam", "health_alerts"} <= names()
+
+
+@pytest.mark.unit
+def test_a_missing_extra_degrades_the_device_and_is_recorded(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("BYTE_TUYA_LIGHTS", LAMP)
+    monkeypatch.setitem(sys.modules, "app.adapters.tuya.tuya_light", None)  # import fails
+    assert isinstance(deps.get_light(), InMemoryLight)
+    assert [(i.feature, i.reason) for i in deps.get_runtime_issues()] == [
+        ("lights", "indisponível (ModuleNotFoundError)")
+    ]
+
+
+@pytest.mark.unit
+def test_a_missing_embed_extra_means_no_embedder_not_a_crash(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(sys.modules, "app.adapters.fastembed.embedder", None)
+    assert deps.get_embedder() is None
+    assert deps.get_indexer() is None
+    assert [i.feature for i in deps.get_runtime_issues()] == ["embeddings"]
+
+
+@pytest.mark.unit
+def test_missing_provider_key_gives_models_that_fail_politely(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("BYTE_OPENAI_API_KEY")
+    assert isinstance(deps.get_chat_model(), UnavailableChatModel)
+    assert isinstance(deps.get_live_port(), UnavailableLive)

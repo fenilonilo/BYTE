@@ -8,7 +8,6 @@ import yaml
 
 from app.api import deps
 from app.config import load_settings
-from app.domain.exceptions import ConfigError
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -55,10 +54,11 @@ def test_existing_directory_enables_plans_and_alerts(
     assert len(deps.get_block_alerts()) == 2
 
 
-def test_bad_block_alerts_fail_the_boot(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_bad_block_alerts_degrade_to_off(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BYTE_BLOCK_ALERTS", "go@99:99@0")
-    with pytest.raises(ConfigError):
-        load_settings()
+    settings = load_settings()
+    assert settings.block_alerts == ""
+    assert [i.field for i in settings.issues] == ["block_alerts"]
 
 
 def test_override_mounts_the_folder_read_write_and_sets_the_dir() -> None:

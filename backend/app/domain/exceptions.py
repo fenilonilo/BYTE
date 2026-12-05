@@ -190,3 +190,7 @@ class PlanError(DomainError):
 
 class HostStatusUnavailableError(DomainError):
     """Raised when the host status snapshot is missing or unreadable."""
+
+
+class ModelUnavailableError(DomainError):
+    """Raised when chat or live has no usable model (missing key); the rest keeps working."""

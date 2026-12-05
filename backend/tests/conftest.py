@@ -38,6 +38,14 @@ _CACHED = (
     deps.routine_indexed,
     deps.get_routine_sync,
     deps.get_notion,
+    deps.get_runtime_issues,
+    deps.get_diagnostics,
+    deps.get_push,
+    deps.get_health,
+    deps.get_host_status,
+    deps.get_plans,
+    deps.get_speech,
+    deps.get_wall_clock,
 )
 
 

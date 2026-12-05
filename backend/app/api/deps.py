@@ -33,16 +33,23 @@ from app.adapters.memory.in_memory_light import InMemoryLight
 from app.adapters.memory.in_memory_lists import InMemoryLists
 from app.adapters.memory.in_memory_music import InMemoryMusic
 from app.adapters.memory.silent_speech import SilentSpeech
+from app.adapters.memory.unavailable import (
+    UnavailableChatModel,
+    UnavailableLive,
+    UnavailableWeather,
+)
 from app.adapters.notion.notion_routine import NotionRoutine
 from app.adapters.ntfy.ntfy_push import NtfyPush
 from app.adapters.openai.chat_model import OpenAIChatModel
 from app.adapters.openai.live_session import OpenAILiveSessionAdapter
 from app.adapters.saude.saude_health import SaudeHealth
 from app.api.live_slot import LiveSlot
+from app.application import diagnostic_probes as probes
 from app.application.block_alerts import BlockAlerts
 from app.application.briefing import Briefing, BriefingSchedule
 from app.application.claude_bridge import ClaudeBridge
 from app.application.device_auth import DeviceAuth
+from app.application.diagnostics import CheckSpec, Diagnostics
 from app.application.knowledge_indexer import KnowledgeIndexer
 from app.application.lynus import Lynus, LynusLimits
 from app.application.music_ducker import MusicDucker
@@ -61,18 +68,19 @@ from app.application.use_cases.process_chat_message import ProcessChatMessage
 from app.application.use_cases.run_live_session import LiveLimits, RunLiveSession
 from app.application.weather_display import WeatherDisplay
 from app.application.weekly_report import WeeklyReport
-from app.config import Settings, load_settings
+from app.config import Settings, load_settings, provider_problem
 from app.domain.briefing import bills_line
-from app.domain.exceptions import ConfigError, SpeechError
+from app.domain.diagnostics import RuntimeIssue
 from app.domain.plans import BlockAlert, parse_block_alerts
 from app.domain.projects import Project
 from app.domain.weekly import WeeklySchedule, parse_weekly_report
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Awaitable, Callable
 
     from google import genai
 
+    from app.application.diagnostics import ProbeResult
     from app.application.registry import Registry
     from app.application.tool import Tool
     from app.ports.actions import ActionStorePort
@@ -116,15 +124,44 @@ def get_logger() -> LoggerPort:
 
 
 @lru_cache
+def get_runtime_issues() -> list[RuntimeIssue]:
+    """Features that could not be built; the diagnostics report lists them."""
+    return []
+
+
+def _unavailable(feature: str, exc: BaseException) -> None:
+    reason = f"indisponível ({type(exc).__name__})"
+    get_runtime_issues().append(RuntimeIssue(feature, reason))
+    get_logger().warning(f"{feature}.unavailable", reason=type(exc).__name__)
+
+
+def _degrade[T](feature: str, build: Callable[[], T], fallback: Callable[[], T]) -> T:
+    """A feature that fails to build is absent, never a reason to stop the boot or a request."""
+    try:
+        return build()
+    except Exception as exc:
+        _unavailable(feature, exc)
+        return fallback()
+
+
+@lru_cache
 def get_store() -> ConversationStorePort:
     settings = get_settings()
-    if settings.conversations_path in ("", "memory"):
+
+    def memory() -> ConversationStorePort:
         return InMemoryConversationStore(settings.max_conversations)
-    return JsonConversationStore(
-        Path(settings.conversations_path),
-        settings.max_conversations,
-        max(settings.history_limit, 50),
-        get_logger(),
+
+    if settings.conversations_path in ("", "memory"):
+        return memory()
+    return _degrade(
+        "conversations",
+        lambda: JsonConversationStore(
+            Path(settings.conversations_path),
+            settings.max_conversations,
+            max(settings.history_limit, 50),
+            get_logger(),
+        ),
+        memory,
     )
 
 
@@ -146,17 +183,23 @@ def get_light() -> LightPort:
     lights = get_settings().tuya_lights
     if not lights:
         return InMemoryLight()
-    from app.adapters.tuya.tuya_light import (  # noqa: PLC0415 - optional extra
-        TuyaLight,
-        TuyaLightDevice,
-    )
 
-    return TuyaLight(
-        {
-            name: TuyaLightDevice(s.device_id, s.address, s.local_key.get_secret_value(), s.version)
-            for name, s in lights.items()
-        }
-    )
+    def build() -> LightPort:
+        from app.adapters.tuya.tuya_light import (  # noqa: PLC0415 - optional extra
+            TuyaLight,
+            TuyaLightDevice,
+        )
+
+        return TuyaLight(
+            {
+                name: TuyaLightDevice(
+                    s.device_id, s.address, s.local_key.get_secret_value(), s.version
+                )
+                for name, s in lights.items()
+            }
+        )
+
+    return _degrade("lights", build, InMemoryLight)
 
 
 @lru_cache
@@ -164,13 +207,16 @@ def get_climate() -> ClimatePort:
     settings = get_settings()
     if settings.thinq_access_secret is None:
         return InMemoryClimate()
-    from app.adapters.thinq.thinq_climate import ThinQClimate  # noqa: PLC0415 - optional extra
+    secret = settings.thinq_access_secret
 
-    return ThinQClimate(
-        settings.thinq_access_secret.get_secret_value(),
-        settings.thinq_country,
-        settings.thinq_client_id,
-    )
+    def build() -> ClimatePort:
+        from app.adapters.thinq.thinq_climate import ThinQClimate  # noqa: PLC0415 - optional extra
+
+        return ThinQClimate(
+            secret.get_secret_value(), settings.thinq_country, settings.thinq_client_id
+        )
+
+    return _degrade("climate", build, InMemoryClimate)
 
 
 @lru_cache
@@ -178,13 +224,16 @@ def get_music() -> MusicPort:
     settings = get_settings()
     if settings.spotify_client_id is None or settings.spotify_refresh_token is None:
         return InMemoryMusic()
-    from app.adapters.spotify.spotify_music import SpotifyMusic  # noqa: PLC0415 - optional extra
+    client_id, token = settings.spotify_client_id, settings.spotify_refresh_token
 
-    return SpotifyMusic(
-        settings.spotify_client_id,
-        settings.spotify_refresh_token.get_secret_value(),
-        settings.spotify_device,
-    )
+    def build() -> MusicPort:
+        from app.adapters.spotify.spotify_music import (  # noqa: PLC0415 - optional extra
+            SpotifyMusic,
+        )
+
+        return SpotifyMusic(client_id, token.get_secret_value(), settings.spotify_device)
+
+    return _degrade("music", build, InMemoryMusic)
 
 
 @lru_cache
@@ -196,15 +245,22 @@ def get_calendar() -> CalendarPort:
         or s.google_refresh_token is None
     ):
         return InMemoryCalendar()
-    from app.adapters.google.google_calendar import GoogleCalendar  # noqa: PLC0415 - optional extra
+    cid, secret, token = s.google_client_id, s.google_client_secret, s.google_refresh_token
 
-    return GoogleCalendar(
-        s.google_client_id,
-        s.google_client_secret.get_secret_value(),
-        s.google_refresh_token.get_secret_value(),
-        s.google_calendar_id,
-        ZoneInfo(s.timezone),
-    )
+    def build() -> CalendarPort:
+        from app.adapters.google.google_calendar import (  # noqa: PLC0415 - optional extra
+            GoogleCalendar,
+        )
+
+        return GoogleCalendar(
+            cid,
+            secret.get_secret_value(),
+            token.get_secret_value(),
+            s.google_calendar_id,
+            ZoneInfo(s.timezone),
+        )
+
+    return _degrade("calendar", build, InMemoryCalendar)
 
 
 @lru_cache
@@ -216,13 +272,14 @@ def get_lists() -> TaskListsPort:
         or s.google_refresh_token is None
     ):
         return InMemoryLists()
-    from app.adapters.google.google_tasks import GoogleTasks  # noqa: PLC0415 - optional extra
+    cid, secret, token = s.google_client_id, s.google_client_secret, s.google_refresh_token
 
-    return GoogleTasks(
-        s.google_client_id,
-        s.google_client_secret.get_secret_value(),
-        s.google_refresh_token.get_secret_value(),
-    )
+    def build() -> TaskListsPort:
+        from app.adapters.google.google_tasks import GoogleTasks  # noqa: PLC0415 - optional extra
+
+        return GoogleTasks(cid, secret.get_secret_value(), token.get_secret_value())
+
+    return _degrade("tasks", build, InMemoryLists)
 
 
 @lru_cache
@@ -230,16 +287,15 @@ def get_expenses() -> ExpensesPort:
     s = get_settings()
     if s.finflow_mcp_url is None or s.finflow_mcp_token is None:
         return InMemoryExpenses()
-    try:
+    url, token = s.finflow_mcp_url, s.finflow_mcp_token
+
+    def build() -> ExpensesPort:
         from app.adapters.finflow.client import FinFlowClient  # noqa: PLC0415 - optional extra
         from app.adapters.finflow.finflow_finance import FinFlowFinance  # noqa: PLC0415
-    except ImportError:
-        get_logger().warning("finance.unavailable", reason="no_mcp_extra")
-        return InMemoryExpenses()
-    client = FinFlowClient(
-        s.finflow_mcp_url, s.finflow_mcp_token.get_secret_value(), s.finflow_timeout
-    )
-    return FinFlowFinance(client.call)
+
+        return FinFlowFinance(FinFlowClient(url, token.get_secret_value(), s.finflow_timeout).call)
+
+    return _degrade("finance", build, InMemoryExpenses)
 
 
 @lru_cache
@@ -273,14 +329,14 @@ def get_speech() -> SpeechPort:
     model = get_settings().piper_model
     if model is None:
         return SilentSpeech()
-    from app.adapters.piper.piper_speech import PiperSpeech  # noqa: PLC0415 - optional extra
 
-    try:
+    def build() -> SpeechPort:
+        from app.adapters.piper.piper_speech import PiperSpeech  # noqa: PLC0415 - optional extra
+
         return PiperSpeech(model)
-    except SpeechError:
-        # a voice file left behind must not stop the boot: reminders still arrive as a beep
-        get_logger().warning("speech.unavailable", reason="piper_load_failed")
-        return SilentSpeech()
+
+    # a voice file left behind must not stop the boot: reminders still arrive as a beep
+    return _degrade("speech", build, SilentSpeech)
 
 
 @lru_cache
@@ -356,13 +412,16 @@ def get_project_names() -> tuple[str, ...]:
 
 
 @lru_cache
-def get_embedder() -> EmbedderPort:
+def get_embedder() -> EmbedderPort | None:
+    """Local embeddings; None when the 'embed' extra is missing (no projects, no routine)."""
     s = get_settings()
-    try:
+
+    def build() -> EmbedderPort | None:
         from app.adapters.fastembed.embedder import FastEmbedder  # noqa: PLC0415 - optional extra
-    except ImportError as exc:
-        raise ConfigError("BYTE_PROJECTS needs the 'embed' extra (fastembed)") from exc
-    return FastEmbedder(s.embedding_model, s.embedding_cache)
+
+        return FastEmbedder(s.embedding_model, s.embedding_cache)
+
+    return _degrade("embeddings", build, lambda: None)
 
 
 @lru_cache
@@ -370,22 +429,21 @@ def get_knowledge() -> KnowledgeStorePort:
     url = get_settings().database_url
     if url is None:
         return InMemoryKnowledge()
-    from app.adapters.postgres.knowledge_store import (  # noqa: PLC0415 - optional extra
-        PostgresKnowledge,
-    )
 
-    return PostgresKnowledge(url.get_secret_value())
+    def build() -> KnowledgeStorePort:
+        from app.adapters.postgres.knowledge_store import (  # noqa: PLC0415 - optional extra
+            PostgresKnowledge,
+        )
+
+        return PostgresKnowledge(url.get_secret_value())
+
+    return _degrade("postgres", build, InMemoryKnowledge)
 
 
 @lru_cache
 def routine_indexed() -> bool:
     """The routine rides on the project index; without the embed extra there is no routine."""
-    try:
-        get_embedder()
-    except ConfigError:
-        get_logger().warning("routine.unavailable", reason="no_embedder")
-        return False
-    return True
+    return get_embedder() is not None
 
 
 def _save_atomically(path: Path) -> Callable[[str], None]:
@@ -431,11 +489,9 @@ def get_indexer() -> KnowledgeIndexer | None:
     if routine_indexed():
         path = Path(get_settings().routine_path)
         projects += (Project(ROUTINE, str(path.parent), (path.name, NOTION_DOC)),)
-    if not projects:
+    if not projects or (embedder := get_embedder()) is None:
         return None
-    return KnowledgeIndexer(
-        projects, LocalDocuments(), get_embedder(), get_knowledge(), get_logger()
-    )
+    return KnowledgeIndexer(projects, LocalDocuments(), embedder, get_knowledge(), get_logger())
 
 
 @lru_cache
@@ -457,16 +513,20 @@ def get_project_session() -> ProjectSession | None:
         get_logger().warning("projects.terminal_unavailable", reason="no_pty")
         return None
     hooks = Path(s.claude_hooks_path).resolve()
-    hooks.parent.mkdir(parents=True, exist_ok=True)
-    hooks.write_text(json.dumps(get_claude_bridge().settings()), encoding="utf-8")
-    return ProjectSession(
-        WinPtyTerminal(),
-        projects,
-        [command],
-        dict(os.environ),
-        get_logger(),
-        bridge=(get_claude_bridge(), str(hooks)),
-    )
+
+    def build() -> ProjectSession | None:
+        hooks.parent.mkdir(parents=True, exist_ok=True)
+        hooks.write_text(json.dumps(get_claude_bridge().settings()), encoding="utf-8")
+        return ProjectSession(
+            WinPtyTerminal(),
+            projects,
+            [command],
+            dict(os.environ),
+            get_logger(),
+            bridge=(get_claude_bridge(), str(hooks)),
+        )
+
+    return _degrade("terminal", build, lambda: None)
 
 
 @lru_cache
@@ -484,20 +544,26 @@ def get_lynus() -> Lynus | None:
     if s.gemini_api_key is None:
         get_logger().warning("lynus.unavailable", reason="no_gemini_key")
         return None
-    from app.adapters.gemini.chat_model import GeminiChatModel  # noqa: PLC0415 - optional extra
 
-    return Lynus(
-        GeminiChatModel(get_gemini(), s.lynus_model, thinking=s.lynus_thinking),
-        session,
-        get_claude_bridge(),
-        LocalDocuments(),
-        s.project_list(),
-        log=get_logger(),
-        clock=get_wall_clock(),
-        limits=LynusLimits(max_turns=s.lynus_max_turns, turn_seconds=s.lynus_turn_minutes * 60),
-        trust_file=str(Path.home() / ".claude.json"),
-        phone=get_push(),
-    )
+    def build() -> Lynus | None:
+        from app.adapters.gemini.chat_model import (  # noqa: PLC0415 - optional extra
+            GeminiChatModel,
+        )
+
+        return Lynus(
+            GeminiChatModel(get_gemini(), s.lynus_model, thinking=s.lynus_thinking),
+            session,
+            get_claude_bridge(),
+            LocalDocuments(),
+            s.project_list(),
+            log=get_logger(),
+            clock=get_wall_clock(),
+            limits=LynusLimits(max_turns=s.lynus_max_turns, turn_seconds=s.lynus_turn_minutes * 60),
+            trust_file=str(Path.home() / ".claude.json"),
+            phone=get_push(),
+        )
+
+    return _degrade("lynus", build, lambda: None)
 
 
 @lru_cache
@@ -512,13 +578,15 @@ def get_panel_slot() -> LiveSlot:
 
 @lru_cache
 def get_weather() -> WeatherPort:
-    try:
+
+    def build() -> WeatherPort:
         from app.adapters.openmeteo.open_meteo_weather import (  # noqa: PLC0415 - optional extra
             OpenMeteoWeather,
         )
-    except ImportError as exc:
-        raise ConfigError("weather needs the 'weather' extra (aiohttp)") from exc
-    return OpenMeteoWeather()
+
+        return OpenMeteoWeather()
+
+    return _degrade("weather", build, UnavailableWeather)
 
 
 @lru_cache
@@ -584,6 +652,222 @@ def get_briefing_schedule() -> BriefingSchedule | None:
     return BriefingSchedule(s.briefing_time, s.briefing_day_set())
 
 
+type Probe = Callable[[], Awaitable[ProbeResult]]
+
+
+def _present[T](value: T | None) -> T:
+    assert value is not None  # the gate only builds a probe for a configured integration
+    return value
+
+
+def _gate(needs: dict[str, bool], probe: Callable[[], Probe]) -> Probe | None:
+    """None when none of the variables is set (off); an error naming the missing ones; the probe."""
+    missing = [name for name, present in needs.items() if not present]
+    if len(missing) == len(needs):
+        return None
+    if missing:
+        return probes.fixed(("error", "falta " + " e ".join(missing)))
+    return probe()
+
+
+def _on(value: str) -> Probe:
+    return probes.fixed(("ok", value))
+
+
+def _schedule_specs(s: Settings) -> list[CheckSpec]:
+    area = "Agendamentos"
+    notion_off = get_notion() is None
+    nudge = (
+        None
+        if s.routine_nudge_time is None
+        else probes.fixed(("degraded", "precisa do Notion"))
+        if notion_off
+        else _on(f"todo dia às {s.routine_nudge_time:%H:%M}")
+    )
+    alerts = (
+        None
+        if not s.block_alerts.strip()
+        else _on(f"{len(get_block_alerts())} aviso(s) de bloco")
+        if get_plans()
+        else probes.fixed(("degraded", "precisa de BYTE_PLANS_DIR"))
+    )
+    return [
+        CheckSpec(
+            "schedule.briefing",
+            "Resumo do dia",
+            area,
+            "BYTE_BRIEFING_TIME",
+            None if s.briefing_time is None else _on(f"às {s.briefing_time:%H:%M}"),
+        ),
+        CheckSpec("schedule.nudge", "Cobrança da noite", area, "BYTE_ROUTINE_NUDGE_TIME", nudge),
+        CheckSpec("schedule.blocks", "Aviso de blocos", area, "BYTE_BLOCK_ALERTS", alerts),
+        CheckSpec(
+            "schedule.weekly",
+            "Relatório semanal",
+            area,
+            "BYTE_WEEKLY_REPORT",
+            _on(f"às {w.at:%H:%M}") if (w := get_weekly_schedule()) else None,
+        ),
+    ]
+
+
+@lru_cache
+def get_diagnostics() -> Diagnostics:
+    s = get_settings()
+    clock = get_wall_clock()
+    google = {
+        "BYTE_GOOGLE_CLIENT_ID": s.google_client_id is not None,
+        "BYTE_GOOGLE_CLIENT_SECRET": s.google_client_secret is not None,
+        "BYTE_GOOGLE_REFRESH_TOKEN": s.google_refresh_token is not None,
+    }
+    google_hint = "scripts/google_login.py; " + ", ".join(google)
+    model_problem = provider_problem(s, s.chat_provider) or provider_problem(s, s.live_provider)
+    model = (
+        probes.fixed(("error", model_problem.removeprefix("modelo indisponível: ")))
+        if model_problem
+        else _on(f"chat {s.chat_provider}, voz {s.live_provider}")
+    )
+    home, core, info = "Casa", "Núcleo", "Dados"
+    specs = [
+        CheckSpec(
+            "model", "Modelo (chat e voz)", core, "BYTE_OPENAI_API_KEY / BYTE_GEMINI_API_KEY", model
+        ),
+        CheckSpec(
+            "lights",
+            "Luzes (Tuya)",
+            home,
+            "BYTE_TUYA_LIGHTS",
+            probes.lights(get_light()) if s.tuya_lights else None,
+        ),
+        CheckSpec(
+            "climate",
+            "Ar-condicionado (ThinQ)",
+            home,
+            "BYTE_THINQ_ACCESS_SECRET",
+            probes.climate(get_climate()) if s.thinq_access_secret else None,
+        ),
+        CheckSpec(
+            "music",
+            "Música (Spotify)",
+            home,
+            "scripts/spotify_login.py; BYTE_SPOTIFY_CLIENT_ID, BYTE_SPOTIFY_REFRESH_TOKEN",
+            _gate(
+                {
+                    "BYTE_SPOTIFY_CLIENT_ID": s.spotify_client_id is not None,
+                    "BYTE_SPOTIFY_REFRESH_TOKEN": s.spotify_refresh_token is not None,
+                },
+                lambda: probes.music(get_music()),
+            ),
+        ),
+        CheckSpec(
+            "calendar",
+            "Google Agenda",
+            "Agenda",
+            google_hint,
+            _gate(google, lambda: probes.calendar(get_calendar(), clock)),
+        ),
+        CheckSpec(
+            "tasks",
+            "Google Tasks",
+            "Agenda",
+            google_hint,
+            _gate(google, lambda: probes.task_lists(get_lists())),
+        ),
+        CheckSpec(
+            "notion",
+            "Notion",
+            "Agenda",
+            "BYTE_NOTION_TOKEN, BYTE_NOTION_ROUTINE_PAGE, BYTE_NOTION_TASKS_DB",
+            _gate(
+                {
+                    "BYTE_NOTION_TOKEN": s.notion_token is not None,
+                    "BYTE_NOTION_ROUTINE_PAGE": bool(s.notion_routine_page),
+                    "BYTE_NOTION_TASKS_DB": bool(s.notion_tasks_db),
+                },
+                lambda: probes.notion(_present(get_notion()), clock),
+            ),
+        ),
+        CheckSpec(
+            "finance",
+            "FinFlow",
+            info,
+            "docs/jarvis/finflow.md; BYTE_FINFLOW_MCP_URL, BYTE_FINFLOW_MCP_TOKEN",
+            _gate(
+                {
+                    "BYTE_FINFLOW_MCP_URL": s.finflow_mcp_url is not None,
+                    "BYTE_FINFLOW_MCP_TOKEN": s.finflow_mcp_token is not None,
+                },
+                lambda: probes.finance(get_expenses(), clock),
+            ),
+        ),
+        CheckSpec(
+            "health",
+            "Saúde",
+            info,
+            "docs/jarvis/saude.md; BYTE_SAUDE_URL, BYTE_SAUDE_PASSWORD",
+            _gate(
+                {
+                    "BYTE_SAUDE_URL": bool(s.saude_url),
+                    "BYTE_SAUDE_PASSWORD": s.saude_password is not None,
+                },
+                lambda: probes.health(_present(get_health())),
+            ),
+        ),
+        CheckSpec(
+            "weather",
+            "Clima (Open-Meteo)",
+            info,
+            "extra 'weather' (aiohttp)",
+            probes.weather(get_weather(), s.weather_home),
+        ),
+        CheckSpec(
+            "speech",
+            "Voz dos lembretes (Piper)",
+            core,
+            "BYTE_PIPER_MODEL",
+            probes.speech(get_speech()) if s.piper_model else None,
+            "sem voz: lembretes tocam só o bipe",
+        ),
+        CheckSpec(
+            "push",
+            "Notificação no celular (ntfy)",
+            core,
+            "docs/jarvis/ntfy.md; BYTE_NTFY_URL",
+            _on("configurado") if s.ntfy_url else None,
+        ),
+        CheckSpec(
+            "postgres",
+            "Postgres (projetos)",
+            core,
+            "BYTE_DATABASE_URL",
+            probes.knowledge(get_knowledge()) if s.database_url else None,
+            "índice em memória",
+        ),
+        CheckSpec(
+            "plans",
+            "Planos do dia",
+            "Agenda",
+            "BYTE_PLANS_DIR",
+            probes.plans_dir(Path(s.plans_dir)) if s.plans_dir else None,
+        ),
+        CheckSpec(
+            "host",
+            "Servidor da casa",
+            core,
+            "deploy/host-status; BYTE_HOST_STATUS_PATH",
+            probes.host(host, clock) if (host := get_host_status()) else None,
+        ),
+        *_schedule_specs(s),
+    ]
+    return Diagnostics(
+        specs,
+        config_issues=s.issues,
+        runtime_issues=get_runtime_issues,
+        clock=clock,
+        monotonic=time.monotonic,
+    )
+
+
 @lru_cache
 def get_tools() -> Registry[Tool]:
     return build_tool_registry(
@@ -596,13 +880,13 @@ def get_tools() -> Registry[Tool]:
         known=get_known_uris(),
         on_volume=get_ducker().note_volume,
         reminders=(get_reminder_store(), get_wall_clock()),
-        knowledge=(get_knowledge(), get_embedder(), names)
-        if (names := get_project_names())
+        knowledge=(get_knowledge(), embedder, names)
+        if (names := get_project_names()) and (embedder := get_embedder()) is not None
         else None,
         session=get_project_session(),
         weather=(get_weather(), get_weather_display()),
         lynus=get_lynus(),
-        routine=(get_knowledge(), get_embedder()) if routine_indexed() else None,
+        routine=(get_knowledge(), embedder) if (embedder := get_embedder()) is not None else None,
         notion=get_notion(),
         routine_writer=get_routine_writer(),
         memory=(get_memory_store(), get_wall_clock()),
@@ -616,6 +900,7 @@ def get_tools() -> Registry[Tool]:
         plans=get_plans(),
         weekly=get_weekly_report(),
         host_status=get_host_status(),
+        diagnostics=get_diagnostics(),
     )
 
 
@@ -659,46 +944,58 @@ def get_action_scheduler() -> ActionScheduler:
 @lru_cache
 def get_openai() -> AsyncOpenAI:
     settings = get_settings()
-    assert settings.openai_api_key is not None  # Settings refuses to boot without it
-    return AsyncOpenAI(
-        api_key=settings.openai_api_key.get_secret_value(),
-        timeout=settings.chat_timeout_seconds,
-    )
+    key = settings.openai_api_key
+    assert key is not None  # callers check provider_problem first
+    return AsyncOpenAI(api_key=key.get_secret_value(), timeout=settings.chat_timeout_seconds)
 
 
 @lru_cache
 def get_gemini() -> genai.Client:
-    settings = get_settings()
-    assert settings.gemini_api_key is not None  # Settings refuses to boot without it
+    key = get_settings().gemini_api_key
+    assert key is not None  # callers check provider_problem first
     from google import genai  # noqa: PLC0415 - optional extra
 
-    return genai.Client(api_key=settings.gemini_api_key.get_secret_value())
+    return genai.Client(api_key=key.get_secret_value())
 
 
 @lru_cache
 def get_chat_model() -> ChatModelPort:
     settings = get_settings()
-    if settings.chat_provider == "gemini":
-        from app.adapters.gemini.chat_model import GeminiChatModel  # noqa: PLC0415 - optional extra
+    if (problem := provider_problem(settings, settings.chat_provider)) is not None:
+        return UnavailableChatModel(problem)
 
-        return GeminiChatModel(
-            get_gemini(), settings.gemini_chat_model, thinking=settings.gemini_thinking_level
-        )
-    return OpenAIChatModel(get_openai(), settings.chat_model)
+    def build() -> ChatModelPort:
+        if settings.chat_provider == "gemini":
+            from app.adapters.gemini.chat_model import (  # noqa: PLC0415 - optional extra
+                GeminiChatModel,
+            )
+
+            return GeminiChatModel(
+                get_gemini(), settings.gemini_chat_model, thinking=settings.gemini_thinking_level
+            )
+        return OpenAIChatModel(get_openai(), settings.chat_model)
+
+    return _degrade("model", build, lambda: UnavailableChatModel("modelo indisponível"))
 
 
 @lru_cache
 def get_live_port() -> LiveSessionPort:
     settings = get_settings()
-    if settings.live_provider == "gemini":
-        from app.adapters.gemini.live_session import (  # noqa: PLC0415 - optional extra
-            GeminiLiveSessionAdapter,
-        )
+    if (problem := provider_problem(settings, settings.live_provider)) is not None:
+        return UnavailableLive(problem)
 
-        return GeminiLiveSessionAdapter(
-            get_gemini(), settings.gemini_live_model, voice=settings.gemini_voice
-        )
-    return OpenAILiveSessionAdapter(get_openai(), settings.live_model, vad=settings.live_vad)
+    def build() -> LiveSessionPort:
+        if settings.live_provider == "gemini":
+            from app.adapters.gemini.live_session import (  # noqa: PLC0415 - optional extra
+                GeminiLiveSessionAdapter,
+            )
+
+            return GeminiLiveSessionAdapter(
+                get_gemini(), settings.gemini_live_model, voice=settings.gemini_voice
+            )
+        return OpenAILiveSessionAdapter(get_openai(), settings.live_model, vad=settings.live_vad)
+
+    return _degrade("model", build, lambda: UnavailableLive("modelo indisponível"))
 
 
 @lru_cache

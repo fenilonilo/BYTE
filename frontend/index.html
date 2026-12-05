@@ -87,7 +87,7 @@
 
   <div class="holo-top">
     <a class="next-alert" id="next-alert" href="#sec-alerts" hidden></a>
-    <span class="srv-chip" id="srv-chip" hidden></span>
+    <button class="srv-chip" id="srv-chip" type="button" aria-label="Diagnóstico do sistema" hidden></button>
     <a class="wx-chip" id="wx-chip" href="#sec-weather" hidden></a>
     <span class="tag mock-only" hidden>mock</span>
     <span class="holo-panel holo-clock clock-wrap">
@@ -383,6 +383,15 @@
             <input id="term-input" class="mono" spellcheck="false" maxlength="200" aria-describedby="term-hint">
             <span class="sr-only" id="term-hint">Digite help para ver os comandos.</span>
           </form>
+        </section>
+
+        <section class="sec" id="sec-diag" data-in="settings" aria-labelledby="h-diag">
+          <header class="sec-head"><span class="num">DG</span><h2 id="h-diag">Diagnóstico</h2>
+            <button class="btn ghost small" id="diag-refresh" type="button">Verificar de novo</button>
+          </header>
+          <p class="diag-when mono" id="diag-when" aria-live="polite"></p>
+          <ul class="rows diag-list" id="diag-list"></ul>
+          <details class="diag-off" id="diag-off" hidden><summary id="diag-off-title"></summary><ul class="rows diag-list" id="diag-off-list"></ul></details>
         </section>
 
         <section class="sec" id="sec-settings" data-in="settings" aria-labelledby="h-settings">
