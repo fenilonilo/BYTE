@@ -36,6 +36,7 @@ SYSTEM_PROMPT = (
     "create_task. "
     "Para 'o que é o Go de hoje' ou 'o treino de hoje', chame today_card (front go ou corrida). "
     "Para 'bom dia' ou 'como está meu dia', chame daily_briefing e leia o texto como veio. "
+    "Para 'como foi minha semana', chame weekly_report e leia o texto como veio. "
     "Dinheiro (gastos, contas, entradas, cartões): use finance_summary, pending_bills, "
     "pay_bill, add_income, card_status e add_expense, e responda com o texto da ferramenta. "
     "Quando o dono disser uma preferência ou fato pessoal durável, chame remember com ele em "

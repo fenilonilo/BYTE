@@ -51,6 +51,7 @@ from app.application.tools.routine_edit import CheckinTask, CreateTask, EditTask
 from app.application.tools.routines import Say, SetupRoutine
 from app.application.tools.scenes import DeleteScene, HomeStatus, ListScenes, RunScene, SaveScene
 from app.application.tools.weather import GetWeather, ShowWeather
+from app.application.tools.weekly_report import WeeklyReportTool
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -60,6 +61,7 @@ if TYPE_CHECKING:
     from app.application.project_session import ProjectSession
     from app.application.tool import Tool
     from app.application.weather_display import WeatherDisplay
+    from app.application.weekly_report import WeeklyReport
     from app.ports.actions import ActionStorePort
     from app.ports.calendar import CalendarPort
     from app.ports.climate import ClimatePort
@@ -106,6 +108,7 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
     push: PushPort | None = None,
     health: HealthPort | None = None,
     plans: PlansPort | None = None,
+    weekly: WeeklyReport | None = None,
     wall_clock: Callable[[], datetime] | None = None,
 ) -> Registry[Tool]:
     """`reminders` is the store plus the owner's wall clock; without it there are no reminders.
@@ -124,6 +127,7 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
     `push` is the owner's phone; without it, no `notify_phone`.
     `health` is the exam source (Saúde app); without it, no health tools.
     `plans` is the Go/running day-by-day plans; it needs `reminders` for the clock.
+    `weekly` is the weekly report; without it, no `weekly_report`.
     `wall_clock` is the owner's clock for the money tools; defaults to the reminders' clock."""
     known = known or KnownUris()
     money_clock = wall_clock or (reminders[1] if reminders else lambda: datetime.now(UTC))
@@ -198,6 +202,8 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
         tools += (ShowLists(lists), ShowList(lists), AddToList(lists), CheckOff(lists))
     if briefing is not None:
         tools += (DailyBriefing(briefing),)
+    if weekly is not None:
+        tools += (WeeklyReportTool(weekly),)
     if knowledge is not None:
         tools += (SearchProjects(*knowledge),)
     if session is not None:

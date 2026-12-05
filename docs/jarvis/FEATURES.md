@@ -51,6 +51,11 @@ Tudo continua rodando no servidor e acessível pelo Tailscale. Os arquivos novos
   no horário o Byte fala saudação, data, clima (avisa chuva ≥ 50%), agenda, lembretes, tasks do
   Notion e listas. Sem modelo: texto montado por código e falado pelo Piper. "Bom dia" no chat ou
   voz também traz o briefing. Painel: botão "Briefing".
+- **Relatório da semana** — `BYTE_WEEKLY_REPORT=6@15:45` (dia@HH:MM, domingo = 6): uma vez por
+  semana o Byte fala tarefas do Notion por Tipo (feitas, mínimas, furou, ainda planejadas),
+  sequência de dias em dia, corridas, gastos dos últimos 7 dias (top 2 categorias, saldo do mês)
+  e as 3 primeiras tarefas de segunda. Sem modelo. Chat/voz: `weekly_report`; HTTP:
+  `GET /api/v1/weekly-report`.
 - **Notificações no celular** — ver `docs/jarvis/ntfy.md` (plano 08).
 
 ## Listas (Google Tasks)

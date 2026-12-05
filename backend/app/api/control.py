@@ -27,6 +27,7 @@ from app.api.deps import (
     get_settings,
     get_weather,
     get_weather_display,
+    get_weekly_report,
 )
 from app.api.schemas import (
     ActionSchema,
@@ -71,6 +72,7 @@ from app.application.tools.lists import resolve_list
 # FastAPI resolves these annotations at runtime, so they are real imports.
 from app.application.tools.music import KnownUris  # noqa: TC001
 from app.application.weather_display import WeatherDisplay
+from app.application.weekly_report import WeeklyReport  # noqa: TC001
 from app.config import Settings  # noqa: TC001
 from app.domain.climate import ClimateMode, FanSpeed
 from app.domain.exceptions import (
@@ -408,6 +410,13 @@ async def list_actions(
 @router.delete("/actions/{action_id}", response_model=ActionSchema)
 async def cancel_action(action_id: Name, runner: Runner, pending: Pending) -> ActionSchema:
     return await _act(runner, pending, "cancel_scheduled_action", {"id": action_id})
+
+
+@router.get("/weekly-report", response_model=BriefingSchema)
+async def weekly_report(
+    report: Annotated[WeeklyReport, Depends(get_weekly_report)],
+) -> BriefingSchema:
+    return BriefingSchema(text=await report.compose())
 
 
 @router.get("/briefing", response_model=BriefingSchema)

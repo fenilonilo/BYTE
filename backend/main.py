@@ -42,6 +42,8 @@ from app.api.deps import (
     get_speech,
     get_store,
     get_wall_clock,
+    get_weekly_report,
+    get_weekly_schedule,
 )
 from app.api.errors import install_error_handlers
 from app.api.live import router as live_router
@@ -58,6 +60,7 @@ from app.application.knowledge_indexer import run_indexer
 from app.application.routine_nudge import run_routine_nudge
 from app.application.routine_sync import run_routine_sync
 from app.application.scheduled_actions import run_actions
+from app.application.weekly_report import run_weekly_report
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable
@@ -116,6 +119,18 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:  # noqa: PLR0912 - one
                     get_briefing(),
                     get_reminder_store(),
                     schedule,
+                    get_wall_clock(),
+                    get_logger(),
+                )
+            )
+        )
+    if (weekly := get_weekly_schedule()) is not None:
+        background.append(
+            asyncio.create_task(
+                run_weekly_report(
+                    get_weekly_report(),
+                    get_reminder_store(),
+                    weekly,
                     get_wall_clock(),
                     get_logger(),
                 )
