@@ -128,7 +128,8 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
     known = known or KnownUris()
     money_clock = wall_clock or (reminders[1] if reminders else lambda: datetime.now(UTC))
     registry: Registry[Tool] = Registry()
-    tools: tuple[Tool, ...] = (
+    # a list: a tuple grown by += in each branch makes pyright track every branch combination
+    tools: list[Tool] = [
         ListLights(light),
         SetLight(light),
         ListClimates(climate),
@@ -152,7 +153,7 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
         AddIncome(expenses, money_clock),
         CardStatusTool(expenses, money_clock),
         HomeStatus(light, climate, music),
-    )
+    ]
     if scenes is not None:
         store, log, step_timeout = scenes
         tools += (
