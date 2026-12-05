@@ -150,17 +150,21 @@ def knowledge(port: KnowledgeStorePort) -> Callable[[], Awaitable[ProbeResult]]:
     return probe
 
 
-def _folder_state(folder: Path) -> ProbeResult:
-    if not folder.is_dir() or not os.access(folder, os.R_OK):
-        return "error", "pasta inexistente ou ilegível"
-    if not os.access(folder, os.W_OK):
+def _plans_state(files: Sequence[Path]) -> ProbeResult:
+    # the plan files themselves: their folders may be traversable without being listable
+    readable = [f for f in files if f.is_file() and os.access(f, os.R_OK)]
+    if not readable:
+        return "error", "planos inexistentes ou ilegíveis"
+    if len(readable) < len(files):
+        return "degraded", f"{len(readable)} de {len(files)} planos legíveis"
+    if not all(os.access(f, os.W_OK) and os.access(f.parent, os.W_OK) for f in files):
         return "degraded", "só leitura"
     return OK
 
 
-def plans_dir(folder: Path) -> Callable[[], Awaitable[ProbeResult]]:
+def plans_dir(files: Sequence[Path]) -> Callable[[], Awaitable[ProbeResult]]:
     async def probe() -> ProbeResult:
-        return await asyncio.to_thread(_folder_state, folder)
+        return await asyncio.to_thread(_plans_state, files)
 
     return probe
 

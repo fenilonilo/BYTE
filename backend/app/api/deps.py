@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 from fastapi import Depends
 from openai import AsyncOpenAI
 
-from app.adapters.files.file_plans import FilePlans
+from app.adapters.files.file_plans import FILES as PLAN_FILES, FilePlans
 from app.adapters.files.json_actions import JsonActionStore
 from app.adapters.files.json_conversation_store import JsonConversationStore
 from app.adapters.files.json_device_grants import JsonDeviceGrantStore
@@ -848,7 +848,9 @@ def get_diagnostics() -> Diagnostics:
             "Planos do dia",
             "Agenda",
             "BYTE_PLANS_DIR",
-            probes.plans_dir(Path(s.plans_dir)) if s.plans_dir else None,
+            probes.plans_dir([Path(s.plans_dir) / rel for rel in PLAN_FILES.values()])
+            if s.plans_dir
+            else None,
         ),
         CheckSpec(
             "host",

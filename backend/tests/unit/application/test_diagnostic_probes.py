@@ -79,12 +79,16 @@ async def test_a_voice_that_returns_nothing_is_an_error() -> None:
     assert await probes.speech(SilentSpeech())() == ("error", "o modelo de voz não carregou")
 
 
-async def test_plans_folder_states(tmp_path: Path) -> None:
-    assert (await probes.plans_dir(tmp_path)())[0] == "ok"
-    assert (await probes.plans_dir(tmp_path / "missing")())[0] == "error"
+async def test_plans_file_states(tmp_path: Path) -> None:
+    go, run = tmp_path / "go.md", tmp_path / "run.md"
+    assert (await probes.plans_dir([go, run])())[0] == "error"
+    go.write_text("x")
+    assert (await probes.plans_dir([go, run])()) == ("degraded", "1 de 2 planos legíveis")
+    run.write_text("x")
+    assert (await probes.plans_dir([go, run])())[0] == "ok"
     tmp_path.chmod(0o500)  # noqa: ASYNC240
     try:
-        status = (await probes.plans_dir(tmp_path)())[0]
+        status = (await probes.plans_dir([go, run])())[0]
     finally:
         tmp_path.chmod(0o700)  # noqa: ASYNC240
     assert status in ("degraded", "ok")  # root ignores the permission bits
