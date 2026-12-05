@@ -9,7 +9,9 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 # Never a tool that asks for confirmation: nobody is there to say yes when it fires.
-ACTION_TOOLS = frozenset({"set_light", "set_climate", "control_music", "play_music", "run_scene"})
+ACTION_TOOLS = frozenset(
+    {"set_light", "set_climate", "control_music", "play_music", "run_scene", "say"}
+)
 SATURDAY = 5
 STALE_AFTER = timedelta(minutes=10)  # server was off: skip, never fire late
 

@@ -22,6 +22,21 @@ Tudo continua rodando no servidor e acessível pelo Tailscale. Os arquivos novos
   chamar o modelo; atrasadas mais de 10 min (servidor desligado) são puladas. Painel: lista com
   cancelar em "Lembretes e alarmes". `BYTE_ACTIONS_ANNOUNCE=true` faz o Byte avisar por voz.
 
+## Rotinas acordar/dormir
+
+- "Me acorda às 9:30 nos dias úteis" / "quero dormir à 1h" → `setup_routine` (kind `acordar` ou
+  `dormir`, `time` HH:MM, `days` `weekdays`/`weekends`/`daily`). Cria as cenas e agenda com
+  `run_scene`, sem chamar o modelo no disparo. Refazer substitui a anterior.
+  - `acordar` (padrão dias úteis): luz 100% branca, ar desligado, fala "Bom dia! Daily em 30
+    minutos." e o briefing do dia.
+  - `dormir` (padrão todo dia): "pré-sono" 15 min antes (luz quente 20% + aviso falado) e
+    "dormir" na hora (luz apagada, música pausada).
+- `say(text)` fala um texto agora no dispositivo de voz (some da lista de lembretes). O texto
+  `{briefing}` vira o briefing do dia. `say` é passo permitido em cenas e ações agendadas.
+- Música ao acordar: não vem por padrão; edite a cena "acordar" em `data/scenes.json` e some um
+  passo `play_music` com a playlist.
+- Os passos usam as luzes/ar que existem na hora do `setup_routine`; ao trocar de lâmpada, rode de novo.
+
 ## Memória
 
 - "Lembra que eu prefiro o ar em 23" → guardado em `data/memory.json` e colocado em todo prompt

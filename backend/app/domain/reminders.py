@@ -15,6 +15,7 @@ BRIEFING_PREFIX = "brief-"
 NUDGE_PREFIX = "nudge-"
 ACTION_PREFIX = "act-"
 BLOCK_PREFIX = "block-"
+SAY_PREFIX = "say-"
 
 
 class ReminderKind(StrEnum):
@@ -44,7 +45,14 @@ class Reminder:
     def is_owned(self) -> bool:
         """Made by the owner, not derived by code (calendar warnings, the daily briefing)."""
         return not self.id.startswith(
-            (CALENDAR_PREFIX, BRIEFING_PREFIX, ACTION_PREFIX, NUDGE_PREFIX, BLOCK_PREFIX)
+            (
+                CALENDAR_PREFIX,
+                BRIEFING_PREFIX,
+                ACTION_PREFIX,
+                NUDGE_PREFIX,
+                BLOCK_PREFIX,
+                SAY_PREFIX,
+            )
         )
 
 
