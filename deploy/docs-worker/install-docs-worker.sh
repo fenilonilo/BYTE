@@ -42,6 +42,8 @@ cat > /etc/systemd/system/byte-docs.service << X
 Description=Byte documents worker (Claude Code)
 Wants=network-online.target
 After=network-online.target
+# started at boot for the sweep, but after it: a long job must not hold multi-user.target
+After=multi-user.target
 StartLimitIntervalSec=0
 [Service]
 Type=oneshot
@@ -50,6 +52,7 @@ UMask=0007
 TimeoutStartSec=infinity
 Environment=CLAUDE_BIN=$HOME_DIR/.local/bin/claude
 Environment=PLAYWRIGHT_BROWSERS_PATH=$OPT/browsers
+Environment=DISABLE_AUTOUPDATER=1
 ExecStart=/usr/bin/bash $OPT/docs-worker.sh
 Nice=10
 ProtectSystem=strict
@@ -57,9 +60,12 @@ ProtectHome=yes
 ReadWritePaths=$DOCS $HOME_DIR
 PrivateTmp=yes
 NoNewPrivileges=yes
+[Install]
+WantedBy=multi-user.target
 X
 systemctl daemon-reload
 systemctl enable --now byte-docs.path
+systemctl enable byte-docs.service
 
 cat << X
 
@@ -72,4 +78,6 @@ Done. Two steps left:
        COMPOSE_FILE=docker-compose.yml:docker-compose.docs.yml
      then: docker compose up -d --build
 $OWNER joins the byte-docs group at the next login (to open /srv/byte-docs/<id>/index.html).
+The worker's claude never updates itself: update it by hand (sudo -u byte-docs -i claude update)
+and re-run the confinement spike after each update.
 X

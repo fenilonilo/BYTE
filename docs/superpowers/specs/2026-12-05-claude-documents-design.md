@@ -107,7 +107,8 @@ Lives in `deploy/docs-worker/`: `docs-worker.sh`, `prompt.md`, `install-docs-wor
   `byte-docs.service` (`Type=oneshot`, `User=byte-docs`, `UMask=0007`). One run drains the inbox
   oldest first, one job at a time, then exits.
 - **On start:** any `<id>/` with `working` and no terminal marker (power loss, reboot) gets
-  `failed` with "interrompido".
+  `failed` with "interrompido". `byte-docs.service` is also enabled at boot (ordered after
+  `multi-user.target`), so this sweep runs even when the inbox is empty.
 - **Per job:** move `inbox/<id>.json` to `<id>/job.json`, touch `working`, then run, with
   `<id>/work/` as working directory and a 20-minute `timeout`:
 
@@ -129,6 +130,8 @@ Lives in `deploy/docs-worker/`: `docs-worker.sh`, `prompt.md`, `install-docs-wor
   is the job's own request and attachment. Flags were checked against `claude --help` on
   2.1.337; the builder confirms with a spike, the way Spec 5 spiked hooks: no file read outside
   `work/`, no write outside `work/`, WebSearch and WebFetch work, `Edit` after `Write` works.
+  The unit sets `DISABLE_AUTOUPDATER=1`: update the worker's `claude` by hand and re-run the
+  spike after each update, since a new version may change these flags.
   Spiked on claude 2.1.337 on 2026-12-05: `acceptEdits` + bare `Write` allowed writes outside the cwd; `--permission-mode dontAsk` with `Write(./**)`/`Edit(./**)` confined them, reads stayed impossible, WebSearch and Edit-after-Write worked. Spiked again on 2026-12-05: `@path` mentions in piped stdin are expanded without Read, so the worker replaces `@` with `＠` in all job text.
 - **After Claude:** no `work/index.html` → `failed` ("o Claude não gerou o documento").
   Otherwise copy it to `<id>/index.html`, render `documento.pdf` with headless Chromium (A4,
@@ -169,7 +172,7 @@ Hexagonal, following the codebase:
 - `application/document_hub.py`: lifespan loop every 10 s. For each finished, unannounced
   document: a `Reminder` ("O documento <title> está pronto." / "Não consegui criar o documento
   <title>.") in `ReminderStorePort`, so it is spoken on the device now or on reconnect, valid for
-  2 h like `say`; `PushPort.send` (default priority); panel listeners get `{"type":"documents"}`;
+  2 h like `say`, with `phone_fallback=False` (the push below is the only phone notice); `PushPort.send` (default priority); panel listeners get `{"type":"documents"}`;
   then `mark_announced`. Loop errors are logged and retried next tick. The loop also reports to
   diagnostics: a job queued for more than 5 minutes while no job is `working` means the worker
   is not picking jobs (a job waiting behind a long one is not a stall).

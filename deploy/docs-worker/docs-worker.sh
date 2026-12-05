@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Writes the documents Byte queues in $DOCS_ROOT/inbox (Spec 9): one job at a time, oldest
-# first, then exits. Runs as byte-docs from byte-docs.service, started by byte-docs.path.
+# first, then exits. Runs as byte-docs from byte-docs.service, started by byte-docs.path and
+# once at boot (the sweep below fails a job a reboot cut off, even with an empty inbox).
 # Claude works in <id>/work/ with no file-reading tool; the markers sit one level above it.
 # The journal gets ids, statuses and durations only, never the request or the document.
 set -euo pipefail
@@ -64,7 +65,7 @@ run_job() {
     fail "$id" "tempo esgotado"
   elif [[ ! -f $dir/work/index.html || -L $dir/work/index.html ]]; then
     fail "$id" "o Claude não gerou o documento"
-  elif ! cp "$dir/work/index.html" "$dir/index.html"; then
+  elif ! install -m 0660 "$dir/work/index.html" "$dir/index.html"; then
     fail "$id" "não consegui guardar o documento"
   else
     # The HTML is the document; a failed render only means no PDF.

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import stat
 import subprocess
 import sys
 from datetime import UTC, datetime
@@ -24,7 +25,8 @@ REQUEST = "Brasil — “colônia” \n 🇧🇷"
 CLAUDE_WRITES = r"""printf '%s\n' "$@" > "$STUB_OUT/argv"
 cat > "$STUB_OUT/stdin"
 pwd > "$STUB_OUT/cwd"
-printf '<h1>ok</h1>' > index.html"""
+printf '<h1>ok</h1>' > index.html
+chmod 600 index.html"""
 COPY_PDF = 'cp "$1" "$2"'
 
 
@@ -99,6 +101,7 @@ async def test_job_becomes_a_ready_document_with_pdf(rig: Rig) -> None:
     assert (folder / "done").exists()
     assert (folder / "job.json").exists()
     assert (folder / "index.html").read_text() == "<h1>ok</h1>"
+    assert stat.S_IMODE((folder / "index.html").stat().st_mode) == 0o660
     assert (folder / "documento.pdf").read_text() == "<h1>ok</h1>"
     assert list((rig.root / "inbox").iterdir()) == []
     assert Path((rig.out / "cwd").read_text().strip()) == folder / "work"
@@ -155,6 +158,21 @@ async def test_interrupted_job_is_failed_at_start(rig: Rig) -> None:
     assert rig.run().returncode == 0
     assert (await rig.doc()).status is DocumentStatus.FAILED
     assert rig.reason() == "interrompido"
+    assert not (rig.out / "argv").exists()
+
+
+async def test_boot_run_with_an_empty_inbox_fails_the_interrupted_job_without_a_pause(
+    rig: Rig,
+) -> None:
+    await rig.submit()
+    (rig.root / A).mkdir()
+    (rig.root / "inbox" / f"{A}.json").rename(rig.root / A / "job.json")
+    (rig.root / A / "working").touch()
+    assert list((rig.root / "inbox").iterdir()) == []
+    done = rig.run(stub_sleep=True)
+    assert done.returncode == 0, done.stderr
+    assert rig.reason() == "interrompido"
+    assert not (rig.out / "slept").exists()
     assert not (rig.out / "argv").exists()
 
 
