@@ -460,3 +460,16 @@ class TaskStatusSchema(_Body):
 class DayCardSchema(BaseModel):
     front: str
     text: str
+
+
+class DocumentSchema(BaseModel):
+    id: str
+    title: str
+    status: str
+    created: dt.datetime
+    reason: str
+    has_pdf: bool
+
+
+class DocumentsSchema(BaseModel):
+    documents: list[DocumentSchema]

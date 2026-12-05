@@ -42,6 +42,10 @@ routes. Never send raw device or spreadsheet ids; an unknown name is `422`.
 | `GET /scenes` | `{scenes: string[]}`: names of the saved scenes (`BYTE_SCENES_PATH`), empty when none. |
 | `GET /today` | `{date, items: TodayItem[], unavailable: string[]}`: the day's timeline (calendar events, Notion tasks, owner reminders and alarms, scheduled actions, configured block alerts, unpaid bills due today), sorted by time with untimed items first. Sources are read concurrently; one that fails is left out and named in `unavailable` (`calendar`, `reminders`, `actions`, `bills`, `notion`), still 200. No Notion configured: no tasks, nothing listed as unavailable. |
 | `GET /today/card?front=go\|corrida` | `{front, text}`: the spoken card of the day from the plan file (same text as the `today_card` tool). `text` says there is no card when the day has none. `503` without `BYTE_PLANS_DIR`, `502` when the plan file is unreadable, `422` for another `front`. |
+| `GET /documents` | `{documents: [{id, title, status: "queued"\|"working"\|"ready"\|"failed", created, reason, has_pdf}]}`, newest first: the documents Claude writes on the host (`BYTE_DOCS_DIR`). `503` `Documentos não configurados` when unset, `502` when the folder is unreadable. |
+| `GET /documents/{id}/html` | The ready document's `index.html` as `text/html; charset=utf-8`, with `Content-Security-Policy: sandbox` and `X-Content-Type-Options: nosniff` (it is model-written HTML: render it only in a sandboxed viewer). `id` is 12 lowercase hex chars (`422` otherwise); `404` when unknown or not ready; `503`/`502` as above. |
+| `GET /documents/{id}/pdf` | The ready document's `documento.pdf` as `application/pdf`, same headers. `404` when it has no PDF. |
+| `DELETE /documents/{id}` | none → `204`. `404` unknown, `409` while Claude is still writing it. |
 | `GET /reminders` | `{reminders: Reminder[]}`, soonest first. Calendar warnings are left out (the agenda shows the events). A reminder stays listed after its time until the device has played it and acked. |
 
 ```

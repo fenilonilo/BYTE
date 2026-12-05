@@ -49,6 +49,7 @@ from app.api.deps import (
     get_weekly_schedule,
 )
 from app.api.diagnostics import router as diagnostics_router
+from app.api.documents import router as documents_router
 from app.api.errors import install_error_handlers
 from app.api.live import router as live_router
 from app.api.lynus import router as lynus_router
@@ -245,6 +246,7 @@ app.include_router(terminal_router, prefix="/api/v1")
 app.include_router(panel_router, prefix="/api/v1")
 app.include_router(lynus_router, prefix="/api/v1")
 app.include_router(today_router, prefix="/api/v1")
+app.include_router(documents_router, prefix="/api/v1")
 app.include_router(session_router, prefix="/api/v1")
 app.include_router(diagnostics_router, prefix="/api/v1")
 install_error_handlers(app)
