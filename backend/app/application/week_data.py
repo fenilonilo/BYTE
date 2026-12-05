@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from app.ports.routine_source import RoutineSourcePort
 
 UNAVAILABLE = "indisponível"
+MAX_SECTION = MAX_ATTACHMENT // 4 - 100  # four sections plus headers stay under the cap
 
 
 class WeekData:
@@ -55,9 +56,10 @@ class WeekData:
 
     async def _guarded(self, section: Callable[[], Awaitable[str]]) -> str:
         try:
-            return await asyncio.wait_for(section(), self._timeout) or "nada registrado"
-        except (DomainError, TimeoutError):
+            body = await asyncio.wait_for(section(), self._timeout) or "nada registrado"
+        except Exception:  # one broken source must never fail the job
             return UNAVAILABLE
+        return body if len(body) <= MAX_SECTION else body[:MAX_SECTION] + "\n(cortado)"
 
     def _today(self) -> date:
         return self._clock().date()

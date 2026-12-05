@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, date, datetime
 
 import pytest
@@ -53,13 +54,13 @@ async def test_sections_and_content() -> None:
     text = await build()
     for header in ("## Tarefas", "## Gastos (últimos 7 dias)", "## Agenda", "## Próxima semana"):
         assert header in text
-    assert "Corrida longa" in text and "Go" in text and "Feita" in text
-    assert "Estudar" in text and "Furou" in text
+    assert "Corrida longa [Go, Feita]" in text
+    assert "Estudar [Estudo, Furou]" in text
     assert "feira" in text and "super" in text
     assert "futuro" not in text
     assert "Mercado: R$ 40,00" in text
-    assert "Saldo do mês" in text
-    assert "Dentista" in text and "02/12" in text
+    assert "Saldo do mês: R$ -49,00" in text
+    assert "- 02/12 10:00 Dentista (60 min)" in text
     assert "Planejar" in text
 
 
@@ -79,3 +80,29 @@ async def test_calendar_failure_isolated() -> None:
 async def test_truncated_to_max() -> None:
     text = await build(many=1000)
     assert len(text) <= MAX_ATTACHMENT
+    for header in ("## Tarefas", "## Gastos (últimos 7 dias)", "## Agenda", "## Próxima semana"):
+        assert header in text
+    assert "(cortado)" in text
+    assert "Dentista" in text
+
+
+class KeyErrorCalendar(InMemoryCalendar):
+    async def list_events(self, day: date):  # type: ignore[override]
+        raise KeyError("bug")
+
+
+class HangingCalendar(InMemoryCalendar):
+    async def list_events(self, day: date):  # type: ignore[override]
+        await asyncio.Event().wait()
+
+
+async def test_non_domain_exception_isolated() -> None:
+    text = await build(KeyErrorCalendar())
+    assert "## Agenda\nindisponível" in text
+    assert "feira" in text
+
+
+async def test_timeout_isolated() -> None:
+    week = WeekData(None, InMemoryExpenses(), HangingCalendar(), CLOCK, timeout=0)
+    text = await week.compose()
+    assert "## Agenda\nindisponível" in text
