@@ -121,6 +121,8 @@
       <li><button type="button" id="act-music" data-go="apps" data-sec="#sec-music"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></svg><div>Spotify<small>—</small></div><span class="holo-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span></button></li>
       <li><button type="button" id="act-home" data-go="devices" data-sec="#sec-lights"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><div>Casa Inteligente<small>—</small></div></button></li>
       <li><button type="button" id="act-finance" data-go="apps" data-sec="#sec-finance"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg><div>Finanças<small>—</small></div></button></li>
+      <li><button type="button" id="act-today" data-go="apps" data-sec="#sec-today"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><div>Hoje<small>—</small></div></button></li>
+      <li><button type="button" id="act-bills" data-go="apps" data-sec="#fin-bills"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg><div>Contas<small>—</small></div></button></li>
       <li><button type="button" id="act-weather" data-go="apps" data-sec="#sec-weather"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg><div>Tempo<small>—</small></div></button></li>
     </ul>
   </aside>
@@ -160,7 +162,7 @@
       <button class="icon-btn" type="button" id="drawer-close" aria-label="Fechar e voltar ao início"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
     </header>
     <nav class="index" aria-label="Nesta seção">
-      <a href="#sec-today" data-in="apps">Hoje</a><a href="#sec-lights" data-in="devices">Luzes</a><a href="#sec-climate" data-in="devices">Clima</a><a href="#sec-alerts" data-in="apps">Alertas</a><a href="#sec-music" data-in="apps">Música</a><a href="#sec-weather" data-in="apps">Tempo</a><a href="#sec-agenda" data-in="apps">Agenda</a><a href="#sec-finance" data-in="apps">Finanças</a><a href="#sec-lists" data-in="apps">Listas</a><a href="#sec-memory" data-in="memory">Memória</a><a href="#sec-agent" data-in="memory">Agente</a><a href="#pane-term" data-in="memory">Terminal</a>
+      <a href="#sec-today" data-in="apps">Hoje</a><a href="#sec-lights" data-in="devices">Luzes</a><a href="#sec-climate" data-in="devices">Clima</a><a href="#sec-alerts" data-in="apps">Alertas</a><a href="#sec-music" data-in="apps">Música</a><a href="#sec-weather" data-in="apps">Tempo</a><a href="#sec-agenda" data-in="apps">Agenda</a><a href="#sec-finance" data-in="apps">Finanças</a><a href="#sec-health" data-in="apps">Saúde</a><a href="#sec-lists" data-in="apps">Listas</a><a href="#sec-memory" data-in="memory">Memória</a><a href="#sec-agent" data-in="memory">Agente</a><a href="#pane-term" data-in="memory">Terminal</a>
     </nav>
     <div class="console" id="console" tabindex="-1">
       <div class="global-pending" id="global-pending"></div>
@@ -171,6 +173,7 @@
             <div class="today-cards" role="group" aria-label="Card do dia">
               <button class="btn ghost small" type="button" data-card="go" aria-label="Card do dia de Go">Card Go</button>
               <button class="btn ghost small" type="button" data-card="corrida" aria-label="Card do dia de corrida">Card corrida</button>
+              <button class="btn ghost small" type="button" id="today-week" aria-label="Resumo da semana">Semana</button>
             </div>
             <button class="icon-btn" type="button" data-refresh="today" aria-label="Atualizar o dia"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button>
           </header>
@@ -354,7 +357,10 @@
               </g>
             </svg>
             <span class="label">Total do mês</span><strong id="finance-total" class="mono">—</strong></div>
+          <div class="fin-box" id="fin-summary" hidden><div class="box-body"></div></div>
           <ul class="rows" id="finance-list"></ul>
+          <div class="fin-box" id="fin-bills" hidden><h3>Contas a pagar</h3><div class="box-body"><ul class="rows" id="bills-list"></ul></div></div>
+          <div class="fin-box" id="fin-cards" hidden><h3>Cartões</h3><div class="box-body"><ul class="rows" id="cards-list"></ul></div></div>
           <details class="add">
             <summary>Novo gasto</summary>
             <form id="expense-form" class="form-grid" novalidate>
@@ -367,6 +373,12 @@
             </form>
           </details>
           <p class="note" role="status" data-note="finance"></p>
+        </section>
+
+        <section class="sec fin-box" id="sec-health" data-in="apps" aria-labelledby="h-health" hidden>
+          <header class="sec-head"><h2 id="h-health">Saúde</h2></header>
+          <div class="box-body"><ul class="rows" id="health-list" aria-label="Exames fora da referência"></ul></div>
+          <p class="note" role="status" data-note="health"></p>
         </section>
 
         <!-- Terminal: activity log + local commands, or the open project's claude -->

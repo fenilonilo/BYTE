@@ -91,6 +91,7 @@ class Panel:
         self.pending = PendingActionStore(self.clock)
         known = KnownUris()
         climate, calendar, expenses = InMemoryClimate(), InMemoryCalendar(), InMemoryExpenses()
+        self.expenses = expenses
         music = music or InMemoryMusic()
         light = light or InMemoryLight()
         self.reminders = JsonReminderStore(Path(tempfile.mkdtemp()) / "r.json")
@@ -121,6 +122,7 @@ class Panel:
             deps.get_music: music,
             deps.get_calendar: calendar,
             deps.get_expenses: expenses,
+            deps.get_wall_clock: lambda: NOW,
             deps.get_known_uris: known,
             deps.get_reminder_store: self.reminders,
             deps.get_memory_store: self.memories,

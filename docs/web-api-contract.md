@@ -24,6 +24,11 @@ routes. Never send raw device or spreadsheet ids; an unknown name is `422`.
 | `GET /music/playlists` | `{items: MusicItem[]}` |
 | `GET /agenda?date=YYYY-MM-DD` | `{events: Event[]}` |
 | `GET /finance/expenses?year=2026&month=10` | `{expenses: Expense[], total_cents: int}` |
+| `GET /finance/summary?year&month` | `{income_cents, expense_cents, balance_cents, pending_count, top: [{category, cents}]}`. 502 when the spreadsheet fails. |
+| `GET /finance/bills?year&month` | `{bills: [{id, description, amount_cents, due}]}`, unpaid, soonest due first. |
+| `POST /finance/bills/{id}/pay` | Asks confirmation like `POST /finance/expenses` (`/confirm` marks it paid). 404 when `id` is not one of this month's unpaid bills. |
+| `GET /finance/cards?year&month` | `{cards: [{name, invoice_cents, due: date\|null, used_pct: float\|null}]}` |
+| `GET /health-exams/alerts` | `{items: [{name, value, unit, ref_min, ref_max, day, flag}]}`: only out-of-range exams (`flag` `alto`/`baixo`). 404 when Saúde is not configured, 502 when it is down. Never logged. |
 | `GET /weather` | `{is_home, home: {name, region, country, label}\|null, forecast: Forecast\|null, home_now: Current\|null, errors: string[]}`. `forecast` is the city the panel shows (home unless the owner asked Byte to show another); `home_now` is the home city's current weather, for the bar chip. Each fails on its own: `null` plus `"forecast"` / `"home"` in `errors`, still 200. |
 | `GET /actions` | `{actions: [{id, tool, label, at, repeat}]}`, soonest first. Scheduled device actions (`repeat`: `none`, `daily`, `weekdays`, `weekends`); the model creates them with `schedule_action`, code fires them with no model call. |
 | `GET /weekly-report` | `{text}`: the spoken week summary (Notion task counts and streak, running, money, next Monday), composed in code, no model call. |

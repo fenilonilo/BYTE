@@ -9,7 +9,7 @@ import { panelSocket } from './panel-socket.js';
 import { wsUrl } from './server.js';
 import { createTerminal } from './terminal.js';
 import { countdown, elapsed, urgency } from './time.js';
-import { KIND, TASK_STATUSES, clockText, isPast, markerIndex } from './today.js';
+import { KIND, TASK_STATUSES, billsLine, billsSoon, clockText, isPast, markerIndex, nextLine } from './today.js';
 import { CONDITION_WORD, chart, dayLabel, hourLabel, rangeBar } from './weather.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -39,6 +39,14 @@ const ICON = {
   shuffle: 'M2 4.5h2.5c3 0 4 7 7 7H14M2 11.5h2.5c1.2 0 2-1 2.7-2.3M9 6.6C9.6 5.4 10.3 4.5 11.5 4.5H14M12.5 3 14 4.5 12.5 6M12.5 10 14 11.5 12.5 13',
   trash: 'M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5',
   minus: 'M3.5 8h9', plus: 'M3.5 8h9M8 3.5v9',
+  calendar: 'M3 3.5h10v9.5H3zM3 6.5h10M5.5 2v2.5M10.5 2v2.5',
+  check: 'M3.5 8.5l3 3 6-6.5',
+  bell: 'M4 11V7a4 4 0 0 1 8 0v4l1 1H3zM6.5 13.5a1.5 1.5 0 0 0 3 0',
+  clock: 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM8 5v3.2l2 1.3',
+  gear: 'M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM8 1.8v1.7M8 12.5v1.7M1.8 8h1.7M12.5 8h1.7M3.6 3.6l1.2 1.2M11.2 11.2l1.2 1.2M3.6 12.4l1.2-1.2M11.2 4.8l1.2-1.2',
+  target: 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM8 5.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6zM8 7.4v1.2',
+  card: 'M2 4h12v8H2zM2 6.8h12M4 10h2.5',
+  dot: 'M7 8h2',
 };
 
 // One-shot motion (a chain tug, a coin landing); looping motion lives in style.css.
@@ -61,7 +69,7 @@ const FANS = { auto: 'auto', low: 'baixa', mid: 'média', high: 'alta', nature: 
 const KINDS = { track: 'faixa', album: 'álbum', playlist: 'playlist', artist: 'artista' };
 const AGENT_LABEL = { idle: 'em espera', listening: 'ouvindo', thinking: 'pensando', speaking: 'falando' };
 const VOICE_LABEL = { off: 'desligada', wake: 'esperando “Ei Byte”', connecting: 'conectando', listening: 'ouvindo', thinking: 'pensando', speaking: 'falando' };
-const SECTION_TAG = { lights: 'luzes', climate: 'clima', music: 'música', today: 'hoje', agenda: 'agenda', finance: 'finanças', alerts: 'alertas', weather: 'tempo', memory: 'memória', lists: 'listas' };
+const SECTION_TAG = { health: 'saúde', lights: 'luzes', climate: 'clima', music: 'música', today: 'hoje', agenda: 'agenda', finance: 'finanças', alerts: 'alertas', weather: 'tempo', memory: 'memória', lists: 'listas' };
 
 const brl = (cents) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const localDate = (d = new Date()) => d.toLocaleDateString('sv-SE');
@@ -590,12 +598,12 @@ function taskButtons(item) {
 }
 
 function todayRow(item, past) {
-  const kind = KIND[item.kind] || { icon: '•', word: item.kind };
+  const kind = KIND[item.kind] || { icon: 'dot', word: item.kind };
   const done = item.status === 'Feita' || item.status === 'Mínima';
   return h('li', { class: `today-item k-${item.kind}${past ? ' past' : ''}${done ? ' done' : ''}` },
     h('span', { class: 'when mono' }, item.time || 'dia todo'),
     h('div', { class: 'card' },
-      h('span', { class: 'icon', 'aria-hidden': 'true' }, kind.icon),
+      h('span', { class: 'icon', 'aria-hidden': 'true' }, svg(ICON[kind.icon])),
       h('div', { style: 'min-width:0' },
         h('div', { class: 'row-title' }, h('span', { class: 'sr-only' }, `${kind.word}: `), item.title),
         item.detail || (item.status && item.kind !== 'task')
@@ -621,6 +629,8 @@ function renderToday(data) {
       `Indisponível agora: ${data.unavailable.map((s) => SOURCE_WORD[s] || s).join(', ')}.`));
   }
   list.replaceChildren(...rows);
+  state.todayItems = data.items;
+  renderActivity();
   // A re-render drops focus; give it back to the same control so the keyboard keeps its place.
   if (focused) [...list.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === focused)?.focus();
 }
@@ -634,6 +644,17 @@ async function loadToday(quiet = false) {
   } catch (err) {
     if (err.status === 401) return handleError('today', err);
     if (!quiet) list.replaceChildren(h('li', {}, sectionError('Não consegui ler o dia.', () => loadToday())));
+  }
+}
+
+async function showWeek() {
+  const box = $('#today-card');
+  box.hidden = false;
+  box.textContent = 'Lendo a semana…';
+  try {
+    box.textContent = `Semana: ${(await api.weeklyReport()).text}`;
+  } catch {
+    box.textContent = 'Não consegui ler a semana agora.';
   }
 }
 
@@ -742,7 +763,83 @@ async function loadFinance(quiet = false) {
     $('#finance-total').textContent = '—';
     list.replaceChildren(h('li', {}, sectionError('Não consegui ler a planilha.', () => loadFinance())));
   }
+  loadMoney(year, month);
 }
+
+// A box hides on 404 (integration off) and shows its own error on any other failure.
+async function loadBox(box, fetcher, render, errorText, retry) {
+  try {
+    render(await fetcher());
+    box.hidden = false;
+  } catch (err) {
+    if (err.status === 401) return handleError('finance', err);
+    if (err.status === 404) { box.hidden = true; return; }
+    box.hidden = false;
+    box.querySelector('.box-body').replaceChildren(sectionError(errorText, retry));
+  }
+}
+
+const dueText = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+
+function renderSummary({ income_cents: inc, expense_cents: out, balance_cents: bal, pending_count: pend, top }) {
+  const cell = (label, cents, cls = '') => h('div', { class: `fin-cell ${cls}` }, h('span', { class: 'label' }, label), h('strong', { class: 'mono' }, brl(cents)));
+  const meta = [pend ? `${pend} conta${pend > 1 ? 's' : ''} pendente${pend > 1 ? 's' : ''}` : null,
+    top.length ? `Maiores: ${top.slice(0, 3).map((t) => `${t.category} ${brl(t.cents)}`).join(', ')}` : null].filter(Boolean).join(' · ');
+  $('#fin-summary .box-body').replaceChildren(
+    h('div', { class: 'fin-strip' }, cell('Entrou', inc), cell('Saiu', out), cell('Saldo', bal, bal < 0 ? 'neg' : '')),
+    h('p', { class: 'row-meta' }, meta || 'Sem movimento no mês.'));
+}
+
+function renderBills({ bills }) {
+  state.bills = bills;
+  renderActivity();
+  const sorted = [...bills].sort((a, b) => a.due.localeCompare(b.due));
+  $('#bills-list').replaceChildren(...(sorted.length ? sorted.map((b) => h('li', { class: 'expense' },
+    h('span', { class: 'day' }, dueText(b.due)),
+    h('div', { style: 'min-width:0' }, h('div', { class: 'row-title' }, b.description), h('div', { class: 'row-meta' }, `vence ${dueText(b.due)} · ${brl(b.amount_cents)}`)),
+    h('button', {
+      class: 'btn small', type: 'button', 'aria-label': `Pagar ${b.description}`,
+      onclick: () => runAction('finance', () => api.payBill(b.id)),
+    }, 'Pagar')))
+    : [h('li', {}, empty('Nenhuma conta a pagar.', 'Tudo pago neste mês.'))]));
+}
+
+function renderCards({ cards }) {
+  $('#cards-list').replaceChildren(...(cards.length ? cards.map((c) => {
+    const pct = c.used_pct == null ? null : Math.min(100, Math.round(c.used_pct));
+    return h('li', { class: 'card-row' },
+      h('div', { style: 'min-width:0' }, h('div', { class: 'row-title' }, c.name),
+        h('div', { class: 'row-meta' }, `fatura ${brl(c.invoice_cents)}${c.due ? ` · vence ${dueText(c.due)}` : ''}`),
+        pct == null ? null : h('div', { class: 'meter', role: 'img', 'aria-label': `${pct}% do limite usado` }, h('i', { style: `width:${pct}%` }))),
+      h('span', { class: 'amount' }, pct == null ? 'sem limite' : `${pct}% do limite`));
+  }) : [h('li', {}, empty('Nenhum cartão.', 'Cadastre os cartões no FinFlow.'))]));
+}
+
+function loadMoney(year, month) {
+  const retry = () => loadMoney(year, month);
+  loadBox($('#fin-summary'), () => api.financeSummary(year, month), renderSummary, 'Não consegui ler o resumo.', retry);
+  loadBox($('#fin-bills'), () => api.bills(year, month), renderBills, 'Não consegui ler as contas.', retry);
+  loadBox($('#fin-cards'), () => api.cards(year, month), renderCards, 'Não consegui ler os cartões.', retry);
+}
+
+// ---------------------------------------------------------------- health
+
+const refText = (e) => {
+  if (e.ref_min != null && e.ref_max != null) return `${e.ref_min}–${e.ref_max}`;
+  if (e.ref_max != null) return `até ${e.ref_max}`;
+  return e.ref_min != null ? `a partir de ${e.ref_min}` : 'sem referência';
+};
+
+function renderHealth({ items }) {
+  $('#health-list').replaceChildren(...(items.length ? items.map((e) => h('li', { class: 'exam' },
+    h('div', { style: 'min-width:0' }, h('div', { class: 'row-title' }, e.name),
+      h('div', { class: 'row-meta' }, `referência ${refText(e)} ${e.unit} · ${e.day.slice(8, 10)}/${e.day.slice(5, 7)}/${e.day.slice(0, 4)}`)),
+    h('span', { class: 'amount' }, `${e.value.toLocaleString('pt-BR')} ${e.unit}`),
+    h('span', { class: 'chip' }, e.flag)))
+    : [h('li', {}, empty('Nenhum exame fora da referência.', ''))]));
+}
+
+const loadHealth = () => loadBox($('#sec-health'), () => api.examAlerts(), renderHealth, 'Não consegui ler os exames.', loadHealth);
 
 // ---------------------------------------------------------------- reminders and alarms
 
@@ -1509,6 +1606,7 @@ function enter(initial) {
   loadToday();
   loadAgenda();
   loadFinance();
+  loadHealth();
   loadWeather();
   loadServer();
   armStoredWake();
@@ -1589,6 +1687,8 @@ function renderActivity() {
     away && `${away} indisponível`,
   ].filter(Boolean).join(' · ');
   set('act-home', state.lights || state.climates ? home || 'nenhum aparelho' : '—');
+  set('act-today', state.todayItems ? nextLine(state.todayItems, clockText(new Date())) || 'nada mais hoje' : '—');
+  set('act-bills', state.bills ? billsLine(billsSoon(state.bills, localDate()).length) : '—');
   const total = $('#finance-total').textContent;
   set('act-finance', total === '—' ? '—' : `Total do mês ${total}`);
   const now = state.weather?.home_now;
@@ -1629,6 +1729,7 @@ function wire() {
   $('#term-clear').addEventListener('click', () => term.clear());
   $('#new-conv').addEventListener('click', newConversation);
   $('#alert-form').addEventListener('submit', submitAlert);
+  $('#today-week').addEventListener('click', showWeek);
   document.querySelectorAll('[data-card]').forEach((b) => b.addEventListener('click', () => showDayCard(b.dataset.card)));
   $('#al-at').value = localInput(new Date(Date.now() + 10 * 60_000));
 

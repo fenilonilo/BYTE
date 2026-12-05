@@ -85,6 +85,12 @@ export const api = {
   createEvent: (event) => request('POST', '/agenda', event),
   deleteEvent: (id) => request('DELETE', `/agenda/${seg(id)}`),
   expenses: (year, month) => request('GET', '/finance/expenses' + q({ year, month })),
+  financeSummary: (year, month) => request('GET', '/finance/summary' + q({ year, month })),
+  bills: (year, month) => request('GET', '/finance/bills' + q({ year, month })),
+  payBill: (id) => request('POST', `/finance/bills/${seg(id)}/pay`),
+  cards: (year, month) => request('GET', '/finance/cards' + q({ year, month })),
+  examAlerts: () => request('GET', '/health-exams/alerts'),
+  weeklyReport: () => request('GET', '/weekly-report'),
   addExpense: (expense) => request('POST', '/finance/expenses', expense),
   weather: () => request('GET', '/weather'),
   weatherHome: () => request('DELETE', '/weather/display'),
@@ -184,6 +190,10 @@ const db = {
     { id: 'evt_b21c', title: 'Revisão do contrato do apartamento', start: `${today()}T14:00:00${tz()}`, duration_minutes: 60 },
     { id: 'evt_c904', title: 'Futsal com o pessoal', start: `${today()}T19:15:00${tz()}`, duration_minutes: 90 },
     { id: 'evt_d55e', title: 'Pagar IPVA', start: `${ymd(1)}T10:00:00${tz()}`, duration_minutes: 15 },
+  ],
+  bills: [
+    { id: 'bill-unimed', description: 'Unimed', amount_cents: 38000, due: ymd(5) },
+    { id: 'bill-net', description: 'Internet fibra', amount_cents: 11999, due: ymd(2) },
   ],
   expenses: [
     { amount_cents: 31247, category: 'mercado', description: 'Compra do mês, Pão de Açúcar', date: monthDay(1) },
@@ -418,6 +428,36 @@ async function mockRoute(method, path, body) {
       });
     }
   }
+  if (head === 'finance' && sub === 'summary') {
+    const paid = db.expenses.reduce((t, e) => t + e.amount_cents, 0);
+    const owed = db.bills.reduce((t, b) => t + b.amount_cents, 0);
+    return ok({ income_cents: 850000, expense_cents: paid + owed, balance_cents: 850000 - paid - owed, pending_count: db.bills.length,
+      top: [{ category: 'mercado', cents: 31247 }, { category: 'transporte', cents: 21864 }, { category: 'contas', cents: 30689 }] });
+  }
+  if (head === 'finance' && sub === 'bills') {
+    if (method === 'POST') {
+      const bill = db.bills.find((b) => b.id === parts[2]);
+      if (!bill) return fail(404, 'Conta não está pendente');
+      return ask(`Marcar como paga a conta ${bill.description}`, () => {
+        db.bills = db.bills.filter((b) => b.id !== bill.id);
+        return `Conta paga: ${bill.description}`;
+      });
+    }
+    return ok({ bills: clone([...db.bills].sort((a, b) => a.due.localeCompare(b.due))) });
+  }
+  if (head === 'finance' && sub === 'cards') {
+    return ok({ cards: [
+      { name: 'Nubank', invoice_cents: 120000, due: ymd(6), used_pct: 45.4 },
+      { name: 'Itaú', invoice_cents: 0, due: null, used_pct: null },
+    ] });
+  }
+  if (head === 'health-exams') {
+    return ok({ items: [
+      { name: 'Colesterol LDL', value: 142, unit: 'mg/dL', ref_min: null, ref_max: 130, day: ymd(-20), flag: 'alto' },
+      { name: 'Vitamina D', value: 24, unit: 'ng/mL', ref_min: 30, ref_max: 100, day: ymd(-20), flag: 'baixo' },
+    ] });
+  }
+  if (head === 'weekly-report') return ok({ text: 'Semana: 5 de 7 tarefas feitas, sequência de 3 dias em Go, 2 corridas, gastos em R$ 842. Segunda: dentista às 9h30.' });
   if (head === 'finance') {
     if (method === 'GET') {
       const prefix = `${params.get('year')}-${String(params.get('month')).padStart(2, '0')}`;

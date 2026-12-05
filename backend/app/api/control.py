@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import datetime as dt  # noqa: TC003 - FastAPI reads the query annotation at runtime
 import json
-from collections.abc import Callable  # noqa: TC003 - FastAPI resolves the annotation
+from collections.abc import Awaitable, Callable  # noqa: TC003 - FastAPI resolves the annotation
 from typing import TYPE_CHECKING, Annotated
 from uuid import uuid4
 
@@ -16,6 +16,7 @@ from app.api.deps import (
     get_calendar,
     get_climate,
     get_expenses,
+    get_health,
     get_host_status,
     get_known_uris,
     get_light,
@@ -34,7 +35,11 @@ from app.api.deps import (
 )
 from app.api.schemas import (
     ActionSchema,
+    BillSchema,
+    BillsSchema,
     BriefingSchema,
+    CardSchema,
+    CardsSchema,
     ClimatePatchSchema,
     ClimateSchema,
     ClimatesSchema,
@@ -42,9 +47,12 @@ from app.api.schemas import (
     ConfirmSchema,
     EventCreateSchema,
     EventsSchema,
+    ExamAlertSchema,
+    ExamAlertsSchema,
     ExpenseCreateSchema,
     ExpenseSchema,
     ExpensesSchema,
+    FinanceSummarySchema,
     LightPatchSchema,
     LightSchema,
     LightsSchema,
@@ -94,7 +102,8 @@ from app.domain.tools import ToolCall
 from app.ports.actions import ActionStorePort  # noqa: TC001
 from app.ports.calendar import CalendarPort  # noqa: TC001
 from app.ports.climate import ClimatePort  # noqa: TC001
-from app.ports.expenses import ExpensesPort  # noqa: TC001
+from app.ports.expenses import ExpensesPort
+from app.ports.health import HealthPort  # noqa: TC001
 from app.ports.host_status import HostStatusPort  # noqa: TC001
 from app.ports.light import LightPort  # noqa: TC001
 from app.ports.lists import TaskListsPort  # noqa: TC001
@@ -383,6 +392,81 @@ async def list_expenses(
 @router.post("/finance/expenses", response_model=ActionSchema)
 async def add_expense(body: ExpenseCreateSchema, runner: Runner, pending: Pending) -> ActionSchema:
     return await _act(runner, pending, "add_expense", _args(body))
+
+
+Expenses = Annotated[ExpensesPort, Depends(get_expenses)]
+Year = Annotated[int, Query(ge=2000, le=2100)]
+Month = Annotated[int, Query(ge=1, le=12)]
+
+
+async def _finance[T](work: Awaitable[T]) -> T:
+    try:
+        return await work
+    except DomainError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail="Finanças indisponíveis") from exc
+
+
+@router.get("/finance/summary", response_model=FinanceSummarySchema)
+async def finance_summary(expenses: Expenses, year: Year, month: Month) -> FinanceSummarySchema:
+    found = await _finance(expenses.summary(year, month))
+    return FinanceSummarySchema.model_validate(found, from_attributes=True)
+
+
+@router.get("/finance/bills", response_model=BillsSchema)
+async def finance_bills(expenses: Expenses, year: Year, month: Month) -> BillsSchema:
+    found = await _finance(expenses.bills(year, month))
+    return BillsSchema(bills=[BillSchema.model_validate(b, from_attributes=True) for b in found])
+
+
+@router.post("/finance/bills/{bill_id}/pay", response_model=ActionSchema)
+async def pay_bill(
+    bill_id: Name,
+    runner: Runner,
+    pending: Pending,
+    expenses: Expenses,
+    clock: Annotated[Callable[[], dt.datetime], Depends(get_wall_clock)],
+) -> ActionSchema:
+    today = clock().date()
+    unpaid = await _finance(expenses.bills(today.year, today.month))
+    bill = next((b for b in unpaid if b.id == bill_id), None)
+    if bill is None:
+        pending.drop(PANEL)
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Conta não está pendente")
+    args: dict[str, object] = {"bill_id": bill.id, "description": bill.description}
+    return await _act(runner, pending, "pay_bill", args)
+
+
+@router.get("/finance/cards", response_model=CardsSchema)
+async def finance_cards(expenses: Expenses, year: Year, month: Month) -> CardsSchema:
+    found = await _finance(expenses.cards(year, month))
+    return CardsSchema(cards=[CardSchema.model_validate(c, from_attributes=True) for c in found])
+
+
+@router.get("/health-exams/alerts", response_model=ExamAlertsSchema)
+async def exam_alerts(
+    health: Annotated[HealthPort | None, Depends(get_health)],
+) -> ExamAlertsSchema:
+    if health is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Saúde não configurada")
+    try:
+        results = await health.summary()
+    except DomainError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail="Saúde indisponível") from exc
+    return ExamAlertsSchema(
+        items=[
+            ExamAlertSchema(
+                name=r.name,
+                value=r.value,
+                unit=r.unit,
+                ref_min=r.ref_min,
+                ref_max=r.ref_max,
+                day=r.day,
+                flag=r.flag.value,
+            )
+            for r in results
+            if r.out_of_range
+        ]
+    )
 
 
 @router.get("/reminders", response_model=RemindersSchema)

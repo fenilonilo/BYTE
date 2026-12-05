@@ -1,13 +1,14 @@
 // Pure helpers for the "Hoje" timeline. Run: node --test frontend/tests/today.test.mjs
 
+// `icon` is a key of the ICON map in app.js (SVG: emoji render as empty boxes without an emoji font).
 export const KIND = {
-  event: { icon: '📅', word: 'evento' },
-  task: { icon: '✅', word: 'tarefa' },
-  reminder: { icon: '🔔', word: 'lembrete' },
-  alarm: { icon: '⏰', word: 'alarme' },
-  action: { icon: '⚙️', word: 'ação agendada' },
-  alert: { icon: '🎯', word: 'bloco' },
-  bill: { icon: '💳', word: 'conta' },
+  event: { icon: 'calendar', word: 'evento' },
+  task: { icon: 'check', word: 'tarefa' },
+  reminder: { icon: 'bell', word: 'lembrete' },
+  alarm: { icon: 'clock', word: 'alarme' },
+  action: { icon: 'gear', word: 'ação agendada' },
+  alert: { icon: 'target', word: 'bloco' },
+  bill: { icon: 'card', word: 'conta' },
 };
 
 export const TASK_STATUSES = ['Feita', 'Mínima', 'Furou'];
@@ -31,3 +32,22 @@ export function markerIndex(items, now) {
   const at = items.findIndex((i) => i.time && i.time >= now);
   return at === -1 ? items.length : at;
 }
+
+const notDone = (i) => i.status !== 'Feita' && i.status !== 'Mínima';
+
+/** The Início line: the next timed item from now on that is not done, or null. */
+export function nextLine(items, now) {
+  const next = items.find((i) => i.time && i.time >= now && notDone(i));
+  return next ? `próximo: ${next.time} ${next.title}` : null;
+}
+
+/** Bills due up to `days` days after `today` (ISO dates compare as text); overdue ones count. */
+export function billsSoon(bills, today, days = 7) {
+  const end = new Date(`${today}T12:00`);
+  end.setDate(end.getDate() + days);
+  const last = end.toLocaleDateString('sv-SE');
+  return bills.filter((b) => b.due <= last);
+}
+
+/** "2 a pagar esta semana" / "nenhuma conta esta semana". */
+export const billsLine = (n) => (n ? `${n} a pagar esta semana` : 'nenhuma conta esta semana');

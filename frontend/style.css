@@ -517,7 +517,8 @@ body[data-agent="thinking"] .led, body[data-agent="speaking"] .led, body[data-ag
   border: 1px solid var(--line); border-left: 2px solid var(--line-2); background: rgba(var(--accent-rgb), 0.03);
 }
 .today-item .card > div { flex: 1 1 160px; }
-.today-item .icon { font-size: 18px; line-height: 1; }
+.today-item .icon { display: inline-flex; color: var(--accent); }
+.today-item .icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .today-item .row-title { white-space: normal; }
 .today-item.past { opacity: 0.55; }
 .today-item.done .row-title { text-decoration: line-through; }
@@ -788,6 +789,21 @@ body[data-agent="thinking"] .led, body[data-agent="speaking"] .led, body[data-ag
 .expense { grid-template-columns: 6ch minmax(0, 1fr) auto; }
 .expense .amount { font: 400 14px/1 var(--mono); text-align: right; }
 .expense .day { font: 400 12px/1 var(--mono); color: var(--fg-2); }
+
+.fin-box[hidden] { display: none; }
+.fin-box h3 { margin: 18px 0 4px; font: 400 12px/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg-2); }
+.fin-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 10px 0; }
+.fin-cell { display: flex; flex-direction: column; gap: 4px; }
+.fin-cell strong { font-weight: 400; font-size: 20px; }
+.fin-cell.neg strong { color: var(--danger, #e0735f); }
+.bills-list .btn, #bills-list .btn { justify-self: end; }
+#bills-list .expense { grid-template-columns: 6ch minmax(0, 1fr) auto; }
+.card-row { grid-template-columns: minmax(0, 1fr) auto; }
+.card-row .amount, .exam .amount { font: 400 14px/1 var(--mono); text-align: right; }
+.exam { grid-template-columns: minmax(0, 1fr) auto auto; }
+.exam .row-title { white-space: normal; }
+.meter { height: 6px; margin-top: 8px; border: 1px solid var(--line-2); background: transparent; }
+.meter i { display: block; height: 100%; background: var(--accent); }
 
 /* Add forms */
 .add { margin-top: 14px; border-top: 1px solid var(--line); }
