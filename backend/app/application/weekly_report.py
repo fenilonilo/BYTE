@@ -76,7 +76,10 @@ class WeeklyReport:
         today = self._today()
         since = today - timedelta(days=6)
         months = sorted({(since.year, since.month), (today.year, today.month)})
-        rows = [e for y, m in months for e in await self._expenses.list_expenses(y, m)]
+        # FinFlow lists the month's fixed bills ahead of their dates: only what already happened
+        rows = [
+            e for y, m in months for e in await self._expenses.list_expenses(y, m) if e.day <= today
+        ]
         try:
             summary = await self._expenses.summary(today.year, today.month)
         except DomainError:

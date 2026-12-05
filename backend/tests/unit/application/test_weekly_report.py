@@ -91,6 +91,7 @@ async def money() -> InMemoryExpenses:
     await ex.add_expense("b", 5050, "Lazer", "x", date(2026, 12, 5))
     await ex.add_expense("c", 900, "Casa", "x", date(2026, 12, 5))
     await ex.add_expense("old", 99900, "Viagem", "x", date(2026, 11, 20))
+    await ex.add_expense("later", 38000, "Saúde", "Unimed", date(2026, 12, 12))  # not yet due
     return ex
 
 
