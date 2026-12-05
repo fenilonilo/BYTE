@@ -67,3 +67,5 @@ Ordem de execução (2 agentes por rodada): 1+2, 3+5, 4+6, 7+8, 9.
 | 17 | Status do servidor + alertas no celular | `17-server-status.md` |
 
 Ordem: 10+11, 12+15, 16+17, 13, 14.
+
+**Status (2026-12-04): os 8 itens da rodada 2 implementados, revisados e mergeados em `byte-jarvis`** (1303 testes, cobertura 95%). Ligar cada integração: `docs/jarvis/FEATURES.md`.
