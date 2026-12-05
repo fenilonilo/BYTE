@@ -93,8 +93,8 @@ class FileDocuments(DocumentStorePort):
         try:
             raw = json.loads(path.read_text(encoding="utf-8"))
             datetime.fromisoformat(raw["created"])
-        except (ValueError, KeyError, TypeError, FileNotFoundError):
-            return None  # a half-written or vanished job is skipped, not fatal
+        except (ValueError, KeyError, TypeError, OSError):
+            return None  # a half-written, vanished or unreadable job is skipped, not fatal
         return raw if isinstance(raw, dict) else None  # pyright: ignore[reportUnknownVariableType]
 
     def _read_queued(self, path: Path) -> Document | None:
@@ -134,7 +134,10 @@ class FileDocuments(DocumentStorePort):
 
     @staticmethod
     def _reason(path: Path) -> str:
-        text = path.read_text(encoding="utf-8", errors="replace").strip()
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace").strip()
+        except OSError:
+            return ""  # the worker may rewrite or remove it mid-read; the status still shows
         return (text.splitlines() or [""])[0][:_REASON_MAX]
 
     def _status(self, doc_id: str) -> DocumentStatus | None:

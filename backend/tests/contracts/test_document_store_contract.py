@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import stat
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
@@ -206,3 +207,23 @@ async def test_file_store_skips_corrupt_job(tmp_path: Path) -> None:
     (tmp_path / "inbox").mkdir()
     (tmp_path / "inbox" / f"{ID}.json").write_text("{bad", encoding="utf-8")
     assert await FileDocuments(tmp_path).all() == ()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores file modes")
+@pytest.mark.parametrize("hidden", ["job.json", "failed"])
+async def test_file_store_one_unreadable_document_does_not_blank_the_list(
+    tmp_path: Path, hidden: str
+) -> None:
+    (tmp_path / "inbox").mkdir()
+    rig = FileRig(tmp_path)
+    await rig.store.submit(job("aaaaaaaaaaaa"))
+    await rig.store.submit(job("bbbbbbbbbbbb", NOW.replace(hour=11)))
+    rig.work("aaaaaaaaaaaa")
+    rig.fail("aaaaaaaaaaaa", "interrompido")
+    target = tmp_path / "aaaaaaaaaaaa" / hidden
+    target.chmod(0)
+    try:
+        ids = [d.id for d in await rig.store.all()]
+    finally:
+        target.chmod(0o660)
+    assert "bbbbbbbbbbbb" in ids
