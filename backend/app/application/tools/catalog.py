@@ -48,6 +48,7 @@ from app.application.tools.push import NotifyPhone
 from app.application.tools.reminders import CancelReminder, CreateReminder, ListReminders
 from app.application.tools.routine_edit import CheckinTask, CreateTask, EditTask
 from app.application.tools.scenes import DeleteScene, HomeStatus, ListScenes, RunScene, SaveScene
+from app.application.tools.server import ServerStatus
 from app.application.tools.weather import GetWeather, ShowWeather
 
 if TYPE_CHECKING:
@@ -64,6 +65,7 @@ if TYPE_CHECKING:
     from app.ports.embedder import EmbedderPort
     from app.ports.expenses import ExpensesPort
     from app.ports.health import HealthPort
+    from app.ports.host_status import HostStatusPort
     from app.ports.knowledge import KnowledgeStorePort
     from app.ports.light import LightPort
     from app.ports.lists import TaskListsPort
@@ -102,6 +104,7 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
     actions: tuple[ActionStorePort, Callable[[], datetime]] | None = None,
     push: PushPort | None = None,
     health: HealthPort | None = None,
+    host_status: HostStatusPort | None = None,
     wall_clock: Callable[[], datetime] | None = None,
 ) -> Registry[Tool]:
     """`reminders` is the store plus the owner's wall clock; without it there are no reminders.
@@ -119,11 +122,12 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
     `actions` is the store of scheduled device actions plus the clock; without it, none.
     `push` is the owner's phone; without it, no `notify_phone`.
     `health` is the exam source (Saúde app); without it, no health tools.
+    `host_status` is the server health snapshot; without it, no `server_status`.
     `wall_clock` is the owner's clock for the money tools; defaults to the reminders' clock."""
     known = known or KnownUris()
     money_clock = wall_clock or (reminders[1] if reminders else lambda: datetime.now(UTC))
     registry: Registry[Tool] = Registry()
-    tools: tuple[Tool, ...] = (
+    tools: list[Tool] = [
         ListLights(light),
         SetLight(light),
         ListClimates(climate),
@@ -147,7 +151,7 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
         AddIncome(expenses, money_clock),
         CardStatusTool(expenses, money_clock),
         HomeStatus(light, climate, music),
-    )
+    ]
     if scenes is not None:
         store, log, step_timeout = scenes
         tools += (
@@ -197,6 +201,8 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
         tools += (NotifyPhone(push),)
     if health is not None:
         tools += (HealthExam(health), HealthAlerts(health))
+    if host_status is not None:
+        tools += (ServerStatus(host_status, money_clock),)
     if lynus is not None:
         tools += (StartLynus(lynus), LynusStatus(lynus))
     for tool in tools:

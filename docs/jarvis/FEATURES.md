@@ -57,6 +57,20 @@ Tudo continua rodando no servidor e acessível pelo Tailscale. Os arquivos novos
   leitura) e responde o último valor, a faixa do laudo e a tendência desde o anterior. Sem
   `BYTE_SAUDE_URL` as ferramentas não existem. Configuração: `docs/jarvis/saude.md`.
 
+## Servidor (status e alertas)
+
+- "Como está o servidor?": `server_status` responde numa linha (containers rodando, disco,
+  memória, backup) ou lista os problemas. O painel mostra o chip "Servidor" (`GET /server`).
+- A cada 5 min o Byte checa o mesmo status e manda ao celular (ntfy, prioridade alta) cada
+  problema novo uma vez: container parado/unhealthy, disco >= 90%, memória disponível < 5%,
+  backup com mais de 26 h ou que falhou, status desatualizado (> 10 min), Tailscale offline.
+  Problema resolvido é esquecido; se voltar, avisa de novo. Sem modelo, sem voz.
+- O Byte não monta o socket do Docker. Um timer de usuário no host (`deploy/host-status/`)
+  grava `~/byte/host-status/status.json` a cada 2 min; o container lê só esse arquivo.
+- Configuração: (1) `bash deploy/host-status/install-host-status.sh`; (2) no `.env`,
+  `COMPOSE_FILE=docker-compose.yml:docker-compose.host.yml` (junte `:docker-compose.finflow.yml`
+  se usar); (3) `docker compose up -d`. Os alertas precisam do ntfy configurado.
+
 ## Economia de tokens
 
 - **Atalho local** (`BYTE_FAST_PATH=true`): no chat, frases curtas rodam sem chamar o modelo —

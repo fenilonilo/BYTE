@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import datetime as dt  # noqa: TC003 - FastAPI reads the query annotation at runtime
 import json
+from collections.abc import Callable  # noqa: TC003 - FastAPI resolves the annotation
 from typing import TYPE_CHECKING, Annotated
 from uuid import uuid4
 
@@ -15,6 +16,7 @@ from app.api.deps import (
     get_calendar,
     get_climate,
     get_expenses,
+    get_host_status,
     get_known_uris,
     get_light,
     get_lists,
@@ -25,6 +27,7 @@ from app.api.deps import (
     get_runner,
     get_scenes,
     get_settings,
+    get_wall_clock,
     get_weather,
     get_weather_display,
 )
@@ -59,12 +62,14 @@ from app.api.schemas import (
     RemindersSchema,
     ScenesSchema,
     ScheduledActionsSchema,
+    ServerSchema,
     StateSchema,
     WeatherForecastSchema,
     WeatherSchema,
 )
 from app.application.briefing import Briefing  # noqa: TC001
 from app.application.pending_actions import NOTHING_PENDING, PendingActionStore
+from app.application.server_status import server_report
 from app.application.tool_runner import CONFIRM_ACTION, UNKNOWN_STATE, ToolRunner
 from app.application.tools.lists import resolve_list
 
@@ -88,6 +93,7 @@ from app.ports.actions import ActionStorePort  # noqa: TC001
 from app.ports.calendar import CalendarPort  # noqa: TC001
 from app.ports.climate import ClimatePort  # noqa: TC001
 from app.ports.expenses import ExpensesPort  # noqa: TC001
+from app.ports.host_status import HostStatusPort  # noqa: TC001
 from app.ports.light import LightPort  # noqa: TC001
 from app.ports.lists import TaskListsPort  # noqa: TC001
 from app.ports.memory import MemoryStorePort  # noqa: TC001
@@ -415,6 +421,17 @@ async def daily_briefing(
     briefing: Annotated[Briefing, Depends(get_briefing)],
 ) -> BriefingSchema:
     return BriefingSchema(text=await briefing.compose())
+
+
+@router.get("/server", response_model=ServerSchema)
+async def server_status(
+    port: Annotated[HostStatusPort | None, Depends(get_host_status)],
+    clock: Annotated[Callable[[], dt.datetime], Depends(get_wall_clock)],
+) -> ServerSchema:
+    if port is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Server status is not configured")
+    report = await server_report(port, clock())
+    return ServerSchema(ok=report.ok, summary=report.summary, problems=list(report.problems))
 
 
 @router.get("/lists", response_model=ListsSchema)

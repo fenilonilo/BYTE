@@ -868,6 +868,13 @@ body[data-agent="thinking"] .led, body[data-agent="speaking"] .led, body[data-ag
 
 /* ---------- Weather ----------
    The chip next to the clock is always the home city; the section shows what the owner asked for. */
+.srv-chip {
+  display: inline-flex; align-items: center; height: 36px; padding: 0 10px; flex: none;
+  border: 1px solid var(--line-2); border-radius: 18px; background: rgba(7, 18, 38, 0.55);
+  color: var(--fg-2); font: 400 13px/1 var(--mono);
+}
+.srv-chip.bad { color: var(--fg); border-color: var(--accent); }
+
 .wx-chip {
   display: inline-flex; align-items: center; gap: 6px; flex: none;
   height: 36px; padding: 0 10px 0 4px;

@@ -182,3 +182,7 @@ def failure_reason(exc: BaseException) -> str:
     ):
         return "validation"
     return "upstream"
+
+
+class HostStatusUnavailableError(DomainError):
+    """Raised when the host status snapshot is missing or unreadable."""

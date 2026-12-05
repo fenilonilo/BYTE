@@ -22,6 +22,7 @@ from app.api.deps import (
     get_calendar,
     get_chat_model,
     get_climate,
+    get_host_status,
     get_indexer,
     get_knowledge,
     get_light,
@@ -56,6 +57,7 @@ from app.application.knowledge_indexer import run_indexer
 from app.application.routine_nudge import run_routine_nudge
 from app.application.routine_sync import run_routine_sync
 from app.application.scheduled_actions import run_actions
+from app.application.server_status import run_server_alerts
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable
@@ -76,6 +78,13 @@ def _migration(settings: Settings) -> Callable[[], Awaitable[None]] | None:
         await asyncio.to_thread(upgrade, url)
 
     return migrate
+
+
+def _server_alerts() -> list[asyncio.Task[None]]:
+    host, phone = get_host_status(), get_push()
+    if host is None or phone is None:
+        return []
+    return [asyncio.create_task(run_server_alerts(host, phone, get_wall_clock(), get_logger()))]
 
 
 @asynccontextmanager
@@ -127,6 +136,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
                 )
             )
         )
+    background += _server_alerts()
     if (indexer := get_indexer()) is not None:
         background.append(
             asyncio.create_task(
