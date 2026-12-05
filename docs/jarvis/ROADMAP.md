@@ -69,3 +69,13 @@ Ordem de execução (2 agentes por rodada): 1+2, 3+5, 4+6, 7+8, 9.
 Ordem: 10+11, 12+15, 16+17, 13, 14.
 
 **Status (2026-12-04): os 8 itens da rodada 2 implementados, revisados e mergeados em `byte-jarvis`** (1303 testes, cobertura 95%). Ligar cada integração: `docs/jarvis/FEATURES.md`.
+
+## Rodada 3 (2026-12-04) — diagnóstico, painel e app
+
+| # | Item | Plano |
+|---|---|---|
+| 18 | Diagnóstico (rota, tool, fast path, alerta, painel) e boot que só para por `BYTE_API_TOKEN` | `18-diagnostics.md` |
+| 19 | Painel: resumo do mês, contas (pagar), cartões, Saúde, semana, ícones do "Hoje" | `19-panel-round2.md` |
+| 20 | App Android: Hoje com check-in, Dinheiro, Saúde, tela Sistema | `20-android-round2.md` |
+
+**Status:** os 3 feitos e revisados (1350 testes, cobertura 95%; app: build + 10 testes unitários).
