@@ -1,7 +1,7 @@
 import { api, MOCK, signIn as signInDevice, signedIn, token } from './api.js';
 import * as art from './art.js';
 import { IDLE_WARN_SECONDS, createVoice } from './live.js';
-import { createSphere } from './sphere.js';
+import { createAtom } from './atom.js';
 import { connectProjectTerm, paneView } from './project-term.js';
 import { HANDOFF, coreState, isActive, noteLook, phaseText, placeholder, route } from './lynus.js';
 import { createLynusCore } from './lynus-core.js';
@@ -113,7 +113,7 @@ const term = createTerminal({
   },
 });
 
-let sphere = null;
+let atom = null;
 let busy = 0;
 let speaking = 0;
 let timers = [];
@@ -129,7 +129,7 @@ function setAgent(name) {
   const effective = VOICE_AGENT[voiceState] || (speaking > 0 ? 'speaking' : busy > 0 ? 'thinking' : name);
   document.body.dataset.agent = effective;
   $('#agent-state').textContent = voiceState === 'connecting' ? 'conectando' : AGENT_LABEL[effective];
-  sphere?.setState(effective);
+  atom?.setState(effective);
 }
 function idleOrListening() {
   const input = $('#chat-input');
@@ -915,7 +915,7 @@ function addMsg(kind, text) {
   return body;
 }
 
-// Drives the sphere's speaking wave from the rhythm of the text being typed out.
+// Drives the atom's speaking re-measurement from the rhythm of the text being typed out.
 async function speak(text) {
   const body = addMsg('agent', '');
   if (reducedMotion.matches) { body.textContent = text; return; }
@@ -926,13 +926,13 @@ async function speak(text) {
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
     caret.before(ch);
-    sphere?.setLevel(/[aeiouáéíóúâêôãõ]/i.test(ch) ? 0.75 + Math.random() * 0.25 : /\s/.test(ch) ? 0.1 : 0.45);
+    atom?.setLevel(/[aeiouáéíóúâêôãõ]/i.test(ch) ? 0.75 + Math.random() * 0.25 : /\s/.test(ch) ? 0.1 : 0.45);
     await new Promise((r) => setTimeout(r, /[.,;:!?]/.test(ch) ? 140 : 22));
     $('#transcript').scrollTop = $('#transcript').scrollHeight;
   }
   caret.remove();
   speaking--;
-  if (!speaking) sphere?.setLevel(0);
+  if (!speaking) atom?.setLevel(0);
   idleOrListening();
 }
 
@@ -987,7 +987,7 @@ function renderLynus() {
   if (r.shown === 'lynus') document.documentElement.dataset.persona = 'lynus';
   else delete document.documentElement.dataset.persona;
   projectTerm?.setAccent(r.shown === 'lynus' ? getComputedStyle(document.documentElement).getPropertyValue('--accent-rgb').trim() : null);
-  // Lynus has its own core: the bit sphere stays Byte's.
+  // Lynus has its own core: the iron atom stays Byte's.
   $('#orb').hidden = r.shown === 'lynus';
   $('#lynus-orb').hidden = r.shown !== 'lynus';
   if (r.shown === 'lynus') {
@@ -1106,7 +1106,7 @@ const voice = createVoice({
   getToken: () => token.get(),
   getConversationId: () => state.conversationId,
   onConversation: (id) => { state.conversationId = id; },
-  onLevel: (x) => sphere?.setLevel(x),
+  onLevel: (x) => atom?.setLevel(x),
   onNotice: (text, isError) => {
     voiceNote(text, isError);
     if (isError && text) term.log('voz', text, 'error');
@@ -1183,11 +1183,11 @@ function armStoredWake() {
 
 // ---------------------------------------------------------------- session
 
-let gateSphere = null;
+let gateAtom = null;
 function showGate(message = '') {
   $('#app').hidden = true;
   $('#gate').hidden = false;
-  gateSphere ??= createSphere($('#gate-orb'));
+  gateAtom ??= createAtom($('#gate-orb'));
   $('#gate-error').textContent = message;
   $('#gate-token').setAttribute('aria-invalid', String(Boolean(message)));
   $('#gate-token').focus();
@@ -1302,7 +1302,7 @@ async function signIn(e) {
 function enter(initial) {
   $('#gate').hidden = true;
   $('#app').hidden = false;
-  if (!sphere) sphere = createSphere($('#orb'));
+  if (!atom) atom = createAtom($('#orb'));
   state.since = Date.now();
   term.log('sys', `painel conectado${MOCK ? ' (mock)' : ''}. Digite help para ver os comandos.`);
   setAgent('idle');

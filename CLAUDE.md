@@ -41,7 +41,7 @@ no framework). It runs on the owner's other devices, never on the server (on the
 The owner pastes `BYTE_API_TOKEN` once per device; the panel trades it for a device session
 (Spec 8: refresh token in `localStorage`, 1 h access tokens in memory) and never stores the
 master token or puts any token in a URL. The API allows
-any CORS origin because the token, never a cookie, is the guard. It shows the 0/1 sphere agent and gives direct
+any CORS origin because the token, never a cookie, is the guard. It shows the agent as the Fe-56 iron atom (`atom.js`: real DFT electron cloud, nucleus = "FELIPE" in binary; thinking dives the camera into the nucleus) and gives direct
 control of lights, climate, music, agenda and expenses through the same `ToolRunner` +
 confirmation rules as chat — no logic or credentials in the browser. Contract:
 `docs/web-api-contract.md`.

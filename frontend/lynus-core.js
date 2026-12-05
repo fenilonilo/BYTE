@@ -1,6 +1,6 @@
 // Lynus's core: a holographic neural cloud. An organic body of light points with tendrils
 // reaching out, every point wired to its nearest neighbours, impulses hopping through the
-// wiring, all drawn with additive light. Canvas 2D, same contract as the Byte orb (sphere.js).
+// wiring, all drawn with additive light. Canvas 2D, same contract as the Byte atom (atom.js).
 
 // Every parameter eases toward the target state, so a phase change never snaps.
 const STATES = {

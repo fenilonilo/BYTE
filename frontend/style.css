@@ -969,3 +969,14 @@ body[data-agent="thinking"] .led, body[data-agent="speaking"] .led, body[data-ag
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
 }
+
+/* ---------- Atom caption: FELIPE decoded byte by byte while the camera reads the nucleus ---------- */
+.atom-caption {
+  position: absolute; left: 50%; bottom: 22%; transform: translateX(-50%);
+  font: 500 15px/1 "Geist Mono", Consolas, monospace; letter-spacing: 0.32em; color: #e8e6e1;
+  opacity: 0; transition: opacity 0.4s; pointer-events: none; white-space: nowrap;
+}
+.atom-caption.on { opacity: 0.9; }
+.atom-caption b { color: #ff8a3d; font-weight: 600; margin-right: 0.6em; }
+.atom-caption span { color: #e0473a; }
+@media (prefers-reduced-motion: reduce) { .atom-caption { transition: none; } }
