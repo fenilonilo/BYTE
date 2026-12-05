@@ -20,6 +20,7 @@ from app.application.tools.agenda import (
 from app.application.tools.briefing import DailyBriefing
 from app.application.tools.climate import ListClimates, SetClimate
 from app.application.tools.diagnostics import DiagnosticsTool
+from app.application.tools.documents import CreateDocument
 from app.application.tools.finance import (
     AddExpense,
     AddIncome,
@@ -64,10 +65,12 @@ if TYPE_CHECKING:
     from app.application.project_session import ProjectSession
     from app.application.tool import Tool
     from app.application.weather_display import WeatherDisplay
+    from app.application.week_data import WeekData
     from app.application.weekly_report import WeeklyReport
     from app.ports.actions import ActionStorePort
     from app.ports.calendar import CalendarPort
     from app.ports.climate import ClimatePort
+    from app.ports.document_store import DocumentStorePort
     from app.ports.embedder import EmbedderPort
     from app.ports.expenses import ExpensesPort
     from app.ports.health import HealthPort
@@ -87,7 +90,7 @@ if TYPE_CHECKING:
     from app.ports.weather import WeatherPort
 
 
-def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
+def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional feature
     light: LightPort,
     climate: ClimatePort,
     music: MusicPort,
@@ -115,6 +118,7 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
     weekly: WeeklyReport | None = None,
     host_status: HostStatusPort | None = None,
     diagnostics: Diagnostics | None = None,
+    documents: tuple[DocumentStorePort, WeekData | None, Callable[[], datetime]] | None = None,
     wall_clock: Callable[[], datetime] | None = None,
 ) -> Registry[Tool]:
     """`reminders` is the store plus the owner's wall clock; without it there are no reminders.
@@ -136,6 +140,7 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
     `weekly` is the weekly report; without it, no `weekly_report`.
     `host_status` is the server health snapshot; without it, no `server_status`.
     `diagnostics` is the health report of every integration; without it, no `diagnostics`.
+    `documents` is the store, the week's data and the clock; without it, no `create_document`.
     `wall_clock` is the owner's clock for the money tools; defaults to the reminders' clock."""
     known = known or KnownUris()
     money_clock = wall_clock or (reminders[1] if reminders else lambda: datetime.now(UTC))
@@ -210,6 +215,8 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
         tools += (ShowLists(lists), ShowList(lists), AddToList(lists), CheckOff(lists))
     if briefing is not None:
         tools += (DailyBriefing(briefing),)
+    if documents is not None:
+        tools += (CreateDocument(*documents),)
     if weekly is not None:
         tools += (WeeklyReportTool(weekly),)
     if knowledge is not None:

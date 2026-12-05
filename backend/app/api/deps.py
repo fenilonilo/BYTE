@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 from fastapi import Depends
 from openai import AsyncOpenAI
 
+from app.adapters.files.documents_dir import FileDocuments
 from app.adapters.files.file_plans import FILES as PLAN_FILES, FilePlans
 from app.adapters.files.json_actions import JsonActionStore
 from app.adapters.files.json_conversation_store import JsonConversationStore
@@ -67,6 +68,7 @@ from app.application.tools.music import KnownUris
 from app.application.use_cases.process_chat_message import ProcessChatMessage
 from app.application.use_cases.run_live_session import LiveLimits, RunLiveSession
 from app.application.weather_display import WeatherDisplay
+from app.application.week_data import WeekData
 from app.application.weekly_report import WeeklyReport
 from app.config import Settings, load_settings, provider_problem
 from app.domain.briefing import bills_line
@@ -88,6 +90,7 @@ if TYPE_CHECKING:
     from app.ports.chat_model import ChatModelPort
     from app.ports.climate import ClimatePort
     from app.ports.conversation_store import ConversationStorePort
+    from app.ports.document_store import DocumentStorePort
     from app.ports.embedder import EmbedderPort
     from app.ports.expenses import ExpensesPort
     from app.ports.health import HealthPort
@@ -631,6 +634,18 @@ def get_today() -> TodayTimeline:
 
 
 @lru_cache
+def get_week_data() -> WeekData:
+    return WeekData(get_notion(), get_expenses(), get_calendar(), get_wall_clock())
+
+
+@lru_cache
+def get_documents() -> DocumentStorePort | None:
+    """Documents Claude writes on the host; off unless BYTE_DOCS_DIR is set."""
+    folder = get_settings().docs_dir
+    return FileDocuments(Path(folder)) if folder else None
+
+
+@lru_cache
 def get_weekly_report() -> WeeklyReport:
     return WeeklyReport(get_notion(), get_expenses(), get_wall_clock())
 
@@ -903,6 +918,9 @@ def get_tools() -> Registry[Tool]:
         weekly=get_weekly_report(),
         host_status=get_host_status(),
         diagnostics=get_diagnostics(),
+        documents=(store, get_week_data(), get_wall_clock())
+        if (store := get_documents())
+        else None,
     )
 
 

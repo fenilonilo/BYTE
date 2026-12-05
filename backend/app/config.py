@@ -106,6 +106,7 @@ class Settings(BaseSettings):
     routine_nudge_time: time | None = None
     # Day-by-day plans (Go, running) kept as Markdown in this folder; unset or missing: off.
     plans_dir: str = ""
+    docs_dir: str = ""  # documents Claude writes on the host; unset: no create_document
     # Spoken before a block: "go@18:55@0-4,corrida@17:55@0,2,4" (front@HH:MM@weekdays).
     block_alerts: str = ""
     # Daily briefing spoken through the reminder pipeline at this local time ("07:30"); unset: off.
