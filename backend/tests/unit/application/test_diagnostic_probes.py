@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
@@ -101,3 +101,27 @@ async def test_host_probe_reports_problems_as_degraded_not_error() -> None:
     assert status == "degraded"
     host.status = HostStatus(time=NOW)
     assert (await probes.host(host, lambda: NOW)())[0] == "ok"
+
+
+async def test_documents_probe(tmp_path: Path) -> None:
+    from app.adapters.memory.in_memory_documents import InMemoryDocuments  # noqa: PLC0415
+    from app.domain.documents import DocumentJob  # noqa: PLC0415
+
+    store = InMemoryDocuments()
+    probe = probes.documents(store, tmp_path, lambda: NOW)
+    assert await probe() == probes.OK
+    await store.submit(DocumentJob("0123456789ab", "t", "x", "", NOW - timedelta(minutes=6)))
+    status, reason = await probe()
+    assert status == "error"
+    assert "parado" in reason
+    fresh = probes.documents(store, tmp_path, lambda: NOW - timedelta(minutes=6))
+    assert await fresh() == probes.OK
+    missing = probes.documents(store, tmp_path / "nope", lambda: NOW - timedelta(minutes=6))
+    assert (await missing())[0] == "error"
+
+
+async def test_documents_probe_folder_unavailable(tmp_path: Path) -> None:
+    from tests.unit.application.test_document_hub import BrokenDocuments  # noqa: PLC0415
+
+    status, reason = await probes.documents(BrokenDocuments(), tmp_path, lambda: NOW)()
+    assert (status, reason) == ("error", "pasta de documentos indisponível")

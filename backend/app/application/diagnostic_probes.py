@@ -6,7 +6,8 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from app.application.server_status import server_report
-from app.domain.exceptions import MusicOfflineError
+from app.domain.documents import stalled
+from app.domain.exceptions import DocumentError, MusicOfflineError
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Sequence
@@ -16,6 +17,7 @@ if TYPE_CHECKING:
     from app.application.diagnostics import ProbeResult
     from app.ports.calendar import CalendarPort
     from app.ports.climate import ClimatePort
+    from app.ports.document_store import DocumentStorePort
     from app.ports.expenses import ExpensesPort
     from app.ports.health import HealthPort
     from app.ports.host_status import HostStatusPort
@@ -178,5 +180,22 @@ def host(
             return OK
         # degraded, not error: the server has its own phone alert
         return "degraded", "; ".join(report.problems)[:MAX_REASON]
+
+    return probe
+
+
+def documents(
+    store: DocumentStorePort, inbox: Path, clock: Callable[[], datetime]
+) -> Callable[[], Awaitable[ProbeResult]]:
+    async def probe() -> ProbeResult:
+        try:
+            docs = await store.all()
+        except DocumentError:
+            return "error", "pasta de documentos indisponível"
+        if stalled(docs, clock()):
+            return "error", "ajudante parado: pedido na fila há mais de 5 min"
+        if not os.access(inbox, os.W_OK):
+            return "error", "pasta de pedidos sem permissão de escrita"
+        return OK
 
     return probe

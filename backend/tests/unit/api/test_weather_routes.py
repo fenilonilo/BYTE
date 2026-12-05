@@ -63,7 +63,7 @@ def _provide(value: object) -> Callable[[], object]:
 
 
 class Env:
-    def __init__(self, weather: InMemoryWeather | None = None) -> None:
+    def __init__(self, weather: InMemoryWeather | None = None, hub: object = None) -> None:
         weather = weather or InMemoryWeather()
         self.display = WeatherDisplay(weather, "Goiânia, GO")
         pending = PendingActionStore(FakeClock())
@@ -87,6 +87,7 @@ class Env:
             deps.get_weather: weather,
             deps.get_weather_display: self.display,
             deps.get_panel_slot: LiveSlot(),
+            deps.get_document_hub: hub,
             deps.get_lynus: None,  # the real one reads the machine's .env
         }
         for dep, value in overrides.items():
@@ -213,3 +214,18 @@ def test_second_panel_replaces_first() -> None:
         assert info.value.code == REPLACED_CLOSE_CODE
         second.portal.call(env.display.show, FLORIPA)
         assert second.receive_json() == {"type": "weather"}
+
+
+def test_documents_change_pushes_to_panel() -> None:
+    from app.adapters.memory.in_memory_documents import InMemoryDocuments  # noqa: PLC0415
+    from app.application.document_hub import DocumentHub  # noqa: PLC0415
+    from app.domain.documents import DocumentJob  # noqa: PLC0415
+    from tests.unit.application.test_document_hub import NOW, Reminders  # noqa: PLC0415
+
+    store = InMemoryDocuments()
+    hub = DocumentHub(store, Reminders(), None, lambda: NOW)
+    env = Env(hub=hub)
+    with env.client.websocket_connect(WS, subprotocols=BEARER) as ws:
+        ws.portal.call(store.submit, DocumentJob("0123456789ab", "t", "x", "", NOW))
+        ws.portal.call(hub.tick)
+        assert ws.receive_json() == {"type": "documents"}

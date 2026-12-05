@@ -51,6 +51,7 @@ from app.application.briefing import Briefing, BriefingSchedule
 from app.application.claude_bridge import ClaudeBridge
 from app.application.device_auth import DeviceAuth
 from app.application.diagnostics import CheckSpec, Diagnostics
+from app.application.document_hub import DocumentHub
 from app.application.knowledge_indexer import KnowledgeIndexer
 from app.application.lynus import Lynus, LynusLimits
 from app.application.music_ducker import MusicDucker
@@ -646,6 +647,13 @@ def get_documents() -> DocumentStorePort | None:
 
 
 @lru_cache
+def get_document_hub() -> DocumentHub | None:
+    if (store := get_documents()) is None:
+        return None
+    return DocumentHub(store, get_reminder_store(), get_push(), get_wall_clock())
+
+
+@lru_cache
 def get_weekly_report() -> WeeklyReport:
     return WeeklyReport(get_notion(), get_expenses(), get_wall_clock())
 
@@ -873,6 +881,15 @@ def get_diagnostics() -> Diagnostics:
             core,
             "deploy/host-status; BYTE_HOST_STATUS_PATH",
             probes.host(host, clock) if (host := get_host_status()) else None,
+        ),
+        CheckSpec(
+            "documents",
+            "Documentos (Claude)",
+            core,
+            "deploy/docs-worker; BYTE_DOCS_DIR",
+            probes.documents(docs, Path(s.docs_dir) / "inbox", clock)
+            if (docs := get_documents()) and s.docs_dir
+            else None,
         ),
         *_schedule_specs(s),
     ]

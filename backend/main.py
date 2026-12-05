@@ -24,6 +24,7 @@ from app.api.deps import (
     get_chat_model,
     get_climate,
     get_diagnostics,
+    get_document_hub,
     get_host_status,
     get_indexer,
     get_knowledge,
@@ -61,6 +62,7 @@ from app.api.web import mount_web
 from app.application.block_alerts import run_block_alerts
 from app.application.briefing import run_briefing
 from app.application.diagnostics import run_diagnostic_alerts
+from app.application.document_hub import run_document_hub
 from app.application.knowledge_indexer import run_indexer
 from app.application.routine_nudge import run_routine_nudge
 from app.application.routine_sync import run_routine_sync
@@ -100,6 +102,12 @@ def _diagnostic_alerts() -> Coroutine[None, None, None] | None:
     if (phone := get_push()) is None:
         return None
     return run_diagnostic_alerts(get_diagnostics(), phone, get_logger())
+
+
+def _documents_loop() -> Coroutine[None, None, None] | None:
+    if (hub := get_document_hub()) is None:
+        return None
+    return run_document_hub(hub, get_logger())
 
 
 def _start(
@@ -195,6 +203,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     _start(background, "block_alerts", _blocks_loop)
     _start(background, "server_alerts", _server_alerts)
     _start(background, "diagnostic_alerts", _diagnostic_alerts)
+    _start(background, "documents", _documents_loop)
     _start(background, "indexer", lambda: _indexer_loop(settings))
     _start(background, "routine_sync", lambda: _routine_sync_loop(settings))
     yield
