@@ -48,6 +48,27 @@ async function request(method, path, body) {
   return res.json;
 }
 
+// Raw bytes (HTML or PDF) with the bearer; renews once on 401 like `request`.
+async function fetchBlob(path) {
+  if (MOCK) {
+    const res = await mockRoute('GET', path);
+    if (res.status >= 400) throw new ApiError(res.status, `Erro ${res.status}`);
+    return new Blob([res.json.body], { type: res.json.type });
+  }
+  if (!session.access() && session.signedIn()) await session.renew();
+  const get = async () => {
+    try {
+      return await fetch(apiUrl(path), { headers: { Authorization: `Bearer ${session.access() || ''}` } });
+    } catch {
+      throw new ApiError(0, 'Sem conexão com o servidor.');
+    }
+  };
+  let res = await get();
+  if (res.status === 401 && await session.renew()) res = await get();
+  if (!res.ok) throw new ApiError(res.status, `Erro ${res.status}`);
+  return res.blob();
+}
+
 async function send(method, path, body, bearer = session.access()) {
   const headers = { Authorization: `Bearer ${bearer || ''}` };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -114,6 +135,13 @@ export const api = {
     await request('DELETE', `/memories/${seg(id)}`);
     return { status: 'done', message: 'Esquecido.', pending_confirmation: null };
   },
+  documents: () => request('GET', '/documents'),
+  // 204 has no body: runAction wants an Action
+  deleteDocument: async (id) => {
+    await request('DELETE', `/documents/${seg(id)}`);
+    return { status: 'done', message: 'Documento apagado.', pending_confirmation: null };
+  },
+  documentFile: (id, kind) => fetchBlob(`/documents/${seg(id)}/${kind === 'pdf' ? 'pdf' : 'html'}`),
   confirm: (approve) => request('POST', '/confirm', { approve }),
   lynus: () => request('GET', '/lynus'),
   lynusSay: (content) => request('POST', '/lynus/messages', { content }),
@@ -221,6 +249,11 @@ const db = {
   memories: [
     { id: 'm1a2b3', text: 'prefere o ar em 23', created_at: new Date().toISOString() },
     { id: 'm4c5d6', text: 'academia é segunda, quarta e sexta', created_at: new Date(Date.now() - 864e5).toISOString() },
+  ],
+  documents: [
+    { id: 'a1b2c3d4e5f6', title: 'História do Brasil', status: 'ready', created: new Date().toISOString(), reason: '', has_pdf: true },
+    { id: '0123456789ab', title: 'Comparativo de roteadores', status: 'working', created: new Date(Date.now() - 6e4).toISOString(), reason: '', has_pdf: false },
+    { id: 'fedcba987654', title: 'Resumo do artigo', status: 'failed', created: new Date(Date.now() - 36e5).toISOString(), reason: 'tempo esgotado', has_pdf: false },
   ],
   // `?mock=1&wx=away` previews another city on the panel; `wx=rain` makes it rain at home.
   wxAway: new URLSearchParams(location.search).get('wx') === 'away',
@@ -519,6 +552,18 @@ async function mockRoute(method, path, body) {
     if (!db.actions.some((a) => a.id === sub)) return fail(422, `Unknown action: '${sub}'`);
     db.actions = db.actions.filter((a) => a.id !== sub);
     return done(`${sub} cancelado`);
+  }
+  if (head === 'documents') {
+    if (method === 'GET' && !sub) return ok({ documents: clone(db.documents) });
+    const doc = db.documents.find((d) => d.id === sub);
+    if (!doc) return fail(404, 'Unknown document');
+    if (method === 'DELETE') {
+      if (doc.status === 'working') return fail(409, 'Document is being written');
+      db.documents = db.documents.filter((d) => d.id !== sub);
+      return ok(null);
+    }
+    if (parts[2] === 'pdf') return ok({ body: '%PDF-1.4 mock', type: 'application/pdf' });
+    return ok({ body: `<html><head><title>${doc.title}</title></head><body><h1>${doc.title}</h1><p>Documento de exemplo.</p></body></html>`, type: 'text/html' });
   }
   if (head === 'memories') {
     if (method === 'GET') return ok({ memories: clone(db.memories) });

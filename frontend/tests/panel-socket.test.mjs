@@ -12,11 +12,12 @@ class FakeSocket {
 function harness() {
   const sockets = [];
   const timers = [];
-  const seen = { weather: 0, lynus: 0, open: 0 };
+  const seen = { weather: 0, lynus: 0, documents: 0, open: 0 };
   const handle = panelSocket({
     open: () => { const s = new FakeSocket(); sockets.push(s); return s; },
     onWeather: () => seen.weather++,
     onLynus: () => seen.lynus++,
+    onDocuments: () => seen.documents++,
     onOpen: () => seen.open++,
     setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
     clearTimer: () => {},
@@ -80,4 +81,11 @@ test('an open() that throws (bad token characters) does not loop', () => {
   panelSocket({ open: () => { calls++; throw new SyntaxError('bad'); }, onWeather() {}, onOpen() {}, setTimer: (fn, ms) => timers.push(ms), clearTimer() {} });
   assert.equal(calls, 1);
   assert.equal(timers.length, 0);
+});
+
+test('documents message reaches onDocuments only', () => {
+  const h = harness();
+  h.last().onmessage({ data: '{"type":"documents"}' });
+  assert.equal(h.seen.documents, 1);
+  assert.equal(h.seen.weather + h.seen.lynus, 0);
 });

@@ -8,6 +8,7 @@ import { HANDOFF, coreState, isActive, noteLook, phaseText, placeholder, route }
 import { createLynusCore } from './lynus-core.js';
 import { panelSocket } from './panel-socket.js';
 import { wsUrl } from './server.js';
+import { STATUS_WORD as DOC_STATUS, VIEWER_SANDBOX, createdText, wrapForViewer } from './documents.js';
 import { createTerminal } from './terminal.js';
 import { countdown, elapsed, urgency } from './time.js';
 import { KIND, TASK_STATUSES, billsLine, billsSoon, clockText, isPast, markerIndex, nextLine } from './today.js';
@@ -70,7 +71,7 @@ const FANS = { auto: 'auto', low: 'baixa', mid: 'média', high: 'alta', nature: 
 const KINDS = { track: 'faixa', album: 'álbum', playlist: 'playlist', artist: 'artista' };
 const AGENT_LABEL = { idle: 'em espera', listening: 'ouvindo', thinking: 'pensando', speaking: 'falando' };
 const VOICE_LABEL = { off: 'desligada', wake: 'esperando “Ei Byte”', connecting: 'conectando', listening: 'ouvindo', thinking: 'pensando', speaking: 'falando' };
-const SECTION_TAG = { health: 'saúde', lights: 'luzes', climate: 'clima', music: 'música', today: 'hoje', agenda: 'agenda', finance: 'finanças', alerts: 'alertas', weather: 'tempo', memory: 'memória', lists: 'listas' };
+const SECTION_TAG = { health: 'saúde', lights: 'luzes', climate: 'clima', music: 'música', today: 'hoje', agenda: 'agenda', finance: 'finanças', alerts: 'alertas', weather: 'tempo', memory: 'memória', docs: 'documentos', lists: 'listas' };
 
 const brl = (cents) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const localDate = (d = new Date()) => d.toLocaleDateString('sv-SE');
@@ -968,6 +969,71 @@ async function loadMemories(quiet = false) {
   }
 }
 
+async function openDocument(doc, opener) {
+  try {
+    const html = await (await api.documentFile(doc.id, 'html')).text();
+    if (!token.get()) return;
+    const frame = h('iframe', { title: doc.title, sandbox: VIEWER_SANDBOX });
+    frame.srcdoc = wrapForViewer(html);
+    const dialog = $('#doc-viewer');
+    $('#doc-viewer-title').textContent = doc.title;
+    $('#doc-viewer-frame').replaceChildren(frame);
+    dialog.addEventListener('close', () => {
+      $('#doc-viewer-frame').replaceChildren();
+      opener?.focus();
+    }, { once: true });
+    dialog.showModal();
+  } catch (err) {
+    if (err.status === 401) return handleError('docs', err);
+    note('docs', 'Não consegui abrir o documento.', true);
+  }
+}
+
+async function downloadDocument(doc) {
+  try {
+    const url = URL.createObjectURL(await api.documentFile(doc.id, 'pdf'));
+    const a = h('a', { href: url, download: `${doc.title}.pdf` });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  } catch (err) {
+    if (err.status === 401) return handleError('docs', err);
+    note('docs', 'Não consegui baixar o PDF.', true);
+  }
+}
+
+async function loadDocuments(quiet = false) {
+  const list = $('#docs-list');
+  if (!quiet) list.replaceChildren(h('li', {}, skeleton()));
+  try {
+    const { documents } = await api.documents();
+    if (!token.get()) return;
+    if (quiet && inUse(list)) return;
+    list.replaceChildren(...(documents.length ? documents.map((d) => {
+      const meta = [DOC_STATUS[d.status] || d.status, d.status === 'failed' && d.reason, createdText(d.created)]
+        .filter(Boolean).join(' · ');
+      const ready = d.status === 'ready';
+      const open = h('button', { class: 'btn ghost small', type: 'button', 'aria-label': `Abrir ${d.title}` }, 'Abrir');
+      open.onclick = () => openDocument(d, open);
+      return h('li', { 'data-id': d.id },
+        h('div', { style: 'min-width:0' }, h('div', { class: 'row-title' }, d.title), h('div', { class: 'row-meta' }, meta)),
+        ready ? open : null,
+        ready && d.has_pdf ? h('button', {
+          class: 'btn ghost small', type: 'button', 'aria-label': `Baixar PDF de ${d.title}`,
+          onclick: () => downloadDocument(d),
+        }, 'PDF') : null,
+        h('button', {
+          class: 'icon-btn', type: 'button', 'aria-label': `Apagar ${d.title}`,
+          onclick: () => { if (confirm('Apagar o documento?')) runAction('docs', () => api.deleteDocument(d.id), () => loadDocuments(true)); },
+        }, svg(ICON.trash)));
+    }) : [h('li', {}, empty('Nenhum documento ainda.', 'Diga ao Byte: “cria um PDF sobre a história do Brasil”.'))]));
+  } catch (err) {
+    if (err.status === 401) return handleError('docs', err);
+    if (!quiet) list.replaceChildren(h('li', {}, sectionError('Não consegui ler os documentos.', () => loadDocuments())));
+  }
+}
+
 // Runs every second: countdowns, urgency, the bar's "next" chip and the Funções badge.
 function tickAlerts() {
   const now = Date.now();
@@ -1034,6 +1100,7 @@ async function refreshAll(section, quiet = false) {
   if (section === 'alerts') return loadReminders(quiet);
   if (section === 'lists') return loadLists(quiet);
   if (section === 'memory') return loadMemories(quiet);
+  if (section === 'docs') return loadDocuments(quiet);
   if (section === 'today') return loadToday(quiet);
   if (section === 'agenda') return loadAgenda(quiet);
   if (section === 'finance') return loadFinance(quiet);
@@ -1220,7 +1287,8 @@ function startPanelLink() {
     open: () => new WebSocket(wsUrl('/ws/panel'), ['bearer', token.get() || '']),
     onWeather: () => loadWeather(true),
     onLynus: loadLynus,
-    onOpen: () => { loadWeather(true); loadLynus(); },
+    onDocuments: () => loadDocuments(true),
+    onOpen: () => { loadWeather(true); loadLynus(); loadDocuments(true); },
   });
 }
 
@@ -1639,6 +1707,7 @@ function enter(initial) {
   loadScenes();
   loadReminders();
   loadMemories();
+  loadDocuments();
   loadLists();
   loadToday();
   loadAgenda();
@@ -1778,6 +1847,7 @@ function wire() {
     if (key === 'today') return loadToday();
     if (key === 'lists') return loadLists();
     if (key === 'memory') return loadMemories();
+    if (key === 'docs') return loadDocuments();
     const box = $(BOX[key]);
     box.replaceChildren(box.tagName === 'UL' ? h('li', {}, skeleton()) : skeleton());
     refreshAll(key);

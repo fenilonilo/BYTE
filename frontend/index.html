@@ -162,7 +162,7 @@
       <button class="icon-btn" type="button" id="drawer-close" aria-label="Fechar e voltar ao início"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
     </header>
     <nav class="index" aria-label="Nesta seção">
-      <a href="#sec-today" data-in="apps">Hoje</a><a href="#sec-lights" data-in="devices">Luzes</a><a href="#sec-climate" data-in="devices">Clima</a><a href="#sec-alerts" data-in="apps">Alertas</a><a href="#sec-music" data-in="apps">Música</a><a href="#sec-weather" data-in="apps">Tempo</a><a href="#sec-agenda" data-in="apps">Agenda</a><a href="#sec-finance" data-in="apps">Finanças</a><a href="#sec-health" data-in="apps">Saúde</a><a href="#sec-lists" data-in="apps">Listas</a><a href="#sec-memory" data-in="memory">Memória</a><a href="#sec-agent" data-in="memory">Agente</a><a href="#pane-term" data-in="memory">Terminal</a>
+      <a href="#sec-today" data-in="apps">Hoje</a><a href="#sec-lights" data-in="devices">Luzes</a><a href="#sec-climate" data-in="devices">Clima</a><a href="#sec-alerts" data-in="apps">Alertas</a><a href="#sec-music" data-in="apps">Música</a><a href="#sec-weather" data-in="apps">Tempo</a><a href="#sec-agenda" data-in="apps">Agenda</a><a href="#sec-finance" data-in="apps">Finanças</a><a href="#sec-health" data-in="apps">Saúde</a><a href="#sec-lists" data-in="apps">Listas</a><a href="#sec-docs" data-in="apps">Documentos</a><a href="#sec-memory" data-in="memory">Memória</a><a href="#sec-agent" data-in="memory">Agente</a><a href="#pane-term" data-in="memory">Terminal</a>
     </nav>
     <div class="console" id="console" tabindex="-1">
       <div class="global-pending" id="global-pending"></div>
@@ -210,6 +210,15 @@
           </header>
           <ul class="rows" id="lists-box"></ul>
           <p class="note" role="status" data-note="lists"></p>
+        </section>
+
+        <section class="sec" id="sec-docs" data-in="apps" aria-labelledby="h-docs">
+          <header class="sec-head">
+            <span class="num">10</span><h2 id="h-docs">Documentos</h2>
+            <button class="icon-btn" type="button" data-refresh="docs" aria-label="Atualizar documentos"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button>
+          </header>
+          <ul class="rows" id="docs-list"></ul>
+          <p class="note" role="status" data-note="docs"></p>
         </section>
 
         <section class="sec" id="sec-memory" data-in="memory" aria-labelledby="h-memory">
@@ -422,6 +431,14 @@
     </div>
   </section>
 </div>
+
+<dialog id="doc-viewer" aria-labelledby="doc-viewer-title">
+  <header class="doc-viewer-head">
+    <h2 id="doc-viewer-title"></h2>
+    <form method="dialog"><button class="btn ghost small" type="submit" aria-label="Fechar documento">Fechar</button></form>
+  </header>
+  <div id="doc-viewer-frame"></div>
+</dialog>
 
 <template id="tpl-pending">
   <div class="pending" role="alertdialog" aria-live="assertive">

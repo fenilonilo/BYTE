@@ -1041,3 +1041,13 @@ button.srv-chip { cursor: pointer; }
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
 }
+
+/* Documentos: the viewer fills a phone; the page inside is white and sandboxed */
+#doc-viewer { width: min(960px, 100vw); height: min(90vh, 100dvh); max-width: 100vw; padding: 0; border: 1px solid var(--line-2); background: var(--bg-2); color: var(--fg); }
+#doc-viewer[open] { display: flex; flex-direction: column; }
+#doc-viewer::backdrop { background: rgba(var(--bg-rgb), 0.8); }
+.doc-viewer-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.doc-viewer-head h2 { margin: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#doc-viewer-frame { flex: 1; min-height: 0; }
+#doc-viewer iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+@media (max-width: 700px) { #doc-viewer { width: 100vw; height: 100dvh; max-height: 100dvh; border: 0; } }
