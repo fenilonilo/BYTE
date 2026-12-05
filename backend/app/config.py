@@ -96,6 +96,8 @@ class Settings(BaseSettings):
     notion_routine_page: str = ""
     notion_tasks_db: str = ""
     notion_sync_hours: float = Field(default=6.0, gt=0)
+    # Spoken at this local time if tasks are still Planejada today ("21:45"); unset: off.
+    routine_nudge_time: time | None = None
     # Daily briefing spoken through the reminder pipeline at this local time ("07:30"); unset: off.
     owner_name: str = ""
     briefing_time: time | None = None

@@ -34,6 +34,7 @@ from app.api.deps import (
     get_push,
     get_reminder_hub,
     get_reminder_store,
+    get_routine_nudge_time,
     get_routine_sync,
     get_runner,
     get_settings,
@@ -52,6 +53,7 @@ from app.api.terminal import router as terminal_router
 from app.api.web import mount_web
 from app.application.briefing import run_briefing
 from app.application.knowledge_indexer import run_indexer
+from app.application.routine_nudge import run_routine_nudge
 from app.application.routine_sync import run_routine_sync
 from app.application.scheduled_actions import run_actions
 
@@ -114,6 +116,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
                     schedule,
                     get_wall_clock(),
                     get_logger(),
+                )
+            )
+        )
+    if (nudge_at := get_routine_nudge_time()) is not None and (notion := get_notion()) is not None:
+        background.append(
+            asyncio.create_task(
+                run_routine_nudge(
+                    notion, get_reminder_store(), nudge_at, get_wall_clock(), get_logger()
                 )
             )
         )

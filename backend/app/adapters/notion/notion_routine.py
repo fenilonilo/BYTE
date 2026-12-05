@@ -8,6 +8,7 @@ import aiohttp
 from app.domain.exceptions import RoutineSourceError
 from app.domain.routine import RoutineTask
 from app.ports.routine_source import RoutineSourcePort
+from app.ports.routine_writer import RoutineWriterPort
 
 API = "https://api.notion.com/v1"
 VERSION = "2022-06-28"
@@ -59,6 +60,7 @@ def parse_task(page: dict[str, Any]) -> RoutineTask | None:
         status=_prop_text(props.get("Status")),
         minimum=_prop_text(props.get("Versão mínima")),
         notes=_prop_text(props.get("Notas")),
+        id=str(page.get("id", "")),
     )
 
 
@@ -74,7 +76,43 @@ def block_line(block: dict[str, Any]) -> str:
     return f"{prefix}{text}" if text else ""
 
 
-class NotionRoutine(RoutineSourcePort):
+def _rich(value: str) -> dict[str, Any]:
+    return {"rich_text": [{"text": {"content": value}}]}
+
+
+def task_properties(
+    *,
+    day: date | None = None,
+    start: str | None = None,
+    minutes: int | None = None,
+    title: str | None = None,
+    kind: str | None = None,
+    status: str | None = None,
+    minimum: str | None = None,
+    notes: str | None = None,
+) -> dict[str, Any]:
+    """Notion property payloads for the given fields only, typed like `parse_task` reads them."""
+    props: dict[str, Any] = {}
+    if title is not None:
+        props["Task"] = {"title": [{"text": {"content": title}}]}
+    if day is not None:
+        props["Data"] = {"date": {"start": day.isoformat()}}
+    if start is not None:
+        props["Início"] = _rich(start)
+    if minutes is not None:
+        props["Duração (min)"] = {"number": minutes}
+    if kind:
+        props["Tipo"] = {"select": {"name": kind}}
+    if status is not None:
+        props["Status"] = {"select": {"name": status}}
+    if minimum is not None:
+        props["Versão mínima"] = _rich(minimum)
+    if notes is not None:
+        props["Notas"] = _rich(notes)
+    return props
+
+
+class NotionRoutine(RoutineSourcePort, RoutineWriterPort):
     """Notion REST API with an internal integration token, shared with the Rotina page."""
 
     def __init__(self, token: str, page_id: str, tasks_db: str, timeout: float = 10.0) -> None:
@@ -126,6 +164,54 @@ class NotionRoutine(RoutineSourcePort):
         }
         data = await self._call("POST", f"/databases/{self._tasks_db}/query", body)
         return tuple(t for page in data.get("results", []) if (t := parse_task(page)))
+
+    async def set_status(self, task_id: str, status: str) -> None:
+        body = {"properties": task_properties(status=status)}
+        await self._call("PATCH", f"/pages/{task_id}", body)
+
+    async def update(
+        self,
+        task_id: str,
+        *,
+        day: date | None = None,
+        start: str | None = None,
+        minutes: int | None = None,
+        title: str | None = None,
+        minimum: str | None = None,
+        notes: str | None = None,
+    ) -> None:
+        props = task_properties(
+            day=day, start=start, minutes=minutes, title=title, minimum=minimum, notes=notes
+        )
+        await self._call("PATCH", f"/pages/{task_id}", {"properties": props})
+
+    async def create(
+        self,
+        day: date,
+        *,
+        start: str,
+        minutes: int | None,
+        title: str,
+        kind: str,
+        minimum: str,
+        notes: str,
+    ) -> RoutineTask:
+        props = task_properties(
+            day=day,
+            start=start,
+            minutes=minutes,
+            title=title,
+            kind=kind,
+            status="Planejada",
+            minimum=minimum,
+            notes=notes,
+        )
+        page = await self._call(
+            "POST", "/pages", {"parent": {"database_id": self._tasks_db}, "properties": props}
+        )
+        if (task := parse_task(page)) is None:
+            raise RoutineSourceError("notion returned an unreadable task")
+        return task
 
     async def aclose(self) -> None:
         if self._session is not None:

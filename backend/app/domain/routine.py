@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import TYPE_CHECKING
@@ -7,6 +8,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+STATUSES = ("Planejada", "Feita", "Mínima", "Furou")
 WEEKDAYS = ("seg", "ter", "qua", "qui", "sex", "sáb", "dom")
 
 
@@ -22,6 +24,7 @@ class RoutineTask:
     status: str
     minimum: str
     notes: str
+    id: str = ""  # the Notion page id: code only, never shown to the model
 
 
 def week_start(day: date) -> date:
@@ -53,3 +56,18 @@ def render_routine(notes: str, tasks: Sequence[RoutineTask]) -> str:
         lines = "\n".join(task_line(t) for t in items)
         parts.append(f"## Semana {monday:%d/%m} a {sunday:%d/%m}\n{lines}")
     return "\n\n".join(parts) + "\n"
+
+
+def nudge_text(tasks: Sequence[RoutineTask]) -> str | None:
+    """Spoken line for what is still undone today; a task with no status counts as planned."""
+    pending = sorted((t for t in tasks if t.status in ("", "Planejada")), key=lambda t: t.start)
+    if not pending:
+        return None
+    parts = [
+        t.title + (f", versão mínima {_spoken(t.minimum)}" if t.minimum else "") for t in pending
+    ]
+    return f"Ainda falta hoje: {'; '.join(parts)}."
+
+
+def _spoken(text: str) -> str:
+    return re.sub(r"\bmin\b\.?", "minutos", text)  # Piper reads "min" letter by letter
