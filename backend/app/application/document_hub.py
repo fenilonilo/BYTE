@@ -48,6 +48,7 @@ class DocumentHub:
         self._push = push
         self._clock = clock
         self._log = log
+        self._put: set[str] = set()  # one voice notice per process, even if marking keeps failing
         self._listeners: list[DocumentsListener] = []
         self._seen: frozenset[tuple[str, DocumentStatus]] = frozenset()
 
@@ -83,9 +84,11 @@ class DocumentHub:
         )
         now = self._clock()
         # the id is deterministic: a repeat after a crash replaces, never doubles
-        await self._reminders.put(
-            Reminder(f"doc-{doc.id}", text, now, ReminderKind.REMINDER, now + NOTICE_VALID_FOR)
-        )
+        if doc.id not in self._put:
+            await self._reminders.put(
+                Reminder(f"doc-{doc.id}", text, now, ReminderKind.REMINDER, now + NOTICE_VALID_FOR)
+            )
+            self._put.add(doc.id)
         # marked before the push: a failed mark retries without ever texting twice
         await self._store.mark_announced(doc.id)
         if self._push is not None:

@@ -176,3 +176,17 @@ async def test_failed_mark_does_not_push_or_block_others() -> None:
     assert log.names() == ["documents.failed"]
     await hub.tick()
     assert len(push.sent) == 1
+
+
+async def test_reminder_put_once_while_mark_keeps_failing() -> None:
+    store = _PoisonedMark()
+    await store.submit(DocumentJob(DOC, "Ruim", "x", "", NOW))
+    store.set_status(DOC, DocumentStatus.READY)
+    reminders = Reminders()
+    hub = DocumentHub(store, reminders, None, lambda: NOW, RecordingLogger())
+    await hub.tick()
+    assert f"doc-{DOC}" in reminders.items
+    reminders.items.clear()  # the device acked it
+    for _ in range(2):
+        await hub.tick()
+        assert reminders.items == {}
