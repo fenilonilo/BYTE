@@ -51,13 +51,13 @@ class SaudeHealth(HealthPort):
 
     def __init__(self, base_url: str, password: str, timeout: float = HTTP_TIMEOUT) -> None:
         self._url = f"{base_url.rstrip('/')}/api/analitos"
-        self._auth = aiohttp.BasicAuth("byte", password)
+        self._headers = {"Authorization": aiohttp.encode_basic_auth("byte", password)}
         self._timeout = aiohttp.ClientTimeout(total=timeout)
         self._session: aiohttp.ClientSession | None = None
 
     def _http(self) -> aiohttp.ClientSession:
         if self._session is None:
-            self._session = aiohttp.ClientSession(timeout=self._timeout, auth=self._auth)
+            self._session = aiohttp.ClientSession(timeout=self._timeout, headers=self._headers)
         return self._session
 
     async def _histories(self) -> list[ExamHistory]:
