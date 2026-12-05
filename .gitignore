@@ -91,3 +91,6 @@ cliente_secret*.json
 *secret*.json
 *credentials*.json
 .superpowers/
+
+# Server status snapshot written by deploy/host-status (Plan 17)
+/host-status/
