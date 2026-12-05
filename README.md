@@ -219,10 +219,9 @@ missed while the device was off is spoken when it reconnects.
 ## Status
 
 Chat and live are built end to end. Lights (Tuya), the air conditioner (ThinQ), music
-(Spotify) and the calendar (Google) have real adapters; the expenses are still **in memory**,
-so the whole flow (tools, confirmation, barge-in) also runs with no device at all. Not built
-yet: the Google Sheets adapter, Postgres persistence (history is in memory and lost on
-restart) and the Gemini Live adapter.
+(Spotify), the calendar (Google) and money (FinFlow, `docs/jarvis/finflow.md`) have real
+adapters; without them everything falls back to memory, so the whole flow (tools,
+confirmation, barge-in) also runs with no device at all. JARVIS features: `docs/jarvis/`.
 
 See `CLAUDE.md` for the rules, `docs/ARCHITECTURE.md` for the decisions and
 `docs/superpowers/specs/` for the design.
