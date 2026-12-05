@@ -90,6 +90,9 @@ export const api = {
   weatherHome: () => request('DELETE', '/weather/display'),
   briefing: () => request('GET', '/briefing'),
   server: () => request('GET', '/server'),
+  today: () => request('GET', '/today'),
+  setTaskStatus: (id, status) => request('POST', `/today/tasks/${seg(id)}/status`, { status }),
+  dayCard: (front) => request('GET', '/today/card' + q({ front })),
   reminders: () => request('GET', '/reminders'),
   createReminder: (reminder) => request('POST', '/reminders', reminder),
   cancelReminder: (id) => request('DELETE', `/reminders/${seg(id)}`),
@@ -195,6 +198,11 @@ const db = {
     { id: '9f8e7d', text: 'Tirar a roupa da máquina', at: inMinutes(38), kind: 'lembrete' },
     { id: 'd4e5f6', text: 'Acordar', at: `${ymd(1)}T07:00:00${tz()}`, kind: 'alarme' },
   ],
+  tasks: [
+    { id: 'page-1', time: '07:30', title: 'Corrida C1', detail: '10 min caminhando', status: 'Planejada' },
+    { id: 'page-2', time: '19:00', title: 'Go: Dia 7, contapalavras', detail: '1 teste passando', status: 'Planejada' },
+    { id: 'page-3', time: null, title: 'Ler 10 páginas', detail: null, status: 'Mínima' },
+  ],
   actions: [
     { id: 'c7d8e9', tool: 'set_light', label: 'desligar luz da sala', at: inMinutes(25), repeat: 'none' },
     { id: 'f0a1b2', tool: 'set_light', label: 'ligar luz do quarto', at: `${ymd(1)}T06:50:00${tz()}`, repeat: 'weekdays' },
@@ -276,6 +284,30 @@ async function mockRoute(method, path, body) {
 
   const [head, sub] = parts;
   if (head === 'server') return ok({ ok: true, summary: 'Servidor ok: 12 containers rodando, disco 41%, memória 63%, backup de hoje 03:30.', problems: [] });
+  if (head === 'today') {
+    if (sub === 'card') {
+      const front = params.get('front');
+      if (!['go', 'corrida'].includes(front)) return fail(422, 'front inválido');
+      return ok({ front, text: front === 'go' ? 'Dia 7. Contapalavras. Mínimo: um teste passando.' : 'Semana 2. Trote de 1 minuto, caminhada de 2, repita 6 vezes.' });
+    }
+    if (method === 'POST') {
+      const task = db.tasks.find((t) => t.id === parts[2]);
+      if (!task) return fail(502, 'Notion indisponível');
+      task.status = body.status;
+      return { status: 204, json: null };
+    }
+    const at = (iso) => new Date(iso).toTimeString().slice(0, 5);
+    const day = (iso) => iso.startsWith(today());
+    const items = [
+      ...db.events.filter((e) => day(e.start)).map((e) => ({ time: at(e.start), kind: 'event', title: e.title, detail: `${e.duration_minutes} min`, status: null, id: e.id })),
+      ...db.tasks.map((t) => ({ ...t, kind: 'task' })),
+      ...db.reminders.filter((r) => day(r.at)).map((r) => ({ time: at(r.at), kind: r.kind === 'alarme' ? 'alarm' : 'reminder', title: r.text, detail: null, status: null, id: r.id })),
+      ...db.actions.filter((a) => day(a.at)).map((a) => ({ time: at(a.at), kind: 'action', title: a.label, detail: null, status: null, id: a.id })),
+      { time: '18:55', kind: 'alert', title: 'Bloco de Go', detail: null, status: null, id: 'go' },
+      { time: null, kind: 'bill', title: 'Conta de luz', detail: 'R$ 186,90', status: 'A pagar', id: 'bill-1' },
+    ];
+    return ok({ date: today(), items: items.sort((a, b) => (a.time ? 1 : 0) - (b.time ? 1 : 0) || (a.time || '').localeCompare(b.time || '')), unavailable: [] });
+  }
   if (head === 'briefing') return ok({ text: 'Bom dia. Hoje é quinta-feira, 4 de dezembro. Nenhum compromisso na agenda.' });
   if (head === 'weather') {
     if (method === 'DELETE') db.wxAway = false;

@@ -384,3 +384,30 @@ class LynusViewSchema(_View):
 
 class LynusPhaseSchema(BaseModel):
     phase: Literal["off", "briefing", "working", "done", "stopped", "failed"]
+
+
+TaskStatus = Literal["Feita", "Mínima", "Furou", "Planejada"]
+
+
+class TodayItemSchema(_View):
+    time: str | None
+    kind: str
+    title: str
+    detail: str | None
+    status: str | None
+    id: str | None
+
+
+class TodaySchema(BaseModel):
+    date: dt.date
+    items: list[TodayItemSchema]
+    unavailable: list[str]
+
+
+class TaskStatusSchema(_Body):
+    status: TaskStatus
+
+
+class DayCardSchema(BaseModel):
+    front: str
+    text: str
