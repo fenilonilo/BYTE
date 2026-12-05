@@ -18,6 +18,7 @@ from app.adapters.files.file_plans import FilePlans
 from app.adapters.files.json_actions import JsonActionStore
 from app.adapters.files.json_conversation_store import JsonConversationStore
 from app.adapters.files.json_device_grants import JsonDeviceGrantStore
+from app.adapters.files.json_host_status import JsonHostStatus
 from app.adapters.files.json_memory_store import JsonMemoryStore
 from app.adapters.files.json_reminder_store import JsonReminderStore
 from app.adapters.files.json_scenes import JsonScenes
@@ -81,6 +82,7 @@ if TYPE_CHECKING:
     from app.ports.embedder import EmbedderPort
     from app.ports.expenses import ExpensesPort
     from app.ports.health import HealthPort
+    from app.ports.host_status import HostStatusPort
     from app.ports.knowledge import KnowledgeStorePort
     from app.ports.light import LightPort
     from app.ports.lists import TaskListsPort
@@ -312,6 +314,13 @@ def get_health() -> HealthPort | None:
     if not s.saude_url or s.saude_password is None:
         return None
     return SaudeHealth(s.saude_url, s.saude_password.get_secret_value())
+
+
+@lru_cache
+def get_host_status() -> HostStatusPort | None:
+    """The host-side status snapshot; off without BYTE_HOST_STATUS_PATH."""
+    path = get_settings().host_status_path
+    return JsonHostStatus(Path(path)) if path else None
 
 
 @lru_cache
@@ -592,6 +601,7 @@ def get_tools() -> Registry[Tool]:
         health=get_health(),
         plans=get_plans(),
         weekly=get_weekly_report(),
+        host_status=get_host_status(),
     )
 
 

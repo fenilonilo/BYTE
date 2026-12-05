@@ -118,6 +118,8 @@ class Settings(BaseSettings):
     # Saúde app (docs/jarvis/saude.md): exam results, read only. Unset URL: no health tools.
     saude_url: str | None = None
     saude_password: SecretStr | None = None
+    # Host status snapshot (deploy/host-status, docs/jarvis/FEATURES.md); unset: off.
+    host_status_path: str | None = None
     # Weather (Spec 6): the home city, "Cidade, UF". Open-Meteo needs no key.
     weather_home: str = "Goiânia, GO"
     # Projects (Spec 4): name -> folder + Markdown docs to index. Empty: the feature is off.

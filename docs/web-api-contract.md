@@ -28,6 +28,7 @@ routes. Never send raw device or spreadsheet ids; an unknown name is `422`.
 | `GET /actions` | `{actions: [{id, tool, label, at, repeat}]}`, soonest first. Scheduled device actions (`repeat`: `none`, `daily`, `weekdays`, `weekends`); the model creates them with `schedule_action`, code fires them with no model call. |
 | `GET /weekly-report` | `{text}`: the spoken week summary (Notion task counts and streak, running, money, next Monday), composed in code, no model call. |
 | `GET /briefing` | `{text}`: the spoken day summary (greeting, weather, agenda, reminders, Notion tasks), composed in code, no model call. Parts that fail are left out. |
+| `GET /server` | `{ok, summary, problems: string[]}`: health of the host (containers, disks, memory, backup, Tailscale) from the snapshot `deploy/host-status` writes. `404` when `BYTE_HOST_STATUS_PATH` is unset; an unreadable or stale snapshot is `ok: false`. No model call. |
 | `GET /memories` | `{memories: [{id, text, created_at}]}`, newest first: the facts Byte remembers about the owner (`BYTE_MEMORY_PATH`). |
 | `GET /lists` | `{lists: [{title, items: [{id, title}]}]}`: every Google Tasks list with its open items (in-memory "compras" and "tarefas" without Google credentials). |
 | `POST /lists/{title}/items` | `{items: "leite, café"}` (comma or " e " separated). Adds the ones not already open; message like `compras: +leite`. Unknown list is `422`. |

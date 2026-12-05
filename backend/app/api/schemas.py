@@ -190,6 +190,12 @@ class BriefingSchema(BaseModel):
     text: str
 
 
+class ServerSchema(BaseModel):
+    ok: bool
+    summary: str
+    problems: list[str]
+
+
 class RemindersSchema(BaseModel):
     reminders: list[ReminderSchema]
 

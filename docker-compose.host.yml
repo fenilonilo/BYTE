@@ -1,0 +1,10 @@
+# Opt-in: lets Byte read the host status snapshot (deploy/host-status, written by a user timer).
+# Install the timer first (bash deploy/host-status/install-host-status.sh), then in .env:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.host.yml
+# Read-only file mount; the Docker socket is never mounted.
+services:
+  api:
+    volumes:
+      - ${HOME}/byte/host-status:/app/host-status:ro
+    environment:
+      BYTE_HOST_STATUS_PATH: /app/host-status/status.json

@@ -186,3 +186,7 @@ def failure_reason(exc: BaseException) -> str:
 
 class PlanError(DomainError):
     """Raised when a day-by-day plan file is missing, unreadable or not writable."""
+
+
+class HostStatusUnavailableError(DomainError):
+    """Raised when the host status snapshot is missing or unreadable."""

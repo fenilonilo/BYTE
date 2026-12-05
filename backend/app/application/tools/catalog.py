@@ -50,6 +50,7 @@ from app.application.tools.reminders import CancelReminder, CreateReminder, List
 from app.application.tools.routine_edit import CheckinTask, CreateTask, EditTask
 from app.application.tools.routines import Say, SetupRoutine
 from app.application.tools.scenes import DeleteScene, HomeStatus, ListScenes, RunScene, SaveScene
+from app.application.tools.server import ServerStatus
 from app.application.tools.weather import GetWeather, ShowWeather
 from app.application.tools.weekly_report import WeeklyReportTool
 
@@ -68,6 +69,7 @@ if TYPE_CHECKING:
     from app.ports.embedder import EmbedderPort
     from app.ports.expenses import ExpensesPort
     from app.ports.health import HealthPort
+    from app.ports.host_status import HostStatusPort
     from app.ports.knowledge import KnowledgeStorePort
     from app.ports.light import LightPort
     from app.ports.lists import TaskListsPort
@@ -109,6 +111,7 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
     health: HealthPort | None = None,
     plans: PlansPort | None = None,
     weekly: WeeklyReport | None = None,
+    host_status: HostStatusPort | None = None,
     wall_clock: Callable[[], datetime] | None = None,
 ) -> Registry[Tool]:
     """`reminders` is the store plus the owner's wall clock; without it there are no reminders.
@@ -128,6 +131,7 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
     `health` is the exam source (Saúde app); without it, no health tools.
     `plans` is the Go/running day-by-day plans; it needs `reminders` for the clock.
     `weekly` is the weekly report; without it, no `weekly_report`.
+    `host_status` is the server health snapshot; without it, no `server_status`.
     `wall_clock` is the owner's clock for the money tools; defaults to the reminders' clock."""
     known = known or KnownUris()
     money_clock = wall_clock or (reminders[1] if reminders else lambda: datetime.now(UTC))
@@ -214,6 +218,8 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
         tools += (NotifyPhone(push),)
     if health is not None:
         tools += (HealthExam(health), HealthAlerts(health))
+    if host_status is not None:
+        tools += (ServerStatus(host_status, money_clock),)
     if lynus is not None:
         tools += (StartLynus(lynus), LynusStatus(lynus))
     for tool in tools:

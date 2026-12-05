@@ -905,6 +905,20 @@ async function loadWeather(quiet = false) {
   }
 }
 
+// Servidor chip: the host health snapshot; hidden when the server has none (404) or is unreachable.
+async function loadServer() {
+  const chip = $('#srv-chip');
+  try {
+    const s = await api.server();
+    chip.hidden = false;
+    chip.classList.toggle('bad', !s.ok);
+    chip.textContent = s.ok ? 'Servidor ok' : `Servidor: ${s.problems.length} problema${s.problems.length > 1 ? 's' : ''}`;
+    chip.title = s.summary;
+  } catch {
+    chip.hidden = true;
+  }
+}
+
 function renderChip(now) {
   const chip = $('#wx-chip');
   chip.hidden = !now;
@@ -1306,6 +1320,7 @@ function wipePanel() {
   $('#next-alert').hidden = true;
   state.weather = null;
   $('#wx-chip').hidden = true;
+  $('#srv-chip').hidden = true;
   $('#wx-body').replaceChildren();
   $('#wx-place').textContent = '';
   $('#wx-home').hidden = true;
@@ -1412,6 +1427,7 @@ function enter(initial) {
   loadAgenda();
   loadFinance();
   loadWeather();
+  loadServer();
   armStoredWake();
   startProjectTerm();
   startPanelLink();
@@ -1435,6 +1451,7 @@ function enter(initial) {
     setInterval(() => { if (!document.hidden && busy === 0) refreshAll(null, true); }, 20_000),
     setInterval(() => { if (!document.hidden) loadReminders(true); }, 10_000),
     setInterval(() => { if (!document.hidden) loadWeather(true); }, 10 * 60_000),
+    setInterval(() => { if (!document.hidden) loadServer(); }, 60_000),
   );
 }
 
