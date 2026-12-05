@@ -118,5 +118,15 @@ Tudo continua rodando no servidor e acessível pelo Tailscale. Os arquivos novos
 2. Rode `python backend/scripts/google_login.py` de novo (agora pede o escopo de Tasks); sem
    isso, as listas respondem 403 e ficam fora do briefing.
 3. Crie as listas "compras" e "tarefas" no Google Tasks (o Byte não cria listas).
-4. Configure o FinFlow (`docs/jarvis/finflow.md`) e, se quiser, `BYTE_BRIEFING_TIME` e `BYTE_OWNER_NAME`.
-5. `docker compose up --build -d` no servidor.
+4. No `.env` do Byte: `BYTE_FINFLOW_MCP_TOKEN` (= `FINFLOW_MCP_TOKEN` do FinFlow) e
+   `BYTE_SAUDE_PASSWORD` (= `SAUDE_SENHA` do Saúde). Detalhes: `finflow.md`, `saude.md`.
+5. Ligue os overrides de uma vez, no `.env`:
+   `COMPOSE_FILE=docker-compose.yml:docker-compose.finflow.yml:docker-compose.saude.yml:docker-compose.organizacao.yml:docker-compose.host.yml`
+   (tire o que não quiser; FinFlow e Saúde precisam estar no ar antes, por causa das redes).
+6. Status do servidor: `bash deploy/host-status/install-host-status.sh` (timer de usuário).
+7. Notion: dê à integração as permissões "Update content" e "Insert content" (check-in e edição).
+8. Edição dos cards (opcional): o `setfacl` da seção "Plano do dia".
+9. Horários, se quiser: `BYTE_BRIEFING_TIME=09:30`, `BYTE_ROUTINE_NUDGE_TIME=21:45`,
+   `BYTE_BLOCK_ALERTS=go@18:55@0-4,corrida@17:55@0,2,4`, `BYTE_WEEKLY_REPORT=6@15:45`, `BYTE_OWNER_NAME`.
+10. `docker compose up --build -d` no servidor. Depois, por voz: "me acorda às 9:30 nos dias
+    úteis" e "quero dormir à 1h" criam as rotinas.
