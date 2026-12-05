@@ -236,3 +236,18 @@ def test_notion_copy_is_written_whole(tmp_path: Path) -> None:
     deps._save_atomically(target)("# Notion\n")
     assert target.read_text(encoding="utf-8") == "# Notion\n"
     assert not target.with_suffix(".tmp").exists()
+
+
+@pytest.mark.unit
+def test_health_tools_need_the_url_and_the_password(monkeypatch: pytest.MonkeyPatch) -> None:
+    def names() -> set[str]:
+        for cached in (deps.get_settings, deps.get_health, deps.get_tools):
+            cached.cache_clear()
+        return {t.spec.name for t in deps.get_tools().values()}
+
+    assert deps.get_health() is None
+    assert "health_exam" not in names()
+    monkeypatch.setenv("BYTE_SAUDE_URL", "http://saude:8100")
+    assert "health_exam" not in names()  # no password yet
+    monkeypatch.setenv("BYTE_SAUDE_PASSWORD", "pw")
+    assert {"health_exam", "health_alerts"} <= names()

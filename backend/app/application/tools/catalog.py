@@ -28,6 +28,7 @@ from app.application.tools.finance import (
     PayBill,
     PendingBills,
 )
+from app.application.tools.health import HealthAlerts, HealthExam
 from app.application.tools.lights import ListLights, SetLight
 from app.application.tools.lists import AddToList, CheckOff, ShowList, ShowLists
 from app.application.tools.lynus import LynusStatus, StartLynus
@@ -61,6 +62,7 @@ if TYPE_CHECKING:
     from app.ports.climate import ClimatePort
     from app.ports.embedder import EmbedderPort
     from app.ports.expenses import ExpensesPort
+    from app.ports.health import HealthPort
     from app.ports.knowledge import KnowledgeStorePort
     from app.ports.light import LightPort
     from app.ports.lists import TaskListsPort
@@ -96,6 +98,7 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
     lists: TaskListsPort | None = None,
     actions: tuple[ActionStorePort, Callable[[], datetime]] | None = None,
     push: PushPort | None = None,
+    health: HealthPort | None = None,
     wall_clock: Callable[[], datetime] | None = None,
 ) -> Registry[Tool]:
     """`reminders` is the store plus the owner's wall clock; without it there are no reminders.
@@ -112,6 +115,7 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
     `lists` is the shopping and to-do lists; without it, no list tools.
     `actions` is the store of scheduled device actions plus the clock; without it, none.
     `push` is the owner's phone; without it, no `notify_phone`.
+    `health` is the exam source (Saúde app); without it, no health tools.
     `wall_clock` is the owner's clock for the money tools; defaults to the reminders' clock."""
     known = known or KnownUris()
     money_clock = wall_clock or (reminders[1] if reminders else lambda: datetime.now(UTC))
@@ -181,6 +185,8 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
         tools += (GetWeather(*weather), ShowWeather(*weather))
     if push is not None:
         tools += (NotifyPhone(push),)
+    if health is not None:
+        tools += (HealthExam(health), HealthAlerts(health))
     if lynus is not None:
         tools += (StartLynus(lynus), LynusStatus(lynus))
     for tool in tools:

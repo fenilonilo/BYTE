@@ -105,6 +105,9 @@ class Settings(BaseSettings):
     ntfy_url: str | None = None
     ntfy_token: SecretStr | None = None
     push_after_seconds: float = Field(default=60.0, ge=0)
+    # Saúde app (docs/jarvis/saude.md): exam results, read only. Unset URL: no health tools.
+    saude_url: str | None = None
+    saude_password: SecretStr | None = None
     # Weather (Spec 6): the home city, "Cidade, UF". Open-Meteo needs no key.
     weather_home: str = "Goiânia, GO"
     # Projects (Spec 4): name -> folder + Markdown docs to index. Empty: the feature is off.

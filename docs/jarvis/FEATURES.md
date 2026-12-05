@@ -51,6 +51,12 @@ Tudo continua rodando no servidor e acessível pelo Tailscale. Os arquivos novos
   O briefing cita as contas que vencem nos próximos 3 dias. Configuração: `docs/jarvis/finflow.md`.
   Sem `BYTE_FINFLOW_MCP_URL`, continua em memória.
 
+## Saúde (exames)
+
+- "Como está meu colesterol?", "algum exame fora da referência?": o Byte lê o app Saúde (só
+  leitura) e responde o último valor, a faixa do laudo e a tendência desde o anterior. Sem
+  `BYTE_SAUDE_URL` as ferramentas não existem. Configuração: `docs/jarvis/saude.md`.
+
 ## Economia de tokens
 
 - **Atalho local** (`BYTE_FAST_PATH=true`): no chat, frases curtas rodam sem chamar o modelo —

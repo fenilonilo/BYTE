@@ -1,0 +1,15 @@
+# Opt-in: lets Byte read the Saude app (exam results). Enable with, in .env:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.saude.yml
+# Needs Saude running (project "saude") so the external network exists.
+services:
+  api:
+    networks:
+      - default
+      - saude
+    environment:
+      BYTE_SAUDE_URL: http://saude:8100
+
+networks:
+  saude:
+    name: saude_default
+    external: true
