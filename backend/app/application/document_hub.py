@@ -86,7 +86,14 @@ class DocumentHub:
         # the id is deterministic: a repeat after a crash replaces, never doubles
         if doc.id not in self._put:
             await self._reminders.put(
-                Reminder(f"doc-{doc.id}", text, now, ReminderKind.REMINDER, now + NOTICE_VALID_FOR)
+                Reminder(
+                    f"doc-{doc.id}",
+                    text,
+                    now,
+                    ReminderKind.REMINDER,
+                    now + NOTICE_VALID_FOR,
+                    phone_fallback=False,  # the phone already gets this hub's own push
+                )
             )
             self._put.add(doc.id)
         # marked before the push: a failed mark retries without ever texting twice

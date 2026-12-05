@@ -285,3 +285,20 @@ async def test_pushed_calendar_warning_is_not_recreated(tmp_path: Path) -> None:
     await h.hub.sync_calendar(at + DELAY)
     await h.hub.tick(at + DELAY * 2)
     assert len(phone.sent) == 1
+
+
+@pytest.mark.unit
+async def test_reminder_without_phone_fallback_waits_for_the_device(tmp_path: Path) -> None:
+    phone = RecordingPush()
+    h = Harness(tmp_path, phone=phone)
+    await h.store.put(
+        Reminder("d1", "documento pronto", NOW, ReminderKind.REMINDER, phone_fallback=False)
+    )
+    await h.hub.tick(NOW + DELAY)
+    await h.hub.tick(NOW + DELAY * 3)
+    assert phone.sent == []
+    assert await h.ids() == ["d1"]
+    device = Device()
+    h.hub.attach(device)
+    await h.hub.tick(NOW + DELAY * 3)
+    assert [g[0] for g in device.got] == ["d1"]

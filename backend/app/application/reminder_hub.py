@@ -79,6 +79,7 @@ class ReminderHub:
                 self._log.info("reminders.sent", reminder_id=reminder.id)
             elif (
                 self._phone is not None
+                and reminder.phone_fallback
                 # a device that got it is still playing it (an alarm rings until stopped)
                 and reminder.id not in self._sent
                 and reminder.at + self._push_after <= now

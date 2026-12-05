@@ -31,6 +31,7 @@ class Reminder:
     at: datetime
     kind: ReminderKind
     expires_at: datetime | None = None
+    phone_fallback: bool = True  # False: wait for a voice device, never text the phone
 
     def is_due(self, now: datetime) -> bool:
         return self.at <= now

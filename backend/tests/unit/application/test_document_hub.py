@@ -5,8 +5,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from app.adapters.files.json_reminder_store import JsonReminderStore
+from app.adapters.memory.in_memory_calendar import InMemoryCalendar
 from app.adapters.memory.in_memory_documents import InMemoryDocuments
+from app.adapters.memory.silent_speech import SilentSpeech
 from app.application.document_hub import DocumentHub, DocumentsListener, run_document_hub
+from app.application.reminder_hub import ReminderHub
 from app.domain.documents import DocumentJob, DocumentStatus
 from app.domain.exceptions import DocumentError
 from app.domain.reminders import Reminder, ReminderKind
@@ -15,6 +19,8 @@ from tests.fakes.logger import RecordingLogger
 from tests.fakes.push import RecordingPush
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from app.domain.documents import Document
 
 pytestmark = pytest.mark.unit
@@ -79,6 +85,7 @@ async def test_ready_is_announced_once() -> None:
             NOW,
             ReminderKind.REMINDER,
             NOW + timedelta(hours=2),
+            phone_fallback=False,
         )
     }
     assert push.sent == [("Documento pronto", "O documento Relatório está pronto.", "default")]
@@ -190,3 +197,17 @@ async def test_reminder_put_once_while_mark_keeps_failing() -> None:
     for _ in range(2):
         await hub.tick()
         assert reminders.items == {}
+
+
+async def test_one_phone_push_per_document_with_the_reminder_hub(tmp_path: Path) -> None:
+    store, push = await _store(DocumentStatus.READY), RecordingPush()
+    reminders = JsonReminderStore(tmp_path / "r.json")
+    docs = DocumentHub(store, reminders, push, lambda: NOW)
+    voice = ReminderHub(
+        reminders, SilentSpeech(), InMemoryCalendar(), RecordingLogger(), phone=push
+    )
+    await docs.tick()
+    for minutes in (0, 1, 2, 30):
+        await voice.tick(NOW + timedelta(minutes=minutes))
+    assert push.sent == [("Documento pronto", "O documento Relatório está pronto.", "default")]
+    assert [r.id for r in await reminders.all()] == [f"doc-{DOC}"]
