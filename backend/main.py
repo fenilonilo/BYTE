@@ -17,6 +17,7 @@ from app.adapters.logging.structlog_logger import configure_logging
 from app.api.control import router as control_router
 from app.api.deps import (
     get_action_scheduler,
+    get_block_alert_runner,
     get_briefing,
     get_briefing_schedule,
     get_calendar,
@@ -51,6 +52,7 @@ from app.api.router import router
 from app.api.session import router as session_router
 from app.api.terminal import router as terminal_router
 from app.api.web import mount_web
+from app.application.block_alerts import run_block_alerts
 from app.application.briefing import run_briefing
 from app.application.knowledge_indexer import run_indexer
 from app.application.routine_nudge import run_routine_nudge
@@ -79,7 +81,7 @@ def _migration(settings: Settings) -> Callable[[], Awaitable[None]] | None:
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:  # noqa: PLR0912 - one branch per loop
     settings = get_settings()  # a bad config stops the boot here, not at the first request
     configure_logging(settings.log_level, json=not sys.stdout.isatty())
     if settings.web:
@@ -127,6 +129,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
                 )
             )
         )
+    if (block_alerts := get_block_alert_runner()) is not None:
+        background.append(asyncio.create_task(run_block_alerts(block_alerts, get_logger())))
     if (indexer := get_indexer()) is not None:
         background.append(
             asyncio.create_task(

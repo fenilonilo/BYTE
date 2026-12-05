@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, SecretStr, ValidationError, field_validat
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.domain.exceptions import ConfigError
+from app.domain.plans import parse_block_alerts
 from app.domain.projects import PROJECT_NAME_PATTERN, Project, is_inside
 
 MIN_TOKEN_LENGTH = 32
@@ -98,6 +99,10 @@ class Settings(BaseSettings):
     notion_sync_hours: float = Field(default=6.0, gt=0)
     # Spoken at this local time if tasks are still Planejada today ("21:45"); unset: off.
     routine_nudge_time: time | None = None
+    # Day-by-day plans (Go, running) kept as Markdown in this folder; unset or missing: off.
+    plans_dir: str = ""
+    # Spoken before a block: "go@18:55@0-4,corrida@17:55@0,2,4" (front@HH:MM@weekdays).
+    block_alerts: str = ""
     # Daily briefing spoken through the reminder pipeline at this local time ("07:30"); unset: off.
     owner_name: str = ""
     briefing_time: time | None = None
@@ -144,6 +149,12 @@ class Settings(BaseSettings):
     def _briefing_days_are_weekdays(cls, value: str) -> str:
         if not all(d.strip() in tuple("0123456") for d in value.split(",")):
             raise ValueError("must be weekday numbers 0-6, comma separated")
+        return value
+
+    @field_validator("block_alerts")
+    @classmethod
+    def _block_alerts_parse(cls, value: str) -> str:
+        parse_block_alerts(value)
         return value
 
     def briefing_day_set(self) -> frozenset[int]:

@@ -1,0 +1,10 @@
+# Opt-in: lets Byte read (and, on confirmation, edit) the Go and running day plans. Enable with:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.organizacao.yml
+# BYTE_ORGANIZACAO_HOST is the folder on the server (default ~/Projetos/Organizacao). It is
+# mounted read-write because update_card writes the plan and a timestamped .bak beside it.
+services:
+  api:
+    volumes:
+      - ${BYTE_ORGANIZACAO_HOST:-~/Projetos/Organizacao}:/organizacao
+    environment:
+      BYTE_PLANS_DIR: /organizacao

@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 from fastapi import Depends
 from openai import AsyncOpenAI
 
+from app.adapters.files.file_plans import FilePlans
 from app.adapters.files.json_actions import JsonActionStore
 from app.adapters.files.json_conversation_store import JsonConversationStore
 from app.adapters.files.json_device_grants import JsonDeviceGrantStore
@@ -36,6 +37,7 @@ from app.adapters.ntfy.ntfy_push import NtfyPush
 from app.adapters.openai.chat_model import OpenAIChatModel
 from app.adapters.openai.live_session import OpenAILiveSessionAdapter
 from app.api.live_slot import LiveSlot
+from app.application.block_alerts import BlockAlerts
 from app.application.briefing import Briefing, BriefingSchedule
 from app.application.claude_bridge import ClaudeBridge
 from app.application.device_auth import DeviceAuth
@@ -58,6 +60,7 @@ from app.application.weather_display import WeatherDisplay
 from app.config import Settings, load_settings
 from app.domain.briefing import bills_line
 from app.domain.exceptions import ConfigError, SpeechError
+from app.domain.plans import BlockAlert, parse_block_alerts
 from app.domain.projects import Project
 
 if TYPE_CHECKING:
@@ -81,6 +84,7 @@ if TYPE_CHECKING:
     from app.ports.logger import LoggerPort
     from app.ports.memory import MemoryStorePort
     from app.ports.music import MusicPort
+    from app.ports.plans import PlansPort
     from app.ports.reminders import ReminderStorePort
     from app.ports.routine_writer import RoutineWriterPort
     from app.ports.scenes import ScenesPort
@@ -270,6 +274,22 @@ def get_speech() -> SpeechPort:
         # a voice file left behind must not stop the boot: reminders still arrive as a beep
         get_logger().warning("speech.unavailable", reason="piper_load_failed")
         return SilentSpeech()
+
+
+@lru_cache
+def get_plans() -> PlansPort | None:
+    """The owner's Go/running plans; off unless BYTE_PLANS_DIR points at an existing folder."""
+    folder = get_settings().plans_dir
+    if not folder:
+        return None
+    if not Path(folder).is_dir():
+        get_logger().warning("plans.unavailable", reason="no_directory")
+        return None
+    return FilePlans(Path(folder), get_wall_clock())
+
+
+def get_block_alerts() -> tuple[BlockAlert, ...]:
+    return parse_block_alerts(get_settings().block_alerts) if get_plans() else ()
 
 
 @lru_cache
@@ -547,6 +567,7 @@ def get_tools() -> Registry[Tool]:
         lists=get_lists(),
         actions=(get_action_store(), get_wall_clock()),
         push=get_push(),
+        plans=get_plans(),
     )
 
 
@@ -557,6 +578,22 @@ def get_runner() -> ToolRunner:
         get_pending(),
         get_logger(),
         tool_timeout=get_settings().tool_timeout_seconds,
+    )
+
+
+@lru_cache
+def get_block_alert_runner() -> BlockAlerts | None:
+    plans = get_plans()
+    if plans is None or not (alerts := get_block_alerts()):
+        return None
+    return BlockAlerts(
+        alerts,
+        plans,
+        get_reminder_store(),
+        get_wall_clock(),
+        get_logger(),
+        scenes=get_scenes(),
+        runner=get_runner(),
     )
 
 
