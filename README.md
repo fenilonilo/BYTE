@@ -44,6 +44,11 @@ panel trades it for a device session (refresh token in `localStorage`, renewed o
 180 days idle; access tokens of 1 h in memory) and never stores the master token. Sign-out
 revokes that device. The API accepts any origin: the guard is the bearer token.
 
+Or as a container that starts with Docker on that device (never on the server):
+`cd frontend && docker compose up -d --build`, then `http://localhost:5500/`. It talks to
+`BYTE_SERVER` (default: the Tailscale address; set it in the shell or a `frontend/.env`), only
+listens on `127.0.0.1`, and restarts with Docker (`restart: unless-stopped`).
+
 ### Open it to the house (phones, ESP32)
 
 Give the server a fixed DHCP reservation, then in `.env`:
