@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from abc import ABC, abstractmethod
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from app.domain.documents import DocumentStatus
+from app.domain.exceptions import DocumentError
 from app.domain.reminders import Reminder, ReminderKind
 
 if TYPE_CHECKING:
@@ -39,11 +41,13 @@ class DocumentHub:
         reminders: ReminderStorePort,
         push: PushPort | None,
         clock: Callable[[], datetime],
+        log: LoggerPort | None = None,
     ) -> None:
         self._store = store
         self._reminders = reminders
         self._push = push
         self._clock = clock
+        self._log = log
         self._listeners: list[DocumentsListener] = []
         self._seen: frozenset[tuple[str, DocumentStatus]] = frozenset()
 
@@ -58,12 +62,17 @@ class DocumentHub:
         docs = await self._store.all()
         for doc in docs:
             if doc.status in (DocumentStatus.READY, DocumentStatus.FAILED) and not doc.announced:
-                await self._announce(doc)
+                try:
+                    await self._announce(doc)
+                except DocumentError as exc:  # one poisoned document must not block the rest
+                    if self._log is not None:
+                        self._log.error("documents.failed", id=doc.id, error=type(exc).__name__)
         seen = frozenset((d.id, d.status) for d in docs)
         if seen != self._seen:
             self._seen = seen
             for listener in tuple(self._listeners):
-                await listener.changed()
+                with contextlib.suppress(Exception):
+                    await listener.changed()
 
     async def _announce(self, doc: Document) -> None:
         ready = doc.status is DocumentStatus.READY
@@ -77,11 +86,12 @@ class DocumentHub:
         await self._reminders.put(
             Reminder(f"doc-{doc.id}", text, now, ReminderKind.REMINDER, now + NOTICE_VALID_FOR)
         )
+        # marked before the push: a failed mark retries without ever texting twice
+        await self._store.mark_announced(doc.id)
         if self._push is not None:
             await self._push.send(
                 "Documento pronto" if ready else "Documento falhou", text, "default"
             )
-        await self._store.mark_announced(doc.id)
 
 
 async def run_document_hub(

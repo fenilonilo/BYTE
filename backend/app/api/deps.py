@@ -650,7 +650,7 @@ def get_documents() -> DocumentStorePort | None:
 def get_document_hub() -> DocumentHub | None:
     if (store := get_documents()) is None:
         return None
-    return DocumentHub(store, get_reminder_store(), get_push(), get_wall_clock())
+    return DocumentHub(store, get_reminder_store(), get_push(), get_wall_clock(), get_logger())
 
 
 @lru_cache

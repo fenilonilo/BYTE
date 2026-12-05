@@ -145,3 +145,34 @@ async def test_loop_survives_a_broken_store() -> None:
         await run_document_hub(hub, log, sleep=sleep)
     assert naps == [10.0, 10.0]
     assert log.names() == ["documents.failed", "documents.failed"]
+
+
+class _PoisonedMark(InMemoryDocuments):
+    async def mark_announced(self, doc_id: str) -> None:
+        if doc_id == DOC:
+            raise DocumentError("meta unwritable")
+        await super().mark_announced(doc_id)
+
+
+class _Raising(Listener):
+    async def changed(self) -> None:
+        raise RuntimeError("socket gone")
+
+
+async def test_failed_mark_does_not_push_or_block_others() -> None:
+    other = "ba9876543210"
+    store, push, log = _PoisonedMark(), RecordingPush(), RecordingLogger()
+    for doc_id, title in ((DOC, "Ruim"), (other, "Bom")):
+        await store.submit(DocumentJob(doc_id, title, "x", "", NOW))
+        store.set_status(doc_id, DocumentStatus.READY)
+    reminders = Reminders()
+    hub = DocumentHub(store, reminders, push, lambda: NOW, log)
+    listener = Listener()
+    hub.attach(_Raising())
+    hub.attach(listener)
+    await hub.tick()
+    assert push.sent == [("Documento pronto", "O documento Bom está pronto.", "default")]
+    assert listener.calls == 1
+    assert log.names() == ["documents.failed"]
+    await hub.tick()
+    assert len(push.sent) == 1
