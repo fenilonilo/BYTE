@@ -145,6 +145,18 @@ class WeatherUnavailableError(WeatherError):
     """Raised when the weather service fails or returns something unreadable."""
 
 
+class HealthError(DomainError):
+    """Raised when the exam source fails or has no such exam."""
+
+
+class UnknownExamError(HealthError):
+    """Raised when the name matches no analyte, or several; the message says which."""
+
+
+class HealthUnavailableError(HealthError):
+    """Raised when the exam service fails or returns something unreadable."""
+
+
 def failure_reason(exc: BaseException) -> str:
     """Short, content-free category for logs: guard, offline, validation or upstream."""
     # ponytail: domain validators raise plain LightError/MusicError, so those read as upstream
@@ -165,7 +177,8 @@ def failure_reason(exc: BaseException) -> str:
         | UnknownLightDeviceError
         | UnknownClimateDeviceError
         | UnknownMusicDeviceError
-        | UnknownProjectError,
+        | UnknownProjectError
+        | UnknownExamError,
     ):
         return "validation"
     return "upstream"

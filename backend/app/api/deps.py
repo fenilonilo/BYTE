@@ -35,6 +35,7 @@ from app.adapters.notion.notion_routine import NotionRoutine
 from app.adapters.ntfy.ntfy_push import NtfyPush
 from app.adapters.openai.chat_model import OpenAIChatModel
 from app.adapters.openai.live_session import OpenAILiveSessionAdapter
+from app.adapters.saude.saude_health import SaudeHealth
 from app.api.live_slot import LiveSlot
 from app.application.briefing import Briefing, BriefingSchedule
 from app.application.claude_bridge import ClaudeBridge
@@ -74,6 +75,7 @@ if TYPE_CHECKING:
     from app.ports.conversation_store import ConversationStorePort
     from app.ports.embedder import EmbedderPort
     from app.ports.expenses import ExpensesPort
+    from app.ports.health import HealthPort
     from app.ports.knowledge import KnowledgeStorePort
     from app.ports.light import LightPort
     from app.ports.lists import TaskListsPort
@@ -279,6 +281,15 @@ def get_push() -> NtfyPush | None:
     if not s.ntfy_url:
         return None
     return NtfyPush(s.ntfy_url, s.ntfy_token.get_secret_value() if s.ntfy_token else None)
+
+
+@lru_cache
+def get_health() -> HealthPort | None:
+    """The owner's exams from the Saúde app; off without the URL and the password."""
+    s = get_settings()
+    if not s.saude_url or s.saude_password is None:
+        return None
+    return SaudeHealth(s.saude_url, s.saude_password.get_secret_value())
 
 
 @lru_cache
@@ -547,6 +558,7 @@ def get_tools() -> Registry[Tool]:
         lists=get_lists(),
         actions=(get_action_store(), get_wall_clock()),
         push=get_push(),
+        health=get_health(),
     )
 
 
