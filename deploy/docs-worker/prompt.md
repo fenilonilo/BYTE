@@ -15,6 +15,7 @@ entrada: um título, o que o documento deve conter e, às vezes, um anexo.
 - Estilo de impressão: um bloco `@media print` com `@page { size: A4; margin: 15mm; }`, sem
   cortar tabelas e figuras no meio, com cores de fundo preservadas.
 - Links de fontes com `href` completo (abrem numa nova aba fora do documento).
+- Links internos (`href="#secao"`) sempre com `target="_self"`: o leitor abre os outros links fora.
 
 ## Como trabalhar
 
