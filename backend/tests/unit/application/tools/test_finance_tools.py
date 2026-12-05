@@ -67,6 +67,12 @@ async def test_summary_of_another_month_and_a_bad_month(ledger: InMemoryExpenses
         await tool.execute({"month": 13}, "k")
 
 
+async def test_a_later_month_is_last_years(ledger: InMemoryExpenses) -> None:
+    await ledger.add_expense("d", 5000, "Mercado", "feira", date(2026, 12, 2))
+    tool = FinanceSummary(ledger, lambda: datetime(2027, 1, 10, tzinfo=UTC))
+    assert "maiores: Mercado R$ 50,00" in await tool.execute({"month": 12}, "k")
+
+
 async def test_pending_bills_are_sorted_by_due_date(ledger: InMemoryExpenses) -> None:
     text = await PendingBills(ledger, CLOCK).execute({}, "k")
     assert text == "Internet R$ 99,90 dia 5; Unimed R$ 380,00 dia 12; Unimed odonto R$ 45,00 dia 20"

@@ -118,7 +118,8 @@ class FinanceSummary(Tool):
         month = opt_int(args, "month") or today.month
         if not 1 <= month <= MONTHS_IN_YEAR:
             raise ToolArgumentError("month deve estar entre 1 e 12")
-        s = await self._expenses.summary(today.year, month)
+        # a month later than this one was last year's: "resumo de dezembro" asked in January
+        s = await self._expenses.summary(today.year - (month > today.month), month)
         text = (
             f"{MONTHS[month - 1].capitalize()}: entrou {brl(s.income_cents)}, "
             f"saiu {brl(s.expense_cents)}, saldo {brl(s.balance_cents)}"
