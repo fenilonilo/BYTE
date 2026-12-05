@@ -26,6 +26,7 @@ routes. Never send raw device or spreadsheet ids; an unknown name is `422`.
 | `GET /finance/expenses?year=2026&month=10` | `{expenses: Expense[], total_cents: int}` |
 | `GET /weather` | `{is_home, home: {name, region, country, label}\|null, forecast: Forecast\|null, home_now: Current\|null, errors: string[]}`. `forecast` is the city the panel shows (home unless the owner asked Byte to show another); `home_now` is the home city's current weather, for the bar chip. Each fails on its own: `null` plus `"forecast"` / `"home"` in `errors`, still 200. |
 | `GET /actions` | `{actions: [{id, tool, label, at, repeat}]}`, soonest first. Scheduled device actions (`repeat`: `none`, `daily`, `weekdays`, `weekends`); the model creates them with `schedule_action`, code fires them with no model call. |
+| `GET /weekly-report` | `{text}`: the spoken week summary (Notion task counts and streak, running, money, next Monday), composed in code, no model call. |
 | `GET /briefing` | `{text}`: the spoken day summary (greeting, weather, agenda, reminders, Notion tasks), composed in code, no model call. Parts that fail are left out. |
 | `GET /memories` | `{memories: [{id, text, created_at}]}`, newest first: the facts Byte remembers about the owner (`BYTE_MEMORY_PATH`). |
 | `GET /lists` | `{lists: [{title, items: [{id, title}]}]}`: every Google Tasks list with its open items (in-memory "compras" and "tarefas" without Google credentials). |

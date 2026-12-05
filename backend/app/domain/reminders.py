@@ -16,6 +16,7 @@ NUDGE_PREFIX = "nudge-"
 ACTION_PREFIX = "act-"
 BLOCK_PREFIX = "block-"
 SAY_PREFIX = "say-"
+WEEK_PREFIX = "week-"
 
 
 class ReminderKind(StrEnum):
@@ -52,6 +53,7 @@ class Reminder:
                 NUDGE_PREFIX,
                 BLOCK_PREFIX,
                 SAY_PREFIX,
+                WEEK_PREFIX,
             )
         )
 

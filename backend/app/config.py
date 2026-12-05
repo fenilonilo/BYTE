@@ -11,6 +11,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from app.domain.exceptions import ConfigError
 from app.domain.plans import parse_block_alerts
 from app.domain.projects import PROJECT_NAME_PATTERN, Project, is_inside
+from app.domain.weekly import parse_weekly_report
 
 MIN_TOKEN_LENGTH = 32
 
@@ -107,6 +108,8 @@ class Settings(BaseSettings):
     owner_name: str = ""
     briefing_time: time | None = None
     briefing_days: str = "0,1,2,3,4,5,6"  # Monday = 0
+    # Spoken weekly report: weekday@HH:MM (Sunday = 6, "6@15:45"); empty: off.
+    weekly_report: str = ""
     piper_model: str | None = None
     # Phone notifications through a self-hosted ntfy (docs/jarvis/ntfy.md); unset URL: off.
     ntfy_url: str | None = None
@@ -158,6 +161,12 @@ class Settings(BaseSettings):
     @classmethod
     def _block_alerts_parse(cls, value: str) -> str:
         parse_block_alerts(value)
+        return value
+
+    @field_validator("weekly_report")
+    @classmethod
+    def _weekly_report_parses(cls, value: str) -> str:
+        parse_weekly_report(value)
         return value
 
     def briefing_day_set(self) -> frozenset[int]:

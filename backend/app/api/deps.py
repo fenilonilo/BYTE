@@ -58,11 +58,13 @@ from app.application.tools.music import KnownUris
 from app.application.use_cases.process_chat_message import ProcessChatMessage
 from app.application.use_cases.run_live_session import LiveLimits, RunLiveSession
 from app.application.weather_display import WeatherDisplay
+from app.application.weekly_report import WeeklyReport
 from app.config import Settings, load_settings
 from app.domain.briefing import bills_line
 from app.domain.exceptions import ConfigError, SpeechError
 from app.domain.plans import BlockAlert, parse_block_alerts
 from app.domain.projects import Project
+from app.domain.weekly import WeeklySchedule, parse_weekly_report
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -537,6 +539,15 @@ def get_briefing() -> Briefing:
     )
 
 
+@lru_cache
+def get_weekly_report() -> WeeklyReport:
+    return WeeklyReport(get_notion(), get_expenses(), get_wall_clock())
+
+
+def get_weekly_schedule() -> WeeklySchedule | None:
+    return parse_weekly_report(get_settings().weekly_report)
+
+
 def get_routine_nudge_time() -> dt.time | None:
     """When the evening nudge runs; off unless Notion is configured and the time is set."""
     s = get_settings()
@@ -580,6 +591,7 @@ def get_tools() -> Registry[Tool]:
         push=get_push(),
         health=get_health(),
         plans=get_plans(),
+        weekly=get_weekly_report(),
     )
 
 
