@@ -1,5 +1,6 @@
 import { api, MOCK, signIn as signInDevice, signedIn, token } from './api.js';
 import * as art from './art.js';
+import { STATUS_WORD, chipView, reasons, split, withReason } from './diagnostics.js';
 import { IDLE_WARN_SECONDS, createVoice } from './live.js';
 import { createSphere } from './sphere.js';
 import { connectProjectTerm, paneView } from './project-term.js';
@@ -84,7 +85,7 @@ const tzOffset = () => {
 };
 const temp = (t) => t.toLocaleString('pt-BR', { minimumFractionDigits: t % 1 ? 1 : 0, maximumFractionDigits: 1 });
 
-const state = { lights: null, climates: null, music: null, devices: null, reminders: null, conversationId: null, since: 0 };
+const state = { diag: {}, lights: null, climates: null, music: null, devices: null, reminders: null, conversationId: null, since: 0 };
 // ---------------------------------------------------------------- terminal
 
 const hm = (d) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -360,7 +361,7 @@ function lightRow(l) {
 
 function renderLights() {
   const list = $('#lights-list');
-  if (state.lights === null) return list.replaceChildren(sectionError('Luzes indisponíveis agora.', () => refreshAll('lights')));
+  if (state.lights === null) return list.replaceChildren(sectionError(withReason('Luzes indisponíveis agora.', state.diag.lights), () => refreshAll('lights')));
   if (!state.lights.length) return list.replaceChildren(empty('Nenhuma luz configurada.', 'Adicione as lâmpadas na configuração do servidor.'));
   const was = looks(list, '.lamp', 'on');
   const focused = list.contains(document.activeElement) && document.activeElement.dataset.key;
@@ -445,7 +446,7 @@ function climateBlock(c) {
 
 function renderClimate() {
   const box = $('#climate-list');
-  if (state.climates === null) return box.replaceChildren(sectionError('Ar-condicionado indisponível agora.', () => refreshAll('climate')));
+  if (state.climates === null) return box.replaceChildren(sectionError(withReason('Ar-condicionado indisponível agora.', state.diag.climate), () => refreshAll('climate')));
   if (!state.climates.length) return box.replaceChildren(empty('Nenhum ar-condicionado configurado.', 'Configure o LG ThinQ no servidor.'));
   const was = looks(box, '.ac', 'on');
   box.replaceChildren(...state.climates.map(climateBlock));
@@ -459,7 +460,7 @@ function renderMusic() {
   const m = state.music;
   const deck = $('#deck');
   deck.hidden = m === null;
-  if (m === null) return box.replaceChildren(sectionError('Spotify indisponível agora.', () => refreshAll('music')));
+  if (m === null) return box.replaceChildren(sectionError(withReason('Spotify indisponível agora.', state.diag.music), () => refreshAll('music')));
   // The deck is never rebuilt, so the record keeps its angle between state reads.
   deck.classList.toggle('playing', m.playing);
   deck.setAttribute('aria-label', m.playing ? 'Pausar' : 'Tocar');
@@ -1080,21 +1081,53 @@ async function loadWeather(quiet = false) {
   } catch (err) {
     if (err.status === 401) return handleError('weather', err);
     if (!quiet) note('weather', 'Não consegui ler o tempo.', true);
-    if (!state.weather) $('#wx-body').replaceChildren(sectionError('Previsão indisponível agora.', () => loadWeather()));
+    if (!state.weather) $('#wx-body').replaceChildren(sectionError(withReason('Previsão indisponível agora.', state.diag.weather), () => loadWeather()));
   }
 }
 
-// Servidor chip: the host health snapshot; hidden when the server has none (404) or is unreachable.
-async function loadServer() {
+// Diagnóstico: what works, what is partial, what is broken or off. Feeds the header chip, the
+// Configurações section and the reason shown by a section that is unavailable.
+const DIAG_ICON = {
+  ok: 'M3 8.5l3.2 3.2L13 4.8', off: 'M3.5 8h9',
+  degraded: 'M8 2.5 14 13H2zM8 6.5v3M8 11.2v.1', error: 'M4 4l8 8M12 4l-8 8',
+};
+const diagRow = (item) => h('li', { class: `diag-row ${item.status}` },
+  h('span', { class: 'diag-status' }, svg(DIAG_ICON[item.status]), STATUS_WORD[item.status]),
+  h('div', { style: 'min-width:0' },
+    h('div', { class: 'row-title' }, item.label),
+    item.reason ? h('div', { class: 'row-meta' }, item.reason) : null,
+    item.hint && item.status !== 'ok' ? h('code', { class: 'diag-hint' }, item.hint) : null));
+
+function renderDiagnostics(report) {
+  const { shown, off } = split(report.items);
+  $('#diag-list').replaceChildren(...shown.map(diagRow));
+  $('#diag-off').hidden = !off.length;
+  $('#diag-off-title').textContent = `Desligados (${off.length})`;
+  $('#diag-off-list').replaceChildren(...off.map(diagRow));
+  const at = new Date(report.checked_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  $('#diag-when').textContent = `Verificado às ${at}`;
+}
+
+async function loadDiagnostics(refresh = false) {
   const chip = $('#srv-chip');
+  const button = $('#diag-refresh');
+  button.disabled = true;
   try {
-    const s = await api.server();
+    const report = await api.diagnostics(refresh);
+    state.diag = reasons(report.items);
+    renderDiagnostics(report);
+    const view = chipView(report.items);
     chip.hidden = false;
-    chip.classList.toggle('bad', !s.ok);
-    chip.textContent = s.ok ? 'Servidor ok' : `Servidor: ${s.problems.length} problema${s.problems.length > 1 ? 's' : ''}`;
-    chip.title = s.summary;
+    chip.classList.toggle('bad', !view.ok);
+    chip.textContent = view.text;
+    chip.title = view.title;
   } catch {
     chip.hidden = true;
+    if (!$('#diag-list').children.length) {
+      $('#diag-list').replaceChildren(h('li', {}, sectionError('Não consegui ler o diagnóstico.', () => loadDiagnostics(true))));
+    }
+  } finally {
+    button.disabled = false;
   }
 }
 
@@ -1162,7 +1195,7 @@ function renderWeather(quiet = false) {
   back.hidden = w.is_home;
   back.textContent = `voltar para ${homeCity || 'casa'}`;
   const box = $('#wx-body');
-  if (!f) return box.replaceChildren(sectionError('Previsão indisponível agora.', () => loadWeather()));
+  if (!f) return box.replaceChildren(sectionError(withReason('Previsão indisponível agora.', state.diag.weather), () => loadWeather()));
   box.replaceChildren(weatherNow(f.current), weatherHours(f.hours), weatherDays(f.days, quiet));
 }
 
@@ -1500,6 +1533,10 @@ function wipePanel() {
   state.weather = null;
   $('#wx-chip').hidden = true;
   $('#srv-chip').hidden = true;
+  state.diag = {};
+  $('#diag-list').replaceChildren();
+  $('#diag-off').hidden = true;
+  $('#diag-when').textContent = '';
   $('#wx-body').replaceChildren();
   $('#wx-place').textContent = '';
   $('#wx-home').hidden = true;
@@ -1608,7 +1645,7 @@ function enter(initial) {
   loadFinance();
   loadHealth();
   loadWeather();
-  loadServer();
+  loadDiagnostics();
   armStoredWake();
   startProjectTerm();
   startPanelLink();
@@ -1633,7 +1670,7 @@ function enter(initial) {
     setInterval(() => { if (!document.hidden) loadReminders(true); }, 10_000),
     setInterval(() => { if (!document.hidden) loadToday(true); }, 60_000),
     setInterval(() => { if (!document.hidden) loadWeather(true); }, 10 * 60_000),
-    setInterval(() => { if (!document.hidden) loadServer(); }, 60_000),
+    setInterval(() => { if (!document.hidden) loadDiagnostics(); }, 60_000),
   );
 }
 
@@ -1722,6 +1759,8 @@ function wire() {
   document.querySelectorAll('.holo-act [data-go]').forEach((b) => b.addEventListener('click', () => showView(b.dataset.go, b.dataset.sec)));
   $('#next-alert').addEventListener('click', () => showView('apps'));
   $('#wx-chip').addEventListener('click', () => showView('apps'));
+  $('#srv-chip').addEventListener('click', () => showView('settings', '#sec-diag'));
+  $('#diag-refresh').addEventListener('click', () => loadDiagnostics(true));
   $('#drawer-close').addEventListener('click', () => showView('home'));
   addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && $('#app').dataset.view !== 'home' && !e.target.closest('.term-xterm')) showView('home');

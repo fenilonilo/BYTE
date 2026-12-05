@@ -96,6 +96,7 @@ export const api = {
   weatherHome: () => request('DELETE', '/weather/display'),
   briefing: () => request('GET', '/briefing'),
   server: () => request('GET', '/server'),
+  diagnostics: (refresh = false) => request('GET', '/diagnostics' + (refresh ? '?refresh=1' : '')),
   today: () => request('GET', '/today'),
   setTaskStatus: (id, status) => request('POST', `/today/tasks/${seg(id)}/status`, { status }),
   dayCard: (front) => request('GET', '/today/card' + q({ front })),
@@ -293,6 +294,18 @@ async function mockRoute(method, path, body) {
   if (method !== 'GET' && route !== '/confirm' && route !== '/messages') db.pending = null;
 
   const [head, sub] = parts;
+  if (head === 'diagnostics') {
+    const items = [
+      ['model', 'Modelo (chat e voz)', 'Núcleo', 'ok', 'chat openai, voz openai', ''],
+      ['lights', 'Luzes (Tuya)', 'Casa', 'degraded', '1 de 2 lâmpada(s) sem resposta', 'BYTE_TUYA_LIGHTS'],
+      ['notion', 'Notion', 'Agenda', 'error', 'credencial recusada (401)', 'BYTE_NOTION_TOKEN, BYTE_NOTION_ROUTINE_PAGE, BYTE_NOTION_TASKS_DB'],
+      ['health', 'Saúde', 'Dados', 'error', 'falta BYTE_SAUDE_PASSWORD', 'docs/jarvis/saude.md; BYTE_SAUDE_URL, BYTE_SAUDE_PASSWORD'],
+      ['weather', 'Clima (Open-Meteo)', 'Dados', 'ok', '', ''],
+      ['finance', 'FinFlow', 'Dados', 'off', 'não configurado', 'docs/jarvis/finflow.md'],
+      ['push', 'Notificação no celular (ntfy)', 'Núcleo', 'off', 'não configurado', 'docs/jarvis/ntfy.md; BYTE_NTFY_URL'],
+    ].map(([key, label, area, status, reason, hint]) => ({ key, label, area, status, reason, hint }));
+    return ok({ checked_at: new Date().toISOString(), ok: false, items });
+  }
   if (head === 'server') return ok({ ok: true, summary: 'Servidor ok: 12 containers rodando, disco 41%, memória 63%, backup de hoje 03:30.', problems: [] });
   if (head === 'today') {
     if (sub === 'card') {

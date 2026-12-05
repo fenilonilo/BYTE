@@ -920,7 +920,23 @@ body[data-agent="thinking"] .led, body[data-agent="speaking"] .led, body[data-ag
   border: 1px solid var(--line-2); border-radius: 18px; background: rgba(7, 18, 38, 0.55);
   color: var(--fg-2); font: 400 13px/1 var(--mono);
 }
+button.srv-chip { cursor: pointer; }
 .srv-chip.bad { color: var(--fg); border-color: var(--accent); }
+.srv-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Diagnóstico: status is an icon plus a word, never colour alone. */
+.diag-list > li { grid-template-columns: 104px minmax(0, 1fr); align-items: start; }
+.diag-status { display: inline-flex; align-items: center; gap: 6px; font: 500 12px/1 var(--mono); text-transform: uppercase; letter-spacing: 0.06em; }
+.diag-status svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.diag-row.ok .diag-status { color: var(--fg-2); }
+.diag-row.off .diag-status { color: var(--fg-3); }
+.diag-row.degraded .diag-status, .diag-row.error .diag-status { color: var(--danger); }
+.diag-row .row-title, .diag-row .row-meta { white-space: normal; }
+.diag-hint { display: block; color: var(--fg-3); font: 400 11px/1.4 var(--mono); overflow-wrap: anywhere; }
+.diag-when { margin: 0 0 6px; color: var(--fg-3); font: 400 12px/1.4 var(--mono); }
+.diag-off { margin-top: 10px; }
+.diag-off summary { cursor: pointer; color: var(--fg-2); font: 400 13px/1.6 var(--mono); }
+@media (max-width: 520px) { .diag-list > li { grid-template-columns: 1fr; } }
 
 .wx-chip {
   display: inline-flex; align-items: center; gap: 6px; flex: none;

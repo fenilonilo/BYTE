@@ -19,6 +19,7 @@ from app.application.tools.agenda import (
 )
 from app.application.tools.briefing import DailyBriefing
 from app.application.tools.climate import ListClimates, SetClimate
+from app.application.tools.diagnostics import DiagnosticsTool
 from app.application.tools.finance import (
     AddExpense,
     AddIncome,
@@ -58,6 +59,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
     from app.application.briefing import Briefing
+    from app.application.diagnostics import Diagnostics
     from app.application.lynus import Lynus
     from app.application.project_session import ProjectSession
     from app.application.tool import Tool
@@ -112,6 +114,7 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
     plans: PlansPort | None = None,
     weekly: WeeklyReport | None = None,
     host_status: HostStatusPort | None = None,
+    diagnostics: Diagnostics | None = None,
     wall_clock: Callable[[], datetime] | None = None,
 ) -> Registry[Tool]:
     """`reminders` is the store plus the owner's wall clock; without it there are no reminders.
@@ -132,6 +135,7 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
     `plans` is the Go/running day-by-day plans; it needs `reminders` for the clock.
     `weekly` is the weekly report; without it, no `weekly_report`.
     `host_status` is the server health snapshot; without it, no `server_status`.
+    `diagnostics` is the health report of every integration; without it, no `diagnostics`.
     `wall_clock` is the owner's clock for the money tools; defaults to the reminders' clock."""
     known = known or KnownUris()
     money_clock = wall_clock or (reminders[1] if reminders else lambda: datetime.now(UTC))
@@ -220,6 +224,8 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
         tools += (HealthExam(health), HealthAlerts(health))
     if host_status is not None:
         tools += (ServerStatus(host_status, money_clock),)
+    if diagnostics is not None:
+        tools += (DiagnosticsTool(diagnostics),)
     if lynus is not None:
         tools += (StartLynus(lynus), LynusStatus(lynus))
     for tool in tools:

@@ -61,6 +61,12 @@ _FIXED = tuple(
         ),
         (r"proxima( musica)?", "control_music", {"skip": "next"}, "Pronto, próxima música."),
         (r"bom dia", "daily_briefing", {}, None),
+        (
+            r"diagnostico|o que esta fora do ar|status do sistema",
+            "diagnostics",
+            {},
+            None,
+        ),
     )
 )
 _VOLUME = re.compile(r"volume (\d{1,3})")

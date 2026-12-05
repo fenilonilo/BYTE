@@ -105,6 +105,28 @@ Tudo continua rodando no servidor e acessível pelo Tailscale. Os arquivos novos
   `COMPOSE_FILE=docker-compose.yml:docker-compose.host.yml` (junte `:docker-compose.finflow.yml`
   se usar); (3) `docker compose up -d`. Os alertas precisam do ntfy configurado.
 
+## Diagnóstico
+
+- **Só o `BYTE_API_TOKEN` pode impedir o boot** (ausente ou com menos de 32 caracteres): é a
+  única guarda de um serviço que comanda aparelhos. Qualquer outra coisa degrada: variável com
+  valor inválido (`BYTE_BLOCK_ALERTS`, `BYTE_TIMEZONE`, `BYTE_FINFLOW_TIMEOUT`...) volta ao
+  padrão e vira um item de erro; chave do provedor ausente deixa só o modelo indisponível
+  (`POST /messages` responde 503 "modelo indisponível: falta BYTE_OPENAI_API_KEY", o atalho
+  local e o painel continuam; `WS /live` fecha com o motivo); extra não instalado, arquivo
+  ilegível, Postgres fora ou URL inalcançável deixam só aquele recurso ausente.
+- "Diagnóstico", "o que está fora do ar" ou "status do sistema": a ferramenta `diagnostics`
+  responde sem o modelo, por exemplo "Com problema: Notion — credencial recusada (401); Saúde —
+  falta BYTE_SAUDE_PASSWORD. Desligados: FinFlow." (até 400 caracteres).
+- Cada verificação usa só leituras baratas, tem 5 s de limite e o resultado fica 60 s em cache:
+  modelo (chaves, sem chamada paga), luzes, ar, Spotify, Google Agenda e Tasks, Notion, FinFlow,
+  Saúde, clima, voz Piper, ntfy, Postgres, pasta de planos (somente leitura = parcial), servidor,
+  e os agendamentos (resumo do dia, cobrança da noite, aviso de blocos, relatório semanal).
+  Estados: `ok`, `off` (você não configurou), `parcial` (ex.: 1 de 2 lâmpadas) e `erro`.
+- Painel: Configurações → Diagnóstico (ícone e palavra por estado, "Verificar de novo",
+  desligados recolhidos); o chip do topo mostra "Sistema ok" ou "2 problemas" e abre essa seção.
+  `GET /diagnostics?refresh=1`.
+- Celular: a cada 10 min, cada erro NOVO vai uma vez ao ntfy; `off` e `parcial` nunca avisam.
+
 ## Economia de tokens
 
 - **Atalho local** (`BYTE_FAST_PATH=true`): no chat, frases curtas rodam sem chamar o modelo —

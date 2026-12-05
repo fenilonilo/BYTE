@@ -34,6 +34,7 @@ routes. Never send raw device or spreadsheet ids; an unknown name is `422`.
 | `GET /weekly-report` | `{text}`: the spoken week summary (Notion task counts and streak, running, money, next Monday), composed in code, no model call. |
 | `GET /briefing` | `{text}`: the spoken day summary (greeting, weather, agenda, reminders, Notion tasks), composed in code, no model call. Parts that fail are left out. |
 | `GET /server` | `{ok, summary, problems: string[]}`: health of the host (containers, disks, memory, backup, Tailscale) from the snapshot `deploy/host-status` writes. `404` when `BYTE_HOST_STATUS_PATH` is unset; an unreadable or stale snapshot is `ok: false`. No model call. |
+| `GET /diagnostics?refresh=1` | `{checked_at, ok, items: [{key, label, area, status, reason, hint}]}`: one row per integration and schedule, plus one `error` row per invalid setting (`key` `config.<field>`) and per feature that could not be built at boot. `status`: `ok`, `off` (not configured on purpose), `degraded` (works partly, e.g. 1 of 2 lamps) or `error` (configured but failing). `reason` is short pt-BR, `hint` names the env vars or the doc; never a secret or a value. Checks run concurrently (5 s each), cached 60 s; `refresh=1` bypasses the cache. `ok` is false while any item is `degraded` or `error`. No model call. |
 | `GET /memories` | `{memories: [{id, text, created_at}]}`, newest first: the facts Byte remembers about the owner (`BYTE_MEMORY_PATH`). |
 | `GET /lists` | `{lists: [{title, items: [{id, title}]}]}`: every Google Tasks list with its open items (in-memory "compras" and "tarefas" without Google credentials). |
 | `POST /lists/{title}/items` | `{items: "leite, café"}` (comma or " e " separated). Adds the ones not already open; message like `compras: +leite`. Unknown list is `422`. |
@@ -120,6 +121,7 @@ is evaluated; it can only be confirmed through `/confirm`, never by re-sending t
 | 422 | invalid body/query, unknown device name or event id (`DELETE /agenda/{id}` checks it up front, nothing becomes pending), climate adjustment while the unit is off (turn it on first; a body with `power: true` plus settings is fine), tool refused (e.g. unknown music uri); `{"detail": string}` |
 | 422 (music) | Device offline / no active device, for `POST /music/play`, `/music/control` and `/music/device`: the `detail` is ready to show, in pt-BR, e.g. `BatCaverna está offline no Spotify. Abra o Spotify nele e tente de novo.` (uses `BYTE_SPOTIFY_DEVICE`; without it: `Nenhum aparelho ativo no Spotify. ...`). |
 | 500 | `{"detail": "Internal error"}` (also an upstream device/provider failing on a read) |
+| 503 | `POST /messages` with no usable model (provider key missing): `{"detail": "modelo indisponível: falta BYTE_OPENAI_API_KEY"}`. The local fast path still answers before this. `WS /live` sends `{"type":"error","code":"model_unavailable","detail"}` and closes with 1011. |
 | 504 | action timed out: `{"detail": "estado desconhecido: ..."}`. State unknown: re-read before retrying. |
 
 ## Voice (`WS /api/v1/live`)

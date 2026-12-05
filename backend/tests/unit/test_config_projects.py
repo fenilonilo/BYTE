@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING
 import pytest
 
 from app.config import load_settings
-from app.domain.exceptions import ConfigError
 from app.domain.projects import Project
 
 if TYPE_CHECKING:
@@ -47,10 +46,11 @@ def test_projects_parse_from_json_env(monkeypatch: pytest.MonkeyPatch) -> None:
         '{"A":{"path":"x","docs":["/abs.md"]}}',
     ],
 )
-def test_bad_projects_refuse_boot(bad: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_bad_projects_are_dropped_and_reported(bad: str, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BYTE_PROJECTS", bad)
-    with pytest.raises(ConfigError):
-        load_settings()
+    settings = load_settings()
+    assert settings.project_list() == ()
+    assert [i.field for i in settings.issues] == ["projects"]
 
 
 @pytest.mark.unit
