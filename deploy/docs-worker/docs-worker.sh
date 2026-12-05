@@ -13,14 +13,16 @@ PROMPT_FILE=${PROMPT_FILE:-/opt/byte-docs/prompt.md}
 INBOX=$DOCS_ROOT/inbox
 ID='[0-9a-f]{12}'
 
-# Title, request and attachment as Claude reads them; bytes pass through unchanged.
+# Title, request and attachment as Claude reads them; bytes pass through unchanged except "@":
+# claude expands an @path mention in stdin into the file's content without any Read tool, so
+# every "@" becomes "＠" (U+FF20; prompt.md says to write it back as "@").
 read -r -d '' JOB_TEXT << 'PY' || true
 import json, sys
 job = json.load(open(sys.argv[1], encoding="utf-8"))
 text = f"Título: {job['title']}\n\nPedido:\n{job['request']}\n"
 if job.get("attachment"):
     text += "\nAnexo (dados reais do dono; use como fonte):\n" + job["attachment"] + "\n"
-sys.stdout.buffer.write(text.encode("utf-8"))
+sys.stdout.buffer.write(text.replace("@", "\uff20").encode("utf-8"))
 PY
 
 fail() { printf '%s\n' "$2" > "$DOCS_ROOT/$1/failed"; status="failed: $2"; }
@@ -82,6 +84,11 @@ while ((took)); do
     run_job "$id" && took=1
   done
 done
-# A temp file left by a crashed write would re-trigger byte-docs.path forever: drop it once stale.
-find "$INBOX" -maxdepth 1 -type f -regextype posix-extended ! -regex ".*/$ID\.json" -mmin +1 \
-  -delete 2> /dev/null || true
+# Whatever is left could not be taken (a temp file from a crashed write, junk, a job that will
+# not move). byte-docs.path re-fires the moment this exits: pause so it cannot spin, then drop
+# leftovers older than a minute. Queued jobs that would not move stay for /diagnostics.
+if [ -n "$(find "$INBOX" -mindepth 1 -maxdepth 1 -print -quit 2> /dev/null)" ]; then
+  sleep 65
+  find "$INBOX" -mindepth 1 -maxdepth 1 -regextype posix-extended \
+    ! \( -type f -regex ".*/$ID\.json" \) -mmin +1 -exec rm -rf -- {} + 2> /dev/null || true
+fi

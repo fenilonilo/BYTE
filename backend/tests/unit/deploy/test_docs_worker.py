@@ -44,16 +44,30 @@ class Rig:
         path.chmod(0o755)
         return path
 
-    async def submit(self, doc_id: str = A, attachment: str = "", age: int = 0) -> None:
-        await self.store.submit(DocumentJob(doc_id, "História do Brasil", REQUEST, attachment, NOW))
+    async def submit(
+        self,
+        doc_id: str = A,
+        attachment: str = "",
+        age: int = 0,
+        title: str = "História do Brasil",
+        request: str = REQUEST,
+    ) -> None:
+        await self.store.submit(DocumentJob(doc_id, title, request, attachment, NOW))
         stamp = 1_700_000_000 - age
         os.utime(self.root / "inbox" / f"{doc_id}.json", (stamp, stamp))
 
     def run(
-        self, claude: str = CLAUDE_WRITES, render: str = COPY_PDF, timeout: str = "20s"
+        self,
+        claude: str = CLAUDE_WRITES,
+        render: str = COPY_PDF,
+        timeout: str = "20s",
+        stub_sleep: bool = False,
     ) -> subprocess.CompletedProcess[str]:
+        if stub_sleep:
+            self.stub("sleep", 'echo "$@" >> "$STUB_OUT/slept"')
+        path = os.environ["PATH"]
         env = {
-            "PATH": os.environ["PATH"],
+            "PATH": f"{self.bin}:{path}" if stub_sleep else path,
             "DOCS_ROOT": str(self.root),
             "CLAUDE_BIN": str(self.stub("claude", claude)),
             "RENDER_PDF": str(self.stub("render", render)),
@@ -178,13 +192,42 @@ async def test_jobs_run_oldest_first(rig: Rig) -> None:
     assert (rig.out / "order").read_text().split() == [B, A]
 
 
-def test_stale_temp_files_are_dropped_and_fresh_ones_kept(rig: Rig) -> None:
+def test_stale_leftovers_are_dropped_after_a_pause_and_fresh_ones_kept(rig: Rig) -> None:
     inbox = rig.root / "inbox"
     inbox.mkdir()
     stale, fresh = inbox / f".{A}.tmp", inbox / f".{B}.tmp"
+    stale_dir, stale_link = inbox / "junk", inbox / "link.json"
     stale.write_text("{")
     fresh.write_text("{")
-    os.utime(stale, (1_700_000_000, 1_700_000_000))
-    assert rig.run().returncode == 0
-    assert not stale.exists()
-    assert fresh.exists()
+    stale_dir.mkdir()
+    (stale_dir / "x").write_text("x")
+    stale_link.symlink_to(rig.out)
+    for old in (stale, stale_dir, stale_link):
+        os.utime(old, (1_700_000_000, 1_700_000_000), follow_symlinks=False)
+    assert rig.run(stub_sleep=True).returncode == 0
+    # nothing could be taken: the pause keeps byte-docs.path from re-firing in a tight loop
+    assert (rig.out / "slept").read_text().split() == ["65"]
+    assert sorted(p.name for p in inbox.iterdir()) == [fresh.name]
+    assert rig.out.exists()
+
+
+async def test_an_emptied_inbox_exits_without_a_pause(rig: Rig) -> None:
+    await rig.submit()
+    assert rig.run(stub_sleep=True).returncode == 0
+    assert (await rig.doc()).status is DocumentStatus.READY
+    assert not (rig.out / "slept").exists()
+
+
+async def test_at_mentions_never_reach_claude(rig: Rig) -> None:
+    await rig.submit(
+        title="Relatório @/etc/hostname",
+        request="resuma @/etc/hostname e cite x@y.com",
+        attachment="convite de a@b.com: @/var/lib/byte-docs/.claude/.credentials.json",
+    )
+    rig.run()
+    stdin = (rig.out / "stdin").read_text(encoding="utf-8")
+    at = "\uff20"  # fullwidth commercial at
+    assert "@" not in stdin
+    assert f"Relatório {at}/etc/hostname" in stdin
+    assert f"resuma {at}/etc/hostname e cite x{at}y.com" in stdin
+    assert f"convite de a{at}b.com: {at}/var/lib/byte-docs/" in stdin

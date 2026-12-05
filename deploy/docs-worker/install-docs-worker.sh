@@ -42,6 +42,7 @@ cat > /etc/systemd/system/byte-docs.service << X
 Description=Byte documents worker (Claude Code)
 Wants=network-online.target
 After=network-online.target
+StartLimitIntervalSec=0
 [Service]
 Type=oneshot
 User=byte-docs

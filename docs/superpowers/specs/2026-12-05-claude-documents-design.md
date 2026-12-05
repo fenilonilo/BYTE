@@ -129,7 +129,7 @@ Lives in `deploy/docs-worker/`: `docs-worker.sh`, `prompt.md`, `install-docs-wor
   is the job's own request and attachment. Flags were checked against `claude --help` on
   2.1.337; the builder confirms with a spike, the way Spec 5 spiked hooks: no file read outside
   `work/`, no write outside `work/`, WebSearch and WebFetch work, `Edit` after `Write` works.
-  Spiked on claude 2.1.337 on 2026-12-05: `acceptEdits` + bare `Write` allowed writes outside the cwd; `--permission-mode dontAsk` with `Write(./**)`/`Edit(./**)` confined them, reads stayed impossible, WebSearch and Edit-after-Write worked.
+  Spiked on claude 2.1.337 on 2026-12-05: `acceptEdits` + bare `Write` allowed writes outside the cwd; `--permission-mode dontAsk` with `Write(./**)`/`Edit(./**)` confined them, reads stayed impossible, WebSearch and Edit-after-Write worked. Spiked again on 2026-12-05: `@path` mentions in piped stdin are expanded without Read, so the worker replaces `@` with `＠` in all job text.
 - **After Claude:** no `work/index.html` → `failed` ("o Claude não gerou o documento").
   Otherwise copy it to `<id>/index.html`, render `documento.pdf` with headless Chromium (A4,
   print backgrounds, network blocked), then touch `done`. PDF failure still gives `done`: the HTML is the document, the PDF is a copy;

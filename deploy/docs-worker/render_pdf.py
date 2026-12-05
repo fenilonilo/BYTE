@@ -22,10 +22,19 @@ def main(html: str, pdf: str) -> None:
             route.abort()
 
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        # page.route misses WebSocket and WebRTC: a dead proxy (loopback included) and no
+        # unproxied UDP cut those too, and every WebSocket is closed before it connects.
+        browser = p.chromium.launch(
+            proxy={"server": "http://127.0.0.1:9"},
+            args=[
+                "--proxy-bypass-list=<-loopback>",
+                "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+            ],
+        )
         try:
             page = browser.new_page()
             page.route("**/*", only_local)
+            page.route_web_socket("**/*", lambda ws: ws.close())
             page.goto(doc.as_uri(), wait_until="load", timeout=60_000)
             page.pdf(path=pdf, format="A4", print_background=True)
         finally:
