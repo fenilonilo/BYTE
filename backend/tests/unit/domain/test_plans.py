@@ -154,3 +154,10 @@ def test_parse_block_alerts() -> None:
 def test_parse_block_alerts_rejects_garbage(raw: str) -> None:
     with pytest.raises(ConfigError):
         parse_block_alerts(raw)
+
+
+def test_a_title_ending_in_a_period_is_not_doubled() -> None:
+    card = run_session(RUN, date(2026, 11, 30))
+    assert card is not None
+    assert ".." not in spoken(card, "corrida")
+    assert ".." not in alert_text(card, "corrida")

@@ -144,11 +144,11 @@ def spoken(card: Card, front: str) -> str:
     """Short text for the ear: what to do, then the minimum version."""
     if front == "go":
         practice = GO_PRACTICE.search(card.body)
-        parts = [f"{card.label}, {card.title}."]
+        parts = [f"{card.label}, {card.title.rstrip('.')}."]
         if practice:
-            parts.append(f"Prática: {_plain(practice[1])}.")
+            parts.append(f"Prática: {_plain(practice[1]).rstrip('.')}.")
     else:
-        parts = [f"{card.label}: {card.title}."]
+        parts = [f"{card.label}: {card.title.rstrip('.')}."]
     if card.minimum:
         parts.append(f"Mínimo: {card.minimum.rstrip('.')}.")
     return " ".join(parts)[:MAX_SPOKEN]
@@ -156,7 +156,7 @@ def spoken(card: Card, front: str) -> str:
 
 def alert_text(card: Card, front: str) -> str:
     name = "Go" if front == "go" else "Corrida"
-    return f"{name} em 5 minutos: {card.label.lower()}, {card.title}."
+    return f"{name} em 5 minutos: {card.label.lower()}, {card.title.rstrip('.')}."
 
 
 def _weekdays(spec: str) -> frozenset[int]:
