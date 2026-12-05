@@ -29,8 +29,8 @@ services:
       # reminders.json: a named volume keeps the non-root owner from the image
       - byte-data:/app/data
     environment:
-      # inside compose the API reaches the database by service name
-      BYTE_DATABASE_URL: postgresql+asyncpg://byte:${BYTE_DB_PASSWORD}@db:5432/byte
+      # byte-db, not db: the FinFlow override puts api on a network that has its own "db"
+      BYTE_DATABASE_URL: postgresql+asyncpg://byte:${BYTE_DB_PASSWORD}@byte-db:5432/byte
       BYTE_WEB: "false"  # the panel is served elsewhere
       # phone push is on only once the token exists (docs/jarvis/ntfy.md)
       BYTE_NTFY_URL: ${BYTE_NTFY_TOKEN:+http://ntfy:80/byte}
@@ -44,6 +44,9 @@ services:
     image: pgvector/pgvector:pg16
     ports:
       - "127.0.0.1:5432:5432"
+    networks:
+      default:
+        aliases: [byte-db]
     environment:
       POSTGRES_DB: byte
       POSTGRES_USER: byte
