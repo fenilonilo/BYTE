@@ -182,3 +182,7 @@ def failure_reason(exc: BaseException) -> str:
     ):
         return "validation"
     return "upstream"
+
+
+class PlanError(DomainError):
+    """Raised when a day-by-day plan file is missing, unreadable or not writable."""

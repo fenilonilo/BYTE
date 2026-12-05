@@ -57,6 +57,20 @@ Tudo continua rodando no servidor e acessível pelo Tailscale. Os arquivos novos
   leitura) e responde o último valor, a faixa do laudo e a tendência desde o anterior. Sem
   `BYTE_SAUDE_URL` as ferramentas não existem. Configuração: `docs/jarvis/saude.md`.
 
+## Plano do dia (Go e corrida)
+
+- "Qual é o Go de hoje?", "o treino de hoje" lê o card do dia nos Markdown da pasta Organizacao
+  (`golang/PLANO-DIA-A-DIA.md`, `projetos-claude/corrida/conhecimento/plano-corrida.md`):
+  título, prática e versão mínima. "Troca o card de hoje por..." edita o arquivo (pede
+  confirmação; guarda `<arquivo>.AAAAMMDD-HHMMSS.bak` ao lado).
+- Aviso antes do bloco, sem modelo: `BYTE_BLOCK_ALERTS=go@18:55@0-4,corrida@17:55@0,2,4`
+  (frente@HH:MM@dias, segunda = 0) fala "Go em 5 minutos: dia 7, contapalavras." Dia sem card
+  (fim de semana, feriado) não avisa. Se existir a cena `estudo` (Go) ou `corrida`, ela roda junto.
+- Ligar: `BYTE_PLANS_DIR` (fora do Docker) ou, no servidor, `COMPOSE_FILE=docker-compose.yml:docker-compose.organizacao.yml`
+  e `BYTE_ORGANIZACAO_HOST=~/Projetos/Organizacao`. Pasta ausente: as ferramentas somem, o boot segue.
+  Para "muda o card" gravar, o usuário do container (uid 10001) precisa escrever nas duas pastas:
+  `setfacl -R -m u:10001:rwX -m d:u:10001:rwX ~/Projetos/Organizacao/golang ~/Projetos/Organizacao/projetos-claude/corrida/conhecimento`.
+
 ## Economia de tokens
 
 - **Atalho local** (`BYTE_FAST_PATH=true`): no chat, frases curtas rodam sem chamar o modelo —

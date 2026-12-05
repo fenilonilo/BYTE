@@ -43,6 +43,7 @@ from app.application.tools.music import (
     QueueMusic,
     SearchMusic,
 )
+from app.application.tools.plans import TodayCard, UpdateCard
 from app.application.tools.projects import CloseProject, OpenProject, SearchProjects
 from app.application.tools.push import NotifyPhone
 from app.application.tools.reminders import CancelReminder, CreateReminder, ListReminders
@@ -70,6 +71,7 @@ if TYPE_CHECKING:
     from app.ports.logger import LoggerPort
     from app.ports.memory import MemoryStorePort
     from app.ports.music import MusicPort
+    from app.ports.plans import PlansPort
     from app.ports.push import PushPort
     from app.ports.reminders import ReminderStorePort
     from app.ports.routine_source import RoutineSourcePort
@@ -102,6 +104,7 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
     actions: tuple[ActionStorePort, Callable[[], datetime]] | None = None,
     push: PushPort | None = None,
     health: HealthPort | None = None,
+    plans: PlansPort | None = None,
     wall_clock: Callable[[], datetime] | None = None,
 ) -> Registry[Tool]:
     """`reminders` is the store plus the owner's wall clock; without it there are no reminders.
@@ -119,6 +122,7 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
     `actions` is the store of scheduled device actions plus the clock; without it, none.
     `push` is the owner's phone; without it, no `notify_phone`.
     `health` is the exam source (Saúde app); without it, no health tools.
+    `plans` is the Go/running day-by-day plans; it needs `reminders` for the clock.
     `wall_clock` is the owner's clock for the money tools; defaults to the reminders' clock."""
     known = known or KnownUris()
     money_clock = wall_clock or (reminders[1] if reminders else lambda: datetime.now(UTC))
@@ -183,6 +187,8 @@ def build_tool_registry(  # noqa: PLR0912 - one branch per optional feature
                 EditTask(notion, routine_writer, clock),
                 CreateTask(routine_writer),
             )
+    if plans is not None and reminders is not None:
+        tools += (TodayCard(plans, reminders[1]), UpdateCard(plans))
     if lists is not None:
         tools += (ShowLists(lists), ShowList(lists), AddToList(lists), CheckOff(lists))
     if briefing is not None:

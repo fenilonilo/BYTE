@@ -33,6 +33,7 @@ SYSTEM_PROMPT = (
     "search_routine e decida você; para as tasks do Notion de um dia, período ou status, "
     "use routine_tasks; para marcar feito/furou ou mudar uma task, checkin_task, edit_task e "
     "create_task. "
+    "Para 'o que é o Go de hoje' ou 'o treino de hoje', chame today_card (front go ou corrida). "
     "Para 'bom dia' ou 'como está meu dia', chame daily_briefing e leia o texto como veio. "
     "Dinheiro (gastos, contas, entradas, cartões): use finance_summary, pending_bills, "
     "pay_bill, add_income, card_status e add_expense, e responda com o texto da ferramenta. "
