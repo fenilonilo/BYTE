@@ -1030,7 +1030,9 @@ async function loadDocuments(quiet = false) {
     }) : [h('li', {}, empty('Nenhum documento ainda.', 'Diga ao Byte: “cria um PDF sobre a história do Brasil”.'))]));
   } catch (err) {
     if (err.status === 401) return handleError('docs', err);
-    if (!quiet) list.replaceChildren(h('li', {}, sectionError('Não consegui ler os documentos.', () => loadDocuments())));
+    if (!quiet) list.replaceChildren(h('li', {}, err.status === 503
+      ? empty('Documentos não configurados no servidor.')
+      : sectionError('Não consegui ler os documentos.', () => loadDocuments())));
   }
 }
 
