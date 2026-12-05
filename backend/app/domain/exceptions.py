@@ -194,3 +194,15 @@ class HostStatusUnavailableError(DomainError):
 
 class ModelUnavailableError(DomainError):
     """Raised when chat or live has no usable model (missing key); the rest keeps working."""
+
+
+class DocumentError(DomainError):
+    """Raised when the documents folder is missing, unreadable or not writable."""
+
+
+class DocumentNotFoundError(DocumentError):
+    """Raised when a document id is invalid, unknown or has no such file yet."""
+
+
+class DocumentBusyError(DocumentError):
+    """Raised when a document is being written and cannot be deleted."""
