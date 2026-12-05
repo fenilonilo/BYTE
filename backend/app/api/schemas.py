@@ -167,6 +167,55 @@ class ExpensesSchema(BaseModel):
     total_cents: int
 
 
+class CategoryTotalSchema(BaseModel):
+    category: str
+    cents: int
+
+
+class FinanceSummarySchema(BaseModel):
+    income_cents: int
+    expense_cents: int
+    balance_cents: int
+    pending_count: int
+    top: list[CategoryTotalSchema]
+
+
+class BillSchema(BaseModel):
+    id: str
+    description: str
+    amount_cents: int
+    due: dt.date
+
+
+class BillsSchema(BaseModel):
+    bills: list[BillSchema]
+
+
+class CardSchema(BaseModel):
+    name: str
+    invoice_cents: int
+    due: dt.date | None
+    used_pct: float | None
+
+
+class CardsSchema(BaseModel):
+    cards: list[CardSchema]
+
+
+class ExamAlertSchema(BaseModel):
+    name: str
+    value: float
+    unit: str
+    ref_min: float | None
+    ref_max: float | None
+    day: dt.date
+    flag: str
+
+
+class ExamAlertsSchema(BaseModel):
+    items: list[ExamAlertSchema]
+
+
 class ReminderSchema(_View):
     id: str
     text: str

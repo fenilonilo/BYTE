@@ -168,15 +168,18 @@ class PayBill(Tool):
         self._clock = clock
 
     async def execute(self, args: Mapping[str, object], key: str) -> str:
-        name = str_arg(args, "description")
         today = self._clock().date()
-        found = [
-            b
-            for b in await self._expenses.bills(today.year, today.month)
-            if matches(name, b.description)
-        ]
-        if not found:
-            return f"Nenhuma conta pendente parecida com {name}."
+        bills = await self._expenses.bills(today.year, today.month)
+        bill_id = args.get("bill_id")  # panel only: an id outside the unpaid list is refused
+        if bill_id is not None:
+            found = [b for b in bills if b.id == bill_id]
+            if not found:
+                raise ToolArgumentError("Conta não está entre as pendentes do mês.")
+        else:
+            name = str_arg(args, "description")
+            found = [b for b in bills if matches(name, b.description)]
+            if not found:
+                return f"Nenhuma conta pendente parecida com {name}."
         if len(found) > 1:
             listed = "; ".join(f"{b.description} {brl(b.amount_cents)}" for b in found[:MAX_LISTED])
             return f"Mais de uma conta combina: {listed}. Diga qual."

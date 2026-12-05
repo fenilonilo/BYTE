@@ -179,3 +179,10 @@ def test_the_briefing_line_covers_today_through_three_days_ahead() -> None:
         "Internet, 99 reais e 90 centavos, dia 7."
     )
     assert bills_line(bills, date(2026, 12, 20)) is None
+
+
+async def test_pay_bill_by_id_refuses_an_id_outside_the_unpaid_list(
+    ledger: InMemoryExpenses,
+) -> None:
+    with pytest.raises(ToolArgumentError):
+        await PayBill(ledger, CLOCK).execute({"bill_id": "nope", "description": "x"}, "k")
