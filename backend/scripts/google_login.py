@@ -1,6 +1,8 @@
 """One-time Google login (OAuth installed-app loopback flow). Saves the refresh token in .env.
 
-Usage: python scripts/google_login.py [client_secret.json]
+Usage: python scripts/google_login.py [client_secret.json] [--colar]
+On a server without a screen (or with --colar) the browser runs on another machine, where
+127.0.0.1 is that machine: the page then fails to load, and you paste its address here.
 With the client JSON downloaded from the Console it reads the id and secret from it; otherwise
 from BYTE_GOOGLE_CLIENT_ID / BYTE_GOOGLE_CLIENT_SECRET (environment or `.env`). Writes the id,
 secret and refresh token into `.env`, so no secret is printed to the terminal.
@@ -70,8 +72,12 @@ def _save(values: dict[str, str]) -> None:
 
 
 def main() -> None:
-    if len(sys.argv) > 1:
-        client_id, client_secret = _from_json(sys.argv[1])
+    args = [a for a in sys.argv[1:] if a != "--colar"]
+    paste = "--colar" in sys.argv or not (
+        os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
+    )
+    if args:
+        client_id, client_secret = _from_json(args[0])
     else:
         client_id = _setting("BYTE_GOOGLE_CLIENT_ID")
         client_secret = _setting("BYTE_GOOGLE_CLIENT_SECRET")
@@ -93,9 +99,18 @@ def main() -> None:
             }
         )
     )
-    webbrowser.open(url)
-    print("Abra se não abriu sozinho:", url)
-    server.handle_request()
+    if paste:
+        print("1. Abra no navegador do seu PC/celular e autorize:\n", url)
+        print(
+            "\n2. A página final vai dar erro (127.0.0.1 recusou). Copie o endereço dela inteiro."
+        )
+        pasted = input("3. Cole aqui o endereço e tecle Enter: ").strip()
+        _Handler.params = urllib.parse.parse_qs(urllib.parse.urlsplit(pasted).query)
+    else:
+        webbrowser.open(url)
+        print("Abra se não abriu sozinho:", url)
+        server.handle_request()
+    server.server_close()
     if _Handler.params.get("state") != [state] or "code" not in _Handler.params:
         sys.exit("login failed: bad state or no code")
     data = urllib.parse.urlencode(
