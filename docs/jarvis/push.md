@@ -14,7 +14,7 @@ chave não existe).
 2. Adicione um app **Android**: o menu lateral não tem essa opção. Use o botão **+ Adicionar app**
    no topo de **Visão geral do projeto**, ou ⚙ ao lado de Visão geral → **Configurações do
    projeto** → aba **Geral** → **Seus apps** → ícone do Android. Pacote `dev.bytehome.app`,
-   apelido e SHA-1 em branco. Baixe `google-services.json` e ponha em `android/app/` (fora do
+   apelido e SHA-1 em branco. Baixe `google-services.json` e ponha em `app/android/app/` (fora do
    git); pule os passos de "adicionar SDK" do assistente, o código já tem. O build do APK só liga
    o Firebase quando esse arquivo existe.
 3. Configurações do projeto → aba **Cloud Messaging**: a "API Firebase Cloud Messaging (V1)" deve

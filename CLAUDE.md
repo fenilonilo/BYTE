@@ -73,12 +73,12 @@ control of lights, climate, music, agenda and expenses through the same `ToolRun
 confirmation rules as chat — no logic or credentials in the browser. Contract:
 `docs/web-api-contract.md`.
 
-**Android app (`android/`)** — native Kotlin/Compose client + Glance home-screen widget, by the
+**Android app (`app/android/`)** — native Kotlin/Compose client + Glance home-screen widget, by the
 owner's call. Reaches the server only over Tailscale (`tailscale serve` → `https://<host>.ts.net`,
 public cert, system CAs only, no cleartext). Same API and device sessions as the panel: master
 token typed once, refresh token sealed by an Android Keystore key, access tokens in memory,
 biometric/screen-lock gate, `FLAG_SECURE`. No logic or credentials beyond that; confirmations
-come from the server. No terminal, Lynus or wake word. Build and setup: `android/README.md`.
+come from the server. No terminal, Lynus or wake word. Build and setup: `app/android/README.md`.
 
 ## Tools and segments
 
@@ -424,7 +424,7 @@ expense adapters. What is left is replacing those adapters with real ones.
 | Scenes + `home_status`, owner memory, daily briefing, scheduled/recurring actions, Google Tasks lists, FinFlow money, persistent chat, ntfy phone push, local fast path (`docs/jarvis/`) | done (real Google/ntfy not yet checked by hand) |
 | Round 2 (`docs/jarvis/plans/11`–`17`): Notion check-in/edits + evening nudge, Go/running day cards + block alerts, weekly report, panel "Hoje" timeline, Saúde exams, wake/sleep routines + `say`, server status + phone alerts (host timer, no Docker socket) | done (real Notion writes, Saúde in Docker, host timer not yet checked by hand) |
 | Round 3 (plans 18–20): diagnostics (`GET /diagnostics`, tool, fast path, phone alert), only a bad `BYTE_API_TOKEN` stops the boot, panel money/health/today visuals, Android today/money/health/system screens | done (Android UI not yet checked on a phone) |
-| Android app + widget over Tailscale (`android/`) | done (emulator smoke only; real phone, widget and voice not yet checked by hand) |
+| Android app + widget over Tailscale (`app/android/`) | done (emulator smoke only; real phone, widget and voice not yet checked by hand) |
 | Documents by Claude Code (Spec 9) | done (worker install and real `claude` run not yet checked by hand) |
 
 ## Before you finish

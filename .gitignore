@@ -95,3 +95,8 @@ cliente_secret*.json
 # Server status snapshot written by deploy/host-status (Plan 17)
 /host-status/
 .claude/worktrees/
+
+# Android secrets and local paths (app/android/.gitignore has them too; this also covers a stale android/ checkout)
+google-services.json
+byte.secrets.properties
+local.properties

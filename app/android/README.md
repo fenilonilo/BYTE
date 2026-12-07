@@ -52,7 +52,7 @@ WebSockets. Caddy and the LAN setup do not change.
 
 ## Build
 
-`provision.sh` signs the phone in ahead of time. It trades `BYTE_API_TOKEN` from `../.env` for
+`provision.sh` signs the phone in ahead of time. It trades `BYTE_API_TOKEN` from `../../.env` for
 a device refresh token and writes `byte.secrets.properties` (gitignored, mode 0600). The build
 bakes the server address and that token into the APK. On first launch the app seals the token
 in the Keystore and opens straight in, with no address or token to type. Without the file the
@@ -63,7 +63,7 @@ session: tap "Sair" in the app, or delete its entry from `data/devices.json`. Th
 `provision.sh` and build again.
 
 ```
-cd android
+cd app/android
 ./provision.sh
 JAVA_HOME=~/Android/jdk ./gradlew testDebugUnitTest assembleRelease
 adb install app/build/outputs/apk/release/app-release.apk
