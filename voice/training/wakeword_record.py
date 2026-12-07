@@ -1,9 +1,9 @@
 """Record your own voice for the "Ei Byte" wake word.
 
-    python scripts/wakeword_record.py pos <label> [count]   # say the phrase after each high beep
-    python scripts/wakeword_record.py neg <label> [seconds] # talk freely; saved as 3 s clips
+    python wakeword_record.py pos <label> [count]   # say the phrase after each high beep
+    python wakeword_record.py neg <label> [seconds] # talk freely; saved as 3 s clips
 
-Writes 16 kHz mono PCM16 WAVs to wakeword_data/real_positive or real_negative.
+Writes 16 kHz mono PCM16 WAVs to data/real_positive or real_negative.
 Needs: pip install sounddevice soundfile scipy numpy
 """
 
@@ -76,7 +76,7 @@ def main() -> None:
     kind, label = sys.argv[1], sys.argv[2]
     if kind not in ("pos", "neg"):
         raise SystemExit("first argument must be pos or neg")
-    out = Path("wakeword_data") / f"real_{'positive' if kind == 'pos' else 'negative'}"
+    out = Path("data") / f"real_{'positive' if kind == 'pos' else 'negative'}"
     out.mkdir(parents=True, exist_ok=True)
     if kind == "pos":
         count = int(sys.argv[3]) if len(sys.argv) > ARG_COUNT else 20

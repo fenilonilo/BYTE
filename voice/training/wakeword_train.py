@@ -2,10 +2,10 @@
 
 Run with the training venv (Python 3.12, torch 2.5 + CUDA, openwakeword), not the project venv:
 
-    <train>/venv/Scripts/python.exe scripts/wakeword_train.py prepare <train_dir>
-    <train>/venv/Scripts/python.exe scripts/wakeword_train.py train <train_dir>
+    <train>/venv/Scripts/python.exe wakeword_train.py prepare <train_dir>
+    <train>/venv/Scripts/python.exe wakeword_train.py train <train_dir>
 
-`prepare` packages wakeword_data/ (see wakeword_clips.py and wakeword_record.py) plus the
+`prepare` packages data/ (see wakeword_clips.py and wakeword_record.py) plus the
 RIR / background audio into <train_dir>; `train` augments, trains and writes <model>.onnx.
 Expects <train_dir>/base_config.yml, data/validation_set_features.npy, data/acav100m.npy and
 data/esc50.zip.
@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 
 MODEL = "ei_byte"
 RATE = 16_000
-CLIPS = Path("wakeword_data")
+CLIPS = Path("data")
 REAL_WEIGHT = 4  # your voice counts four times: there are far fewer real clips than synthetic
 COPIES = 4  # on-disk copies, each augmented differently: train.py makes one pass over the files
 NEG_CHUNK = 32_000  # train.py cuts every clip to total_length (2 s here)
@@ -44,7 +44,7 @@ TARGET_PEAK = 0.7
 STEPS = 30_000
 STUB = (
     "def generate_samples(*args, **kwargs):\n"
-    "    raise RuntimeError('clips come from wakeword_data/')\n"
+    "    raise RuntimeError('clips come from data/')\n"
 )
 # openwakeword.data.trim_mmap rewrites a file its caller still has memory-mapped, which Windows
 # refuses. It only drops blank rows at the end, and one pass over the clips leaves none.

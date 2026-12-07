@@ -75,8 +75,8 @@ certs/
 .idea/
 .claude/settings.local.json
 
-# wake word training clips (the trained models/ei_byte.onnx is tracked)
-wakeword_data/
+# wake word training clips (the trained voice/models/ei_byte.onnx is tracked)
+voice/training/data/
 
 .playwright-mcp/
 
@@ -94,3 +94,4 @@ cliente_secret*.json
 
 # Server status snapshot written by deploy/host-status (Plan 17)
 /host-status/
+.claude/worktrees/

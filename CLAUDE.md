@@ -9,6 +9,28 @@
 > trade any of them for a useful feature. Hard constraint: Byte runs on the home server and stays
 > reachable over Tailscale. JARVIS upgrades: `docs/jarvis/ROADMAP.md`, `docs/jarvis/FEATURES.md`.
 
+## Ambientes (owner's rule — check before every change)
+
+Byte has four parts, each owned by one machine. A part is created, edited and deleted **only**
+in a session running on its owner. Before changing a file, check which machine this session runs
+on (Windows = PC, Linux = server) and who owns the path. Not yours: stop and say which machine
+must do it; never work around it through the shell.
+
+| Part | Path | Owner |
+|---|---|---|
+| API | `backend/`, `deploy/`, `docker-compose.yml`, `.env.example` | server |
+| Frontend (panel + its Docker image) | `frontend/` | PC |
+| App (native mirror of the panel) | `app/` | PC |
+| Speech service | `voice/` | server |
+| ↳ wake word training and the trained model | `voice/training/`, `voice/models/` | PC (GPU) |
+| Shared | `docs/`, `CLAUDE.md`, `README.md`, `.claude/`, `.pre-commit-config.yaml`, root notes | either |
+
+Enforced by `.claude/hooks/env_guard.py`: a `PreToolUse` hook (blocks Edit/Write) and the
+`env-guard` pre-commit hook (blocks a commit staging the other machine's files). Its `OWNERS`
+table is the source of truth; change this table and that one together. Both machines share one
+repo (`fenilonilo/BYTE`): PC `D:/Projetos/Byte/BYTE`, server `/home/master/byte`. Pull before
+work; the paths are disjoint, so the two sides do not conflict.
+
 ## What this is
 
 A JARVIS-style personal assistant, running as a **headless backend** in Docker
@@ -33,7 +55,7 @@ expenses, proactive reminders and alarms.
 **Explicitly out of scope — reject on sight:**
 
 - Any TUI or desktop client. The GUIs in scope are the static control panel in `frontend/` and
-  the owner's Android app in `android/` (below).
+  its native mirror, the owner's Android app in `app/android/` (below).
 - Computer vision, cameras, screen capture, OCR, image pipelines.
 - Chat-channel adapters (WhatsApp, Telegram, Email).
 - Multi-tenancy, user accounts, roles. One owner.
@@ -41,8 +63,8 @@ expenses, proactive reminders and alarms.
 Voice is not a GUI. Audio endpoints belong here.
 
 **Web control panel (`frontend/`)** — one static page (HTML/CSS/vanilla JS, no build step,
-no framework). It runs on the owner's other devices, never on the server (on the PC
-`python main.py --web` may serve it). The server address is fixed in `frontend/config.js`.
+no framework). It runs on the owner's other devices, never on the server (on the PC its own
+image serves it: `cd frontend && docker compose up -d --build` → `http://localhost:8080`). The server address is fixed in `frontend/config.js`.
 The owner pastes `BYTE_API_TOKEN` once per device; the panel trades it for a device session
 (Spec 8: refresh token in `localStorage`, 1 h access tokens in memory) and never stores the
 master token or puts any token in a URL. The API allows
@@ -208,7 +230,7 @@ data. Hard requirements, not polish:
 Google, and the datastore are all swappable behind ports.
 
 ```
-backend/app/          # frontend/ = the panel, deploy/ = Caddyfile + systemd unit
+backend/app/          # frontend/ = panel, app/ = native app, voice/ = speech service, deploy/ = Caddyfile
 ├── domain/          # Pure Python. Zero external deps. dataclasses + pure functions.
 ├── ports/           # ABCs. Contracts to the outside world.
 ├── application/     # Use cases, ToolRunner, PendingActionStore, Registry, tools/.
@@ -340,7 +362,8 @@ docker compose up --build
 
 ## Tooling
 
-Python tools run from `backend/` (it holds `pyproject.toml`); the panel's tests run with
+Python tools run from `backend/` or `voice/` (each holds its own `pyproject.toml`; `voice/` needs
+`pip install -e ../backend` for `app.*`); the panel's tests run with
 `node --test frontend/tests/*.test.mjs` from the root.
 
 | Tool | Role | Command |
@@ -388,7 +411,7 @@ expense adapters. What is left is replacing those adapters with real ones.
 | In-memory Home / Calendar / Expenses adapters | done |
 | `WS /live` + OpenAI Realtime adapter | done |
 | TLS, LAN exposure, locked dependencies, non-root image | done |
-| Voice client (`voice/`): wake word "Ei Byte" (custom model in `models/`), `/live` over the laptop mic and speaker | in progress (Spec 2: code done, hardware checks pending) |
+| Speech service (`voice/`, own `pyproject.toml`): wake word "Ei Byte" (trained on the PC in `voice/training/`, model in `voice/models/`), `/live` over the server's mic and speaker | in progress (Spec 2: code done, hardware checks pending) |
 | Tuya, ThinQ, Spotify adapters | done |
 | Google Calendar adapter, reminders/alarms, Piper TTS, `/ws/notifications` (Spec 3) | done (real Google and Docker image not yet checked by hand) |
 | Gemini Live adapter, A/B against OpenAI | not started (later spec) |

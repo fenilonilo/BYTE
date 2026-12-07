@@ -1,6 +1,6 @@
 """Synthetic pt-BR training clips for the "Ei Byte" wake word (Microsoft Edge TTS, online).
 
-    python scripts/wakeword_clips.py [out_dir]
+    python wakeword_clips.py [out_dir]
 
 Writes 16 kHz mono PCM16 WAVs to <out_dir>/synth_positive and <out_dir>/synth_negative.
 Only the phrases below leave the machine. Needs: pip install edge-tts soundfile scipy numpy
@@ -177,4 +177,4 @@ async def main(out: Path) -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(main(Path(sys.argv[1] if len(sys.argv) > 1 else "wakeword_data")))
+    asyncio.run(main(Path(sys.argv[1] if len(sys.argv) > 1 else "data")))

@@ -1,7 +1,7 @@
 [project]
 name = "byte"
 version = "1.0.0"
-description = "Byte — personal assistant backend. Hexagonal architecture, one agent, chat + live voice, tools as adapters, Docker."
+description = "Byte — personal assistant backend. Hexagonal architecture, one agent, chat + live voice API, tools as adapters, Docker."
 requires-python = ">=3.12"
 authors = [{ name = "Felipe" }]
 license = { text = "Proprietary" }
@@ -62,13 +62,6 @@ embed = [
 pty = [
     "pywinpty>=2.0; sys_platform == 'win32'",
 ]
-voice = [
-    "sounddevice>=0.5",
-    "websockets>=14",
-    "numpy>=1.26",
-    "scipy>=1.11",
-    "onnxruntime>=1.16",
-]
 dev = [
     "ruff>=0.7",
     "pyright>=1.1.385",
@@ -97,7 +90,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["app", "voice"]
+packages = ["app"]
 
 # ─────────────────────────────────────────────────────────────
 # Ruff: lint + format (substitui black, isort, flake8, pyupgrade)
@@ -139,7 +132,7 @@ ignore = [
 runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["app", "voice"]
+known-first-party = ["app"]
 combine-as-imports = true
 
 [tool.ruff.format]
@@ -150,7 +143,7 @@ indent-style = "space"
 # Pyright: type checking strict
 # ─────────────────────────────────────────────────────────────
 [tool.pyright]
-include = ["app", "voice", "tests", "main.py"]
+include = ["app", "tests", "main.py"]
 exclude = [".venv", "build", "dist"]
 typeCheckingMode = "strict"
 pythonVersion = "3.12"
@@ -171,7 +164,6 @@ addopts = [
     "-m",
     "not integration",
     "--cov=app",
-    "--cov=voice",
     "--cov-report=term-missing",
     "--cov-fail-under=80",
 ]
@@ -186,8 +178,8 @@ markers = [
 
 [tool.coverage.run]
 branch = true
-source = ["app", "voice"]
-omit = ["app/adapters/openai/**", "app/adapters/gemini/live_session.py", "app/adapters/postgres/**", "app/adapters/fastembed/**", "app/adapters/pty/**", "app/ports/**", "voice/audio.py", "voice/wake.py"]  # openai + gemini session, postgres, fastembed, pty: integration only; ports: pure ABCs; voice/audio+wake: hardware and model, tested by hand
+source = ["app"]
+omit = ["app/adapters/openai/**", "app/adapters/gemini/live_session.py", "app/adapters/postgres/**", "app/adapters/fastembed/**", "app/adapters/pty/**", "app/ports/**"]  # openai + gemini session, postgres, fastembed, pty: integration only; ports: pure ABCs
 
 [tool.coverage.report]
 exclude_lines = [

@@ -19,9 +19,9 @@ repos:
     hooks:
       - id: ruff
         args: [--fix, --exit-non-zero-on-fix]
-        files: ^backend/
+        files: ^(backend|voice)/
       - id: ruff-format
-        files: ^backend/  # ruff finds backend/pyproject.toml per file
+        files: ^(backend|voice)/  # ruff finds the nearest pyproject.toml per file
 
   - repo: https://github.com/compilerla/conventional-pre-commit
     rev: v3.6.0
@@ -32,6 +32,13 @@ repos:
 
   - repo: local
     hooks:
+      # Owner's rule: each part changes only on the machine that owns it (CLAUDE.md, Ambientes).
+      - id: env-guard
+        name: env guard (PC vs server ownership)
+        entry: python3 .claude/hooks/env_guard.py --staged
+        language: system
+        pass_filenames: false
+        always_run: true
       # Runs in the project environment: an isolated pyright env cannot resolve fastapi/openai
       # and would report every import as unknown under strict mode.
       - id: pyright
@@ -39,10 +46,25 @@ repos:
         entry: bash -c "cd backend && pyright"
         language: system
         types: [python]
+        files: ^backend/
+        pass_filenames: false
+      - id: pyright-voice
+        name: pyright voice (project environment)
+        entry: bash -c "cd voice && pyright"
+        language: system
+        types: [python]
+        files: ^voice/
+        exclude: ^voice/training/
         pass_filenames: false
       - id: pytest-fast
         name: pytest (unit only)
         entry: bash -c "cd backend && pytest -q"
+        language: system
+        pass_filenames: false
+        stages: [pre-push]
+      - id: pytest-voice
+        name: pytest voice
+        entry: bash -c "cd voice && pytest -q"
         language: system
         pass_filenames: false
         stages: [pre-push]
