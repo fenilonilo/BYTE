@@ -162,3 +162,21 @@ def test_a_bad_token_stays_fatal_even_next_to_other_bad_fields(
     monkeypatch.setenv("BYTE_LOG_LEVEL", "LOUD")
     with pytest.raises(ConfigError, match="api_token"):
         load_settings()
+
+
+@pytest.mark.unit
+def test_cameras_parse_from_json_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BYTE_API_TOKEN", GOOD_TOKEN)
+    monkeypatch.setenv("BYTE_OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("BYTE_CAMERAS", '[{"name":"garagem","host":"192.168.0.47"}]')
+    camera = load_settings().camera_list()[0]
+    assert camera.name == "garagem"
+    assert camera.onvif_port == 8899
+
+
+@pytest.mark.unit
+def test_cameras_default_empty(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BYTE_API_TOKEN", GOOD_TOKEN)
+    monkeypatch.setenv("BYTE_OPENAI_API_KEY", "sk-test")
+    monkeypatch.delenv("BYTE_CAMERAS", raising=False)
+    assert load_settings().camera_list() == ()
