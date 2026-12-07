@@ -42,6 +42,7 @@ from app.adapters.memory.unavailable import (
 )
 from app.adapters.notion.notion_routine import NotionRoutine
 from app.adapters.ntfy.ntfy_push import NtfyPush
+from app.adapters.onvif.onvif_camera import CameraSettings as OnvifCameraSettings, OnvifCamera
 from app.adapters.openai.chat_model import OpenAIChatModel
 from app.adapters.openai.live_session import OpenAILiveSessionAdapter
 from app.adapters.saude.saude_health import SaudeHealth
@@ -49,6 +50,7 @@ from app.api.live_slot import LiveSlot
 from app.application import diagnostic_probes as probes
 from app.application.block_alerts import BlockAlerts
 from app.application.briefing import Briefing, BriefingSchedule
+from app.application.camera_hub import CameraHub
 from app.application.claude_bridge import ClaudeBridge
 from app.application.device_auth import DeviceAuth
 from app.application.diagnostics import CheckSpec, Diagnostics
@@ -681,6 +683,14 @@ def get_document_hub() -> DocumentHub | None:
 
 
 @lru_cache
+def get_camera_hub() -> CameraHub | None:
+    if not (cams := get_settings().camera_list()):
+        return None
+    mapped = [OnvifCameraSettings(c.name, c.host, c.onvif_port, c.user, c.password) for c in cams]
+    return CameraHub(OnvifCamera(mapped, get_wall_clock(), get_logger()))
+
+
+@lru_cache
 def get_weekly_report() -> WeeklyReport:
     return WeeklyReport(get_notion(), get_expenses(), get_wall_clock())
 
@@ -972,6 +982,7 @@ def get_tools() -> Registry[Tool]:
         documents=(store, get_week_data(), get_wall_clock())
         if (store := get_documents())
         else None,
+        camera_hub=get_camera_hub(),
     )
 
 

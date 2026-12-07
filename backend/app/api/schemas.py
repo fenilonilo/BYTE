@@ -501,5 +501,9 @@ class DocumentSchema(BaseModel):
     has_pdf: bool
 
 
+class CamerasSchema(BaseModel):
+    cameras: list[str]
+
+
 class DocumentsSchema(BaseModel):
     documents: list[DocumentSchema]
