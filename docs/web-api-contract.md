@@ -24,7 +24,33 @@ routes. Never send raw device or spreadsheet ids; an unknown name is `422`.
 | `GET /music/playlists` | `{items: MusicItem[]}` |
 | `GET /agenda?date=YYYY-MM-DD` | `{events: Event[]}` |
 | `GET /finance/expenses?year=2026&month=10` | `{expenses: Expense[], total_cents: int}` |
+| `GET /finance/summary?year&month` | `{income_cents, expense_cents, balance_cents, pending_count, top: [{category, cents}]}`. 502 when the spreadsheet fails. |
+| `GET /finance/bills?year&month` | `{bills: [{id, description, amount_cents, due}]}`, unpaid, soonest due first. |
+| `POST /finance/bills/{id}/pay` | Asks confirmation like `POST /finance/expenses` (`/confirm` marks it paid). 404 when `id` is not one of this month's unpaid bills. |
+| `GET /finance/cards?year&month` | `{cards: [{name, invoice_cents, due: date\|null, used_pct: float\|null}]}` |
+| `GET /health-exams/alerts` | `{items: [{name, value, unit, ref_min, ref_max, day, flag}]}`: only out-of-range exams (`flag` `alto`/`baixo`). 404 when Saúde is not configured, 502 when it is down. Never logged. |
 | `GET /weather` | `{is_home, home: {name, region, country, label}\|null, forecast: Forecast\|null, home_now: Current\|null, errors: string[]}`. `forecast` is the city the panel shows (home unless the owner asked Byte to show another); `home_now` is the home city's current weather, for the bar chip. Each fails on its own: `null` plus `"forecast"` / `"home"` in `errors`, still 200. |
+| `GET /actions` | `{actions: [{id, tool, label, at, repeat}]}`, soonest first. Scheduled device actions (`repeat`: `none`, `daily`, `weekdays`, `weekends`); the model creates them with `schedule_action`, code fires them with no model call. |
+| `GET /weekly-report` | `{text}`: the spoken week summary (Notion task counts and streak, running, money, next Monday), composed in code, no model call. |
+| `GET /briefing` | `{text}`: the spoken day summary (greeting, weather, agenda, reminders, Notion tasks), composed in code, no model call. Parts that fail are left out. |
+| `GET /server` | `{ok, summary, problems: string[]}`: health of the host (containers, disks, memory, backup, Tailscale) from the snapshot `deploy/host-status` writes. `404` when `BYTE_HOST_STATUS_PATH` is unset; an unreadable or stale snapshot is `ok: false`. No model call. |
+| `GET /speaker`, `POST /speaker` | Volume of the server's own speaker (the voice client on the host). `GET` → `{linked, volume}` (`volume` 0–100 or null until the client reports it). `POST {volume: 0..100}` → `ActionSchema`; the server relays `{"type":"volume","level"}` on `/ws/notifications`, the client sets ALSA `Master` (mapped %, unmuted) and reports back the same message. `503` when no voice client is linked. |
+| `POST /phone/token`, `GET /phone/notices/{id}` | Byte app notifications (Firebase). `POST {token}` registers the phone's FCM token (`^[A-Za-z0-9:_-]+$`, ≤ 4096) → `ActionSchema`. FCM carries only `{id, link, priority}`; the app fetches `GET /phone/notices/{id}` → `{id, title, body, priority, link}` (`link`: `document:<id>`, `agenda`, `system` or null; last 50 notices, in memory). `404` unknown notice, `503` when Firebase is off. |
+| `PUT /phone/location` | The Byte app reports where the phone is while it is open (on opening, and when the owner talks or types to Byte; at most every 2 min). Body `{latitude, longitude, name?, region?, country?, address?}` (the phone names the place with its own geocoder; strings ≤ 80, address ≤ 200; unknown fields `422`) → `ActionSchema`. Only the last position is kept, in memory. Used by `where_am_i` and by `get_weather`/`show_weather` with `city: "aqui"`. |
+| `GET /diagnostics?refresh=1` | `{checked_at, ok, items: [{key, label, area, status, reason, hint}]}`: one row per integration and schedule, plus one `error` row per invalid setting (`key` `config.<field>`) and per feature that could not be built at boot. `status`: `ok`, `off` (not configured on purpose), `degraded` (works partly, e.g. 1 of 2 lamps) or `error` (configured but failing). `reason` is short pt-BR, `hint` names the env vars or the doc; never a secret or a value. Checks run concurrently (5 s each), cached 60 s; `refresh=1` bypasses the cache. `ok` is false while any item is `degraded` or `error`. No model call. |
+| `GET /cameras` | `{cameras: string[]}`: names of the configured home cameras (`BYTE_CAMERAS`); empty list when none. |
+| `GET /cameras/{name}/latest.jpg` | The latest snapshot of that camera, body `image/jpeg` (raw bytes; fetch with the bearer header, not an `<img src>` URL). `404` if the camera is unknown or no frame was captured yet. A snapshot is taken only when the owner asks Byte (`camera_snapshot`); this route never triggers one. Same auth as every route. |
+| `GET /memories` | `{memories: [{id, text, created_at}]}`, newest first: the facts Byte remembers about the owner (`BYTE_MEMORY_PATH`). |
+| `GET /lists` | `{lists: [{title, items: [{id, title}]}]}`: every Google Tasks list with its open items (in-memory "compras" and "tarefas" without Google credentials). |
+| `POST /lists/{title}/items` | `{items: "leite, café"}` (comma or " e " separated). Adds the ones not already open; message like `compras: +leite`. Unknown list is `422`. |
+| `POST /lists/{title}/items/{id}/done` | none. Checks the item off; unknown list or item is `404`. |
+| `GET /scenes` | `{scenes: string[]}`: names of the saved scenes (`BYTE_SCENES_PATH`), empty when none. |
+| `GET /today` | `{date, items: TodayItem[], unavailable: string[]}`: the day's timeline (calendar events, Notion tasks, owner reminders and alarms, scheduled actions, configured block alerts, unpaid bills due today), sorted by time with untimed items first. Sources are read concurrently; one that fails is left out and named in `unavailable` (`calendar`, `reminders`, `actions`, `bills`, `notion`), still 200. No Notion configured: no tasks, nothing listed as unavailable. |
+| `GET /today/card?front=go\|corrida` | `{front, text}`: the spoken card of the day from the plan file (same text as the `today_card` tool). `text` says there is no card when the day has none. `503` without `BYTE_PLANS_DIR`, `502` when the plan file is unreadable, `422` for another `front`. |
+| `GET /documents` | `{documents: [{id, title, status: "queued"\|"working"\|"ready"\|"failed", created, reason, has_pdf}]}`, newest first: the documents Claude writes on the host (`BYTE_DOCS_DIR`). `503` `Documentos não configurados` when unset, `502` when the folder is unreadable. |
+| `GET /documents/{id}/html` | The ready document's `index.html` as `text/html; charset=utf-8`, with `Content-Security-Policy: sandbox` and `X-Content-Type-Options: nosniff` (it is model-written HTML: render it only in a sandboxed viewer). `id` is 12 lowercase hex chars (`422` otherwise); `404` when unknown or not ready; `503`/`502` as above. |
+| `GET /documents/{id}/pdf` | The ready document's `documento.pdf` as `application/pdf`, same headers. `404` when it has no PDF. |
+| `DELETE /documents/{id}` | none → `204`. `404` unknown, `409` while Claude is still writing it. |
 | `GET /reminders` | `{reminders: Reminder[]}`, soonest first. Calendar warnings are left out (the agenda shows the events). A reminder stays listed after its time until the device has played it and acked. |
 
 ```
@@ -38,6 +64,8 @@ Music    {playing, item: MusicItem|null, progress_ms, duration_ms, volume 0-100,
           repeat: "off"|"track"|"context", device}
 MusicItem {uri, name, kind, artist}
 Event    {id, title, start (ISO 8601), duration_minutes}
+TodayItem {time: "HH:MM"|null, kind: "event"|"task"|"reminder"|"alarm"|"action"|"alert"|"bill", title, detail: string|null,
+          status: string|null, id: string|null}  (a task's id is its Notion page id)
 Expense  {amount_cents, category, description, date (YYYY-MM-DD)}
 Reminder {id, text, at (ISO 8601), kind: "lembrete"|"alarme"}
 Forecast {place: {name, region, country, label}, current: Current,
@@ -62,8 +90,11 @@ All send only the fields to change (omit the rest; unknown fields are `422`).
 | `POST /agenda` | `{title, start (ISO 8601), duration_minutes (>0)}` |
 | `DELETE /agenda/{event_id}` | none. Always asks confirmation. |
 | `POST /finance/expenses` | `{amount_cents (>0), category, description, date}`. Always asks confirmation. |
+| `POST /scenes/{name}/run` | none. Runs every step at once; message like `cena boa noite: 2 ok, falhou: set_climate`. Unknown or ambiguous name is `422`. Never asks confirmation. |
 | `POST /reminders` | `{text (1-200), at (ISO 8601, future), kind: "lembrete"\|"alarme"}`. A past time is `422`. |
 | `DELETE /reminders/{id}` | none. Unknown id is `422`. |
+| `DELETE /actions/{id}` | none. Cancels a scheduled action. Unknown id is `422`. |
+| `DELETE /memories/{id}` | none. Forgets one fact at once, no confirmation. `204`; unknown id is `404`. |
 
 Response (`200`), shape `Action`:
 
@@ -76,6 +107,8 @@ Response (`200`), shape `Action`:
 - `pending_confirmation`: nothing ran. `summary` is generated by the server (for agenda deletes it names the event title, e.g. `Apagar o evento "Dentista"`); show it and offer
   Confirm / Cancel. Asks for: `DELETE /agenda/*` and `POST /finance/expenses`. Lights, climate and music
   never ask.
+
+`POST /today/tasks/{id}/status` `{status: "Feita"|"Mínima"|"Furou"|"Planejada"}` → `204`. Checks a Notion task in (the panel's Hoje buttons; same write as the `checkin_task` tool, no confirmation, reversible in Notion). `422` for another status or a malformed id, `503` without Notion, `502` when Notion fails or does not know the page.
 
 ## Confirmation
 
@@ -97,6 +130,7 @@ is evaluated; it can only be confirmed through `/confirm`, never by re-sending t
 | 422 | invalid body/query, unknown device name or event id (`DELETE /agenda/{id}` checks it up front, nothing becomes pending), climate adjustment while the unit is off (turn it on first; a body with `power: true` plus settings is fine), tool refused (e.g. unknown music uri); `{"detail": string}` |
 | 422 (music) | Device offline / no active device, for `POST /music/play`, `/music/control` and `/music/device`: the `detail` is ready to show, in pt-BR, e.g. `BatCaverna está offline no Spotify. Abra o Spotify nele e tente de novo.` (uses `BYTE_SPOTIFY_DEVICE`; without it: `Nenhum aparelho ativo no Spotify. ...`). |
 | 500 | `{"detail": "Internal error"}` (also an upstream device/provider failing on a read) |
+| 503 | `POST /messages` with no usable model (provider key missing): `{"detail": "modelo indisponível: falta BYTE_OPENAI_API_KEY"}`. The local fast path still answers before this. `WS /live` sends `{"type":"error","code":"model_unavailable","detail"}` and closes with 1011. |
 | 504 | action timed out: `{"detail": "estado desconhecido: ..."}`. State unknown: re-read before retrying. |
 
 ## Voice (`WS /api/v1/live`)
@@ -180,6 +214,9 @@ against the project's specs and plans, and stops when the task is done.
   from any client (panel chat, panel voice, the ESP32) or by `DELETE /weather/display`. No data:
   the panel reloads `GET /weather`. Reload it on every (re)connect too, so a change made while
   disconnected is not missed. Anything the panel sends is ignored.
+- Server → panel: text `{"type":"camera"}` whenever a snapshot is captured. No name or data: the
+  panel reloads `GET /cameras` and each `GET /cameras/{name}/latest.jpg`. Do the same on every
+  (re)connect.
 - `DELETE /weather/display` runs `show_weather` with no city through `ToolRunner` (back to home)
   and answers with the `GET /weather` body.
 

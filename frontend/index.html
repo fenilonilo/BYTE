@@ -160,14 +160,14 @@
       <button class="icon-btn" type="button" id="drawer-close" aria-label="Fechar e voltar ao início"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
     </header>
     <nav class="index" aria-label="Nesta seção">
-      <a href="#sec-lights" data-in="devices">Luzes</a><a href="#sec-climate" data-in="devices">Clima</a><a href="#sec-alerts" data-in="apps">Alertas</a><a href="#sec-music" data-in="apps">Música</a><a href="#sec-weather" data-in="apps">Tempo</a><a href="#sec-agenda" data-in="apps">Agenda</a><a href="#sec-finance" data-in="apps">Finanças</a><a href="#sec-agent" data-in="memory">Agente</a><a href="#pane-term" data-in="memory">Terminal</a>
+      <a href="#sec-lights" data-in="devices">Luzes</a><a href="#sec-climate" data-in="devices">Clima</a><a href="#sec-cameras" data-in="devices">Câmeras</a><a href="#sec-alerts" data-in="apps">Alertas</a><a href="#sec-music" data-in="apps">Música</a><a href="#sec-weather" data-in="apps">Tempo</a><a href="#sec-agenda" data-in="apps">Agenda</a><a href="#sec-finance" data-in="apps">Finanças</a><a href="#sec-agent" data-in="memory">Agente</a><a href="#pane-term" data-in="memory">Terminal</a>
     </nav>
     <div class="console" id="console" tabindex="-1">
       <div class="global-pending" id="global-pending"></div>
 
 <section class="sec alerts" id="sec-alerts" data-in="apps" aria-labelledby="h-alerts">
           <header class="sec-head">
-            <span class="num">00</span><h2 id="h-alerts">Lembretes e alarmes</h2>
+            <h2 id="h-alerts">Lembretes e alarmes</h2>
             <button class="icon-btn" type="button" data-refresh="alerts" aria-label="Atualizar lembretes"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button>
           </header>
           <ul class="rows" id="alerts-list"></ul>
@@ -186,7 +186,7 @@
 
         <section class="sec" id="sec-agent" data-in="memory" aria-labelledby="h-agent">
           <header class="sec-head">
-            <span class="num">01</span><h2 id="h-agent">Agente</h2>
+            <h2 id="h-agent">Agente</h2>
             <button class="btn ghost small" type="button" id="new-conv">Nova conversa</button>
           </header>
           <dl class="facts">
@@ -201,7 +201,7 @@
 
         <section class="sec" id="sec-lights" data-in="devices" aria-labelledby="h-lights">
           <header class="sec-head">
-            <span class="num">02</span><h2 id="h-lights">Luzes</h2>
+            <h2 id="h-lights">Luzes</h2>
             <button class="icon-btn" type="button" data-refresh="lights" aria-label="Atualizar luzes"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button>
           </header>
           <ul class="rows" id="lights-list"></ul>
@@ -210,16 +210,26 @@
 
         <section class="sec" id="sec-climate" data-in="devices" aria-labelledby="h-climate">
           <header class="sec-head">
-            <span class="num">03</span><h2 id="h-climate">Clima</h2>
+            <h2 id="h-climate">Clima</h2>
             <button class="icon-btn" type="button" data-refresh="climate" aria-label="Atualizar clima"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button>
           </header>
           <div id="climate-list"></div>
           <p class="note" role="status" data-note="climate"></p>
         </section>
 
+        <section class="sec" id="sec-cameras" data-in="devices" aria-labelledby="h-cameras">
+          <header class="sec-head">
+            <h2 id="h-cameras">Câmeras</h2>
+            <button class="icon-btn" type="button" data-refresh="cameras" aria-label="Atualizar câmeras"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button>
+          </header>
+          <div class="cams" id="cameras-list"></div>
+          <p class="help cams-help">Peça ao Byte uma foto (“mostra a câmera da sala”); a imagem chega aqui sozinha.</p>
+          <p class="note" role="status" data-note="cameras"></p>
+        </section>
+
         <section class="sec wide" id="sec-music" data-in="apps" aria-labelledby="h-music">
           <header class="sec-head">
-            <span class="num">04</span><h2 id="h-music">Música</h2>
+            <h2 id="h-music">Música</h2>
             <button class="icon-btn" type="button" data-refresh="music" aria-label="Atualizar música"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button>
           </header>
           <div class="devices" role="group" aria-labelledby="devices-label">
@@ -252,7 +262,7 @@
 
         <section class="sec" id="sec-weather" data-in="apps" aria-labelledby="h-weather">
           <header class="sec-head">
-            <span class="num">05</span><h2 id="h-weather">Tempo</h2>
+            <h2 id="h-weather">Tempo</h2>
             <div class="wx-where">
               <span class="label" id="wx-place"></span>
               <button class="btn ghost small" type="button" id="wx-home" hidden></button>
@@ -265,7 +275,7 @@
 
         <section class="sec" id="sec-agenda" data-in="apps" aria-labelledby="h-agenda">
           <header class="sec-head">
-            <span class="num">06</span><h2 id="h-agenda">Agenda</h2>
+            <h2 id="h-agenda">Agenda</h2>
             <div class="day-nav">
               <button class="art-btn cal" type="button" id="agenda-cal" aria-label="Voltar para hoje">
                 <svg class="art" viewBox="0 0 36 40" aria-hidden="true">
@@ -302,7 +312,7 @@
 
         <section class="sec" id="sec-finance" data-in="apps" aria-labelledby="h-finance">
           <header class="sec-head">
-            <span class="num">07</span><h2 id="h-finance">Finanças</h2>
+            <h2 id="h-finance">Finanças</h2>
             <div class="day-nav">
               <label for="finance-month" class="sr-only">Mês</label>
               <input type="month" id="finance-month">
@@ -351,7 +361,7 @@
         </section>
 
         <section class="sec" id="sec-settings" data-in="settings" aria-labelledby="h-settings">
-          <header class="sec-head"><span class="num">08</span><h2 id="h-settings">Configurações</h2></header>
+          <header class="sec-head"><h2 id="h-settings">Configurações</h2></header>
           <ul class="rows settings">
             <li>
               <div style="min-width:0"><div class="row-title">Escuta ativa</div><div class="row-meta">Fica esperando “Ei Byte” pelo microfone deste aparelho.</div></div>

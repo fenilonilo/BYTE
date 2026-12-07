@@ -60,7 +60,7 @@ const FANS = { auto: 'auto', low: 'baixa', mid: 'média', high: 'alta', nature: 
 const KINDS = { track: 'faixa', album: 'álbum', playlist: 'playlist', artist: 'artista' };
 const AGENT_LABEL = { idle: 'em espera', listening: 'ouvindo', thinking: 'pensando', speaking: 'falando' };
 const VOICE_LABEL = { off: 'desligada', wake: 'esperando “Ei Byte”', connecting: 'conectando', listening: 'ouvindo', thinking: 'pensando', speaking: 'falando' };
-const SECTION_TAG = { lights: 'luzes', climate: 'clima', music: 'música', agenda: 'agenda', finance: 'finanças', alerts: 'alertas', weather: 'tempo' };
+const SECTION_TAG = { lights: 'luzes', climate: 'clima', music: 'música', agenda: 'agenda', finance: 'finanças', alerts: 'alertas', weather: 'tempo', cameras: 'câmeras' };
 
 const brl = (cents) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const localDate = (d = new Date()) => d.toLocaleDateString('sv-SE');
@@ -762,6 +762,7 @@ async function refreshAll(section, quiet = false) {
   if (section === 'agenda') return loadAgenda(quiet);
   if (section === 'finance') return loadFinance(quiet);
   if (section === 'weather') return loadWeather(quiet);
+  if (section === 'cameras') return loadCameras(quiet);
   try {
     const s = await api.state();
     applyState(s, quiet);
@@ -889,6 +890,49 @@ async function weatherHome() {
   }
 }
 
+// ---------------------------------------------------------------- cameras
+// A snapshot exists only after the owner asks Byte (camera_snapshot); the server then pushes
+// {"type":"camera"} and the panel rereads the list and every latest frame.
+
+const camUrls = new Map(); // camera name -> object URL of the frame on screen
+
+function dropCameras() {
+  camUrls.forEach((url) => URL.revokeObjectURL(url));
+  camUrls.clear();
+  $('#cameras-list').replaceChildren();
+}
+
+function camFrame(name, blob) {
+  if (!blob) return h('div', { class: 'cam-empty' }, 'Sem foto ainda');
+  const url = URL.createObjectURL(blob);
+  camUrls.set(name, url);
+  return h('a', { href: url, target: '_blank', rel: 'noopener', title: 'Abrir em tamanho real' },
+    h('img', { src: url, alt: `Última foto da câmera ${name}`, decoding: 'async' }));
+}
+
+let camRun = 0;
+async function loadCameras(quiet = false) {
+  const box = $('#cameras-list');
+  const run = ++camRun;
+  if (!quiet) box.replaceChildren(skeleton());
+  try {
+    const { cameras } = await api.cameras();
+    // One camera failing leaves only its own frame empty.
+    const blobs = await Promise.all(cameras.map((n) => api.cameraImage(n).catch(() => null)));
+    if (run !== camRun) return; // a newer load won
+    const old = [...camUrls.values()];
+    camUrls.clear();
+    box.replaceChildren(...(cameras.length
+      ? cameras.map((name, i) => h('figure', { class: 'cam' },
+        h('div', { class: 'cam-frame' }, camFrame(name, blobs[i])), h('figcaption', {}, name)))
+      : [empty('Nenhuma câmera configurada.', 'Configure BYTE_CAMERAS no servidor.')]));
+    old.forEach((url) => URL.revokeObjectURL(url));
+  } catch (err) {
+    if (err.status === 401) return handleError('cameras', err);
+    if (run === camRun && !quiet) box.replaceChildren(sectionError('Não consegui ler as câmeras.', () => loadCameras()));
+  }
+}
+
 let panelLink = null;
 function startPanelLink() {
   if (MOCK || panelLink) return;
@@ -897,7 +941,8 @@ function startPanelLink() {
     open: () => new WebSocket(wsUrl('/ws/panel'), ['bearer', token.get() || '']),
     onWeather: () => loadWeather(true),
     onLynus: loadLynus,
-    onOpen: () => { loadWeather(true); loadLynus(); },
+    onCamera: () => loadCameras(true),
+    onOpen: () => { loadWeather(true); loadLynus(); loadCameras(true); },
   });
 }
 
@@ -1222,6 +1267,7 @@ function wipePanel() {
   $('#finance-total').textContent = '—';
   $('#ex-cats').replaceChildren();
   $('#chat-input').value = '';
+  dropCameras();
   document.querySelectorAll('.pending').forEach((p) => p.remove());
   document.querySelectorAll('.note').forEach((n) => { n.textContent = ''; });
 }
@@ -1312,6 +1358,7 @@ function enter(initial) {
   loadAgenda();
   loadFinance();
   loadWeather();
+  loadCameras();
   armStoredWake();
   startProjectTerm();
   startPanelLink();
@@ -1430,6 +1477,7 @@ function wire() {
   document.querySelectorAll('[data-refresh]').forEach((b) => b.addEventListener('click', () => {
     const key = b.dataset.refresh;
     if (key === 'alerts') return loadReminders();
+    if (!BOX[key]) return refreshAll(key); // sections with their own loader and skeleton
     const box = $(BOX[key]);
     box.replaceChildren(box.tagName === 'UL' ? h('li', {}, skeleton()) : skeleton());
     refreshAll(key);
