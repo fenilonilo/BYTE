@@ -206,3 +206,11 @@ class DocumentNotFoundError(DocumentError):
 
 class DocumentBusyError(DocumentError):
     """Raised when a document is being written and cannot be deleted."""
+
+
+class UnknownCameraError(DomainError):
+    """Raised when a camera name is not in the configured list."""
+
+
+class CameraUnavailableError(DomainError):
+    """Raised when a camera is off, unreachable or returns no usable frame."""
