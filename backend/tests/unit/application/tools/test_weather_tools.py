@@ -1,16 +1,19 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
 
 from app.adapters.memory.in_memory_weather import FLORIPA, GOIANIA, InMemoryWeather
-from app.application.tools.weather import GetWeather, ShowWeather
+from app.application.phone_location import PhoneLocation
+from app.application.tools.weather import GetWeather, ShowWeather, WhereAmI
 from app.application.weather_display import WeatherDisplay
 from app.domain.exceptions import ToolArgumentError, WeatherUnavailableError
+from app.domain.weather import PhoneFix, Place
 
 if TYPE_CHECKING:
-    from app.domain.weather import Forecast, Place
+    from app.domain.weather import Forecast
 
 pytestmark = pytest.mark.unit
 
@@ -99,3 +102,44 @@ def test_weather_tools_need_no_confirmation_and_are_not_panel_only() -> None:
         assert tool.spec.segment == "weather"
         assert tool.spec.requires_confirmation is False
         assert tool.spec.panel_only is False
+
+
+NOON = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
+SANTA_MARIA = Place("Santa Maria", "Rio Grande do Sul", "Brasil", -29.68, -53.81)
+
+
+def located(minutes_ago: float = 3) -> PhoneLocation:
+    phone = PhoneLocation()
+    address = "R. do Acampamento, 10 - Centro, Santa Maria - RS"
+    phone.last = PhoneFix(SANTA_MARIA, address, NOON - timedelta(minutes=minutes_ago))
+    return phone
+
+
+async def test_get_weather_here_uses_the_phone_position() -> None:
+    weather = InMemoryWeather()
+    get = GetWeather(weather, WeatherDisplay(weather, "Goiânia, GO"), phone=located())
+    text = await get.execute({"city": "Aqui"}, "k")
+    assert text.startswith("Santa Maria, Rio Grande do Sul — agora")
+
+
+async def test_here_without_a_phone_position_says_to_open_the_app() -> None:
+    weather = InMemoryWeather()
+    display = WeatherDisplay(weather, "Goiânia, GO")
+    nowhere = PhoneLocation()
+    for tool in (GetWeather(weather, display, phone=nowhere), ShowWeather(weather, display)):
+        assert "abra o app Byte" in await tool.execute({"city": "aqui"}, "k")
+    assert await display.shown() == GOIANIA
+
+
+@pytest.mark.parametrize(
+    ("minutes", "said"), [(0.5, "agora há pouco"), (3, "há 3 min"), (150, "há 2 h")]
+)
+async def test_where_am_i_gives_the_address_and_its_age(minutes: float, said: str) -> None:
+    where = WhereAmI(located(minutes), lambda: NOON)
+    assert await where.execute({}, "k") == (
+        f"R. do Acampamento, 10 - Centro, Santa Maria - RS ({said})."
+    )
+
+
+async def test_where_am_i_without_a_position() -> None:
+    assert "abra o app Byte" in await WhereAmI(PhoneLocation(), lambda: NOON).execute({}, "k")

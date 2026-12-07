@@ -245,6 +245,36 @@ class ServerSchema(BaseModel):
     problems: list[str]
 
 
+class SpeakerSchema(BaseModel):
+    linked: bool  # the voice client on the server is connected and can set its speaker
+    volume: int | None
+
+
+class SpeakerVolumeSchema(_Body):
+    volume: int = Field(ge=0, le=100)
+
+
+class PhoneTokenSchema(_Body):
+    token: str = Field(min_length=1, max_length=4096, pattern=r"^[A-Za-z0-9:_\-]+$")
+
+
+class PhoneLocationSchema(_Body):
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    name: str = Field("", max_length=80)
+    region: str = Field("", max_length=80)
+    country: str = Field("", max_length=80)
+    address: str = Field("", max_length=200)
+
+
+class NoticeSchema(BaseModel):
+    id: str
+    title: str
+    body: str
+    priority: str
+    link: str | None
+
+
 class RemindersSchema(BaseModel):
     reminders: list[ReminderSchema]
 

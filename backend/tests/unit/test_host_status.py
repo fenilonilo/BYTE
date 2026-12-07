@@ -160,6 +160,7 @@ async def test_alert_loop_sends_once_and_realerts_after_recovery() -> None:
     push = RecordingPush()
     await _drive_alerts(InMemoryHostStatus(), push, [bad, bad, GOOD, bad])
     assert push.sent == [("Servidor", "tailscale offline", "urgent")] * 2
+    assert push.links == ["system"] * 2
 
 
 async def test_alert_loop_sends_only_new_problems() -> None:

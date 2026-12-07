@@ -147,7 +147,7 @@ async def run_diagnostic_alerts(
             fresh = [c for c in errors if c.key not in told]
             told &= now_bad
             body = "; ".join(f"{c.label}: {c.reason}" for c in fresh)
-            if fresh and await push.send("Diagnóstico", body, "default"):
+            if fresh and await push.send("Diagnóstico", body, "default", "system"):
                 told |= {c.key for c in fresh}  # an undelivered alert is retried on the next poll
         except Exception as exc:  # never let the loop die
             log.error("diagnostic_alerts.failed", error=type(exc).__name__)

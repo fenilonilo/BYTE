@@ -165,6 +165,7 @@ async def test_alert_goes_out_once_per_new_error_and_off_or_degraded_never_alert
     push = RecordingPush()
     await _drive_alerts(diag, push, 3)
     assert push.sent == [("Diagnóstico", "Notion: token recusado (401)", "default")]
+    assert push.links == ["system"]
 
 
 async def test_alert_repeats_after_recovery() -> None:

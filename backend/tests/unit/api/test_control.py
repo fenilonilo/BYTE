@@ -23,6 +23,7 @@ from app.api import deps
 from app.api.control import router
 from app.api.errors import install_error_handlers
 from app.application.pending_actions import PendingActionStore
+from app.application.server_speaker import ServerSpeaker
 from app.application.tool_runner import ToolRunner
 from app.application.tools.catalog import build_tool_registry
 from app.application.tools.music import KnownUris
@@ -98,6 +99,7 @@ class Panel:
         self.memories = InMemoryMemoryStore()
         self.scenes = InMemoryScenes()
         self.lists = InMemoryLists()
+        self.speaker = ServerSpeaker()
         registry = build_tool_registry(
             light,
             climate,
@@ -128,6 +130,7 @@ class Panel:
             deps.get_memory_store: self.memories,
             deps.get_scenes: self.scenes,
             deps.get_lists: self.lists,
+            deps.get_server_speaker: self.speaker,
         }
         for dep, value in overrides.items():
             app.dependency_overrides[dep] = _provide(value)
@@ -170,10 +173,35 @@ NOW = datetime(2026, 10, 6, 12, 0, tzinfo=timezone(timedelta(hours=-3)))
         ("GET", "/memories"),
         ("DELETE", "/memories/abc"),
         ("POST", "/confirm"),
+        ("GET", "/speaker"),
+        ("POST", "/speaker"),
     ],
 )
 def test_every_route_needs_the_token(method: str, url: str) -> None:
     assert Panel().client.request(method, P + url).status_code == 401
+
+
+@pytest.mark.unit
+def test_server_speaker_volume_needs_the_voice_client() -> None:
+    panel = Panel()
+    assert panel.get("/speaker").json() == {"linked": False, "volume": None}
+    assert panel.send("POST", "/speaker", {"volume": 80}).status_code == 503
+    sent: list[int] = []
+
+    async def link(volume: int) -> None:
+        sent.append(volume)
+
+    panel.speaker.attach(link)
+    done = panel.send("POST", "/speaker", {"volume": 80})
+    assert done.json() == {
+        "status": "done",
+        "message": "Volume do servidor em 80%.",
+        "pending_confirmation": None,
+    }
+    assert sent == [80]
+    assert panel.get("/speaker").json() == {"linked": True, "volume": 80}
+    for bad in ({"volume": 101}, {"volume": -1}, {}, {"volume": 50, "card": 1}):
+        assert panel.send("POST", "/speaker", bad).status_code == 422
 
 
 @pytest.mark.unit

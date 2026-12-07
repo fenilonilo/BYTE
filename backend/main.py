@@ -55,6 +55,7 @@ from app.api.live import router as live_router
 from app.api.lynus import router as lynus_router
 from app.api.notifications import router as notifications_router, run_reminders
 from app.api.panel import router as panel_router
+from app.api.phone import router as phone_router
 from app.api.router import router
 from app.api.session import router as session_router
 from app.api.terminal import router as terminal_router
@@ -249,6 +250,7 @@ app.include_router(today_router, prefix="/api/v1")
 app.include_router(documents_router, prefix="/api/v1")
 app.include_router(session_router, prefix="/api/v1")
 app.include_router(diagnostics_router, prefix="/api/v1")
+app.include_router(phone_router, prefix="/api/v1")
 install_error_handlers(app)
 
 

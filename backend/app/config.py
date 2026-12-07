@@ -119,6 +119,10 @@ class Settings(BaseSettings):
     # Phone notifications through a self-hosted ntfy (docs/jarvis/ntfy.md); unset URL: off.
     ntfy_url: str | None = None
     ntfy_token: SecretStr | None = None
+    # Notifications in the Byte app through Firebase (docs/jarvis/push.md): on once this
+    # service-account key exists (mounted read-only from the repo's secrets/); it replaces ntfy.
+    firebase_key: str = "secrets/firebase.json"
+    phone_tokens_path: str = "data/phone-tokens.json"
     push_after_seconds: float = Field(default=60.0, ge=0)
     # Saúde app (docs/jarvis/saude.md): exam results, read only. Unset URL: no health tools.
     saude_url: str | None = None

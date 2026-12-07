@@ -79,6 +79,15 @@ class Place:
 
 
 @dataclass(frozen=True, slots=True)
+class PhoneFix:
+    """Where the owner's phone was, as the Byte app reported it."""
+
+    place: Place
+    address: str
+    at: datetime
+
+
+@dataclass(frozen=True, slots=True)
 class CurrentWeather:
     temperature: float
     feels_like: float

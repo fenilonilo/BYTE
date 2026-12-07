@@ -28,6 +28,8 @@ services:
       - ./backend/models:/app/models:ro
       # reminders.json: a named volume keeps the non-root owner from the image
       - byte-data:/app/data
+      # firebase.json, the Firebase service-account key (gitignored; docs/jarvis/push.md)
+      - ./secrets:/app/secrets:ro
     environment:
       # byte-db, not db: the FinFlow override puts api on a network that has its own "db"
       BYTE_DATABASE_URL: postgresql+asyncpg://byte:${BYTE_DB_PASSWORD}@byte-db:5432/byte
@@ -83,3 +85,5 @@ volumes:
   byte-db:
   caddy-data:
   caddy-config:
+
+

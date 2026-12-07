@@ -6,7 +6,7 @@ Tudo continua rodando no servidor e acessível pelo Tailscale. Os arquivos novos
 ## Casa
 
 - **Cenas** — "Byte, boa noite", "modo cinema". Salve o estado atual por voz: "salva isso como
-  cena cinema". Ou edite `data/scenes.json` (`BYTE_SCENES_PATH`) à mão, sem reiniciar:
+cena cinema". Ou edite `data/scenes.json` (`BYTE_SCENES_PATH`) à mão, sem reiniciar:
   ```json
   {"boa noite": [
     {"tool": "set_light", "args": {"power": false}},
@@ -14,33 +14,33 @@ Tudo continua rodando no servidor e acessível pelo Tailscale. Os arquivos novos
     {"tool": "control_music", "args": {"paused": true}}
   ]}
   ```
-  Passos permitidos: `set_light`, `set_climate`, `control_music`, `play_music`, `queue_music`,
-  `show_weather`. Painel: botões de cena acima das luzes. Apagar cena pede confirmação.
+  Passos permitidos: \`set\_light\`, \`set\_climate\`, \`control\_music\`, \`play\_music\`, \`queue\_music\`,
+  \`show\_weather\`. Painel: botões de cena acima das luzes. Apagar cena pede confirmação.
 - **Estado da casa** — "como está a casa?" lê luzes, ar e música numa chamada só.
 - **Ações agendadas e recorrentes** — "desliga a luz em 30 minutos", "liga o ar às 18h",
-  "todo dia útil às 6h50 acende a luz". Repetição: `daily`, `weekdays`, `weekends`. Disparam sem
-  chamar o modelo; atrasadas mais de 10 min (servidor desligado) são puladas. Painel: lista com
-  cancelar em "Lembretes e alarmes". `BYTE_ACTIONS_ANNOUNCE=true` faz o Byte avisar por voz.
+"todo dia útil às 6h50 acende a luz". Repetição: `daily`, `weekdays`, `weekends`. Disparam sem
+chamar o modelo; atrasadas mais de 10 min (servidor desligado) são puladas. Painel: lista com
+cancelar em "Lembretes e alarmes". `BYTE_ACTIONS_ANNOUNCE=true` faz o Byte avisar por voz.
 
 ## Rotinas acordar/dormir
 
 - "Me acorda às 9:30 nos dias úteis" / "quero dormir à 1h" → `setup_routine` (kind `acordar` ou
-  `dormir`, `time` HH:MM, `days` `weekdays`/`weekends`/`daily`). Cria as cenas e agenda com
-  `run_scene`, sem chamar o modelo no disparo. Refazer substitui a anterior.
+`dormir`, `time` HH:MM, `days` `weekdays`/`weekends`/`daily`). Cria as cenas e agenda com
+`run_scene`, sem chamar o modelo no disparo. Refazer substitui a anterior.
   - `acordar` (padrão dias úteis): luz 100% branca, ar desligado, fala "Bom dia! Daily em 30
-    minutos." e o briefing do dia.
+  minutos." e o briefing do dia.
   - `dormir` (padrão todo dia): "pré-sono" 15 min antes (luz quente 20% + aviso falado) e
-    "dormir" na hora (luz apagada, música pausada).
+  "dormir" na hora (luz apagada, música pausada).
 - `say(text)` fala um texto agora no dispositivo de voz (some da lista de lembretes). O texto
-  `{briefing}` vira o briefing do dia. `say` é passo permitido em cenas e ações agendadas.
+`{briefing}` vira o briefing do dia. `say` é passo permitido em cenas e ações agendadas.
 - Música ao acordar: não vem por padrão; edite a cena "acordar" em `data/scenes.json` e some um
-  passo `play_music` com a playlist.
+passo `play_music` com a playlist.
 - Os passos usam as luzes/ar que existem na hora do `setup_routine`; ao trocar de lâmpada, rode de novo.
 
 ## Memória
 
 - "Lembra que eu prefiro o ar em 23" → guardado em `data/memory.json` e colocado em todo prompt
-  (chat e voz), mais novos primeiro, até `BYTE_MEMORY_PROMPT_CHARS` (1500).
+(chat e voz), mais novos primeiro, até `BYTE_MEMORY_PROMPT_CHARS` (1500).
 - "O que você sabe sobre mim?", "esquece que...". Senhas e números de cartão são recusados.
 - Painel: seção "Memória" com botão de apagar.
 - Conversas do chat sobrevivem a restart (`data/conversations.json`, 0600).
@@ -48,108 +48,113 @@ Tudo continua rodando no servidor e acessível pelo Tailscale. Os arquivos novos
 ## Proatividade
 
 - **Briefing do dia** — `BYTE_BRIEFING_TIME=07:00` (e `BYTE_BRIEFING_DAYS`, `BYTE_OWNER_NAME`):
-  no horário o Byte fala saudação, data, clima (avisa chuva ≥ 50%), agenda, lembretes, tasks do
-  Notion e listas. Sem modelo: texto montado por código e falado pelo Piper. "Bom dia" no chat ou
-  voz também traz o briefing. Painel: botão "Briefing".
+no horário o Byte fala saudação, data, clima (avisa chuva ≥ 50%), agenda, lembretes, tasks do
+Notion e listas. Sem modelo: texto montado por código e falado pelo Piper. "Bom dia" no chat ou
+voz também traz o briefing. Painel: botão "Briefing".
 - **Relatório da semana** — `BYTE_WEEKLY_REPORT=6@15:45` (dia@HH:MM, domingo = 6): uma vez por
-  semana o Byte fala tarefas do Notion por Tipo (feitas, mínimas, furou, ainda planejadas),
-  sequência de dias em dia, corridas, gastos dos últimos 7 dias (top 2 categorias, saldo do mês)
-  e as 3 primeiras tarefas de segunda. Sem modelo. Chat/voz: `weekly_report`; HTTP:
-  `GET /api/v1/weekly-report`.
+semana o Byte fala tarefas do Notion por Tipo (feitas, mínimas, furou, ainda planejadas),
+sequência de dias em dia, corridas, gastos dos últimos 7 dias (top 2 categorias, saldo do mês)
+e as 3 primeiras tarefas de segunda. Sem modelo. Chat/voz: `weekly_report`; HTTP:
+`GET /api/v1/weekly-report`.
 - **Notificações no celular** — ver `docs/jarvis/ntfy.md` (plano 08).
 
 ## Listas (Google Tasks)
 
 - "Adiciona leite, café e pão na lista de compras", "o que tem na lista de compras", "risca o
-  leite". As listas são as do Google Tasks: edite também pelo celular. Painel: seção "Listas".
+leite". As listas são as do Google Tasks: edite também pelo celular. Painel: seção "Listas".
 
 ## Dinheiro (FinFlow)
 
 - Gastos e contas vêm do FinFlow (MCP): "gastei 50 no mercado", "quanto gastei esse mês",
-  "resumo de dezembro", "que contas faltam pagar", "paga a Unimed", "recebi 3000 de salário",
-  "como estão os cartões". Gravar gasto, pagar conta e registrar entrada pedem confirmação.
-  O briefing cita as contas que vencem nos próximos 3 dias. Configuração: `docs/jarvis/finflow.md`.
-  Sem `BYTE_FINFLOW_MCP_URL`, continua em memória.
+"resumo de dezembro", "que contas faltam pagar", "paga a Unimed", "recebi 3000 de salário",
+"como estão os cartões". Gravar gasto, pagar conta e registrar entrada pedem confirmação.
+O briefing cita as contas que vencem nos próximos 3 dias. Configuração: `docs/jarvis/finflow.md`.
+Sem `BYTE_FINFLOW_MCP_URL`, continua em memória.
 
 ## Saúde (exames)
 
 - "Como está meu colesterol?", "algum exame fora da referência?": o Byte lê o app Saúde (só
-  leitura) e responde o último valor, a faixa do laudo e a tendência desde o anterior. Sem
-  `BYTE_SAUDE_URL` as ferramentas não existem. Configuração: `docs/jarvis/saude.md`.
+leitura) e responde o último valor, a faixa do laudo e a tendência desde o anterior. Sem
+`BYTE_SAUDE_URL` as ferramentas não existem. Configuração: `docs/jarvis/saude.md`.
 
 ## Plano do dia (Go e corrida)
 
 - "Qual é o Go de hoje?", "o treino de hoje" lê o card do dia nos Markdown da pasta Organizacao
-  (`golang/PLANO-DIA-A-DIA.md`, `projetos-claude/corrida/conhecimento/plano-corrida.md`):
-  título, prática e versão mínima. "Troca o card de hoje por..." edita o arquivo (pede
-  confirmação; guarda `<arquivo>.AAAAMMDD-HHMMSS.bak` ao lado).
+(`golang/PLANO-DIA-A-DIA.md`, `projetos-claude/corrida/conhecimento/plano-corrida.md`):
+título, prática e versão mínima. "Troca o card de hoje por..." edita o arquivo (pede
+confirmação; guarda `[[ORCA_RICH_MD:9b3e87255b57112a699e33fb14002fc1:inline-html:%3Carquivo%3E]].AAAAMMDD-HHMMSS.bak` ao lado).
 - Aviso antes do bloco, sem modelo: `BYTE_BLOCK_ALERTS=go@18:55@0-4,corrida@17:55@0,2,4`
-  (frente@HH:MM@dias, segunda = 0) fala "Go em 5 minutos: dia 7, contapalavras." Dia sem card
-  (fim de semana, feriado) não avisa. Se existir a cena `estudo` (Go) ou `corrida`, ela roda junto.
+(frente@HH:MM@dias, segunda = 0) fala "Go em 5 minutos: dia 7, contapalavras." Dia sem card
+(fim de semana, feriado) não avisa. Se existir a cena `estudo` (Go) ou `corrida`, ela roda junto.
 - Ligar: `BYTE_PLANS_DIR` (fora do Docker) ou, no servidor, `COMPOSE_FILE=docker-compose.yml:docker-compose.organizacao.yml`
-  e `BYTE_ORGANIZACAO_HOST=~/Projetos/Organizacao`. Pasta ausente: as ferramentas somem, o boot segue.
-  O container entra no grupo do dono (`BYTE_ORGANIZACAO_GID`, padrão 1000); as pastas precisam
-  liberar o grupo (feito uma vez, sem sudo):
-  `cd ~/Projetos/Organizacao && chmod g+x . projetos-claude projetos-claude/corrida && chmod -R g+rwX golang projetos-claude/corrida/conhecimento && chmod g+s golang projetos-claude/corrida/conhecimento`.
+e `BYTE_ORGANIZACAO_HOST=~/Projetos/Organizacao`. Pasta ausente: as ferramentas somem, o boot segue.
+Para "muda o card" gravar, o usuário do container (uid 10001) precisa escrever nas duas pastas:
+`setfacl -R -m u:10001:rwX -m d:u:10001:rwX ~/Projetos/Organizacao/golang ~/Projetos/Organizacao/projetos-claude/corrida/conhecimento`.
 
 ## Servidor (status e alertas)
 
 - "Como está o servidor?": `server_status` responde numa linha (containers rodando, disco,
-  memória, backup) ou lista os problemas. O painel mostra o chip "Servidor" (`GET /server`).
+memória, backup) ou lista os problemas. O painel mostra o chip "Servidor" (`GET /server`).
 - A cada 5 min o Byte checa o mesmo status e manda ao celular (ntfy, prioridade alta) cada
-  problema novo uma vez: container parado/unhealthy, disco >= 90%, memória disponível < 5%,
-  backup com mais de 26 h ou que falhou, status desatualizado (> 10 min), Tailscale offline.
-  Problema resolvido é esquecido; se voltar, avisa de novo. Sem modelo, sem voz.
+problema novo uma vez: container parado/unhealthy, disco >= 90%, memória disponível < 5%,
+backup com mais de 26 h ou que falhou, status desatualizado (&gt; 10 min), Tailscale offline.
+Problema resolvido é esquecido; se voltar, avisa de novo. Sem modelo, sem voz.
 - O Byte não monta o socket do Docker. Um timer de usuário no host (`deploy/host-status/`)
-  grava `~/byte/host-status/status.json` a cada 2 min; o container lê só esse arquivo.
+grava `~/byte/host-status/status.json` a cada 2 min; o container lê só esse arquivo.
 - Configuração: (1) `bash deploy/host-status/install-host-status.sh`; (2) no `.env`,
-  `COMPOSE_FILE=docker-compose.yml:docker-compose.host.yml` (junte `:docker-compose.finflow.yml`
-  se usar); (3) `docker compose up -d`. Os alertas precisam do ntfy configurado.
+`COMPOSE_FILE=docker-compose.yml:docker-compose.host.yml` (junte `:docker-compose.finflow.yml`
+se usar); (3) `docker compose up -d`. Os alertas precisam do ntfy configurado.
 
-## Diagnóstico
+## Documentos (Claude Code)
 
-- **Só o `BYTE_API_TOKEN` pode impedir o boot** (ausente ou com menos de 32 caracteres): é a
-  única guarda de um serviço que comanda aparelhos. Qualquer outra coisa degrada: variável com
-  valor inválido (`BYTE_BLOCK_ALERTS`, `BYTE_TIMEZONE`, `BYTE_FINFLOW_TIMEOUT`...) volta ao
-  padrão e vira um item de erro; chave do provedor ausente deixa só o modelo indisponível
-  (`POST /messages` responde 503 "modelo indisponível: falta BYTE_OPENAI_API_KEY", o atalho
-  local e o painel continuam; `WS /live` fecha com o motivo); extra não instalado, arquivo
-  ilegível, Postgres fora ou URL inalcançável deixam só aquele recurso ausente.
-- "Diagnóstico", "o que está fora do ar" ou "status do sistema": a ferramenta `diagnostics`
-  responde sem o modelo, por exemplo "Com problema: Notion — credencial recusada (401); Saúde —
-  falta BYTE_SAUDE_PASSWORD. Desligados: FinFlow." (até 400 caracteres).
-- Cada verificação usa só leituras baratas, tem 5 s de limite e o resultado fica 60 s em cache:
-  modelo (chaves, sem chamada paga), luzes, ar, Spotify, Google Agenda e Tasks, Notion, FinFlow,
-  Saúde, clima, voz Piper, ntfy, Postgres, pasta de planos (somente leitura = parcial), servidor,
-  e os agendamentos (resumo do dia, cobrança da noite, aviso de blocos, relatório semanal).
-  Estados: `ok`, `off` (você não configurou), `parcial` (ex.: 1 de 2 lâmpadas) e `erro`.
-- Painel: Configurações → Diagnóstico (ícone e palavra por estado, "Verificar de novo",
-  desligados recolhidos); o chip do topo mostra "Sistema ok" ou "2 problemas" e abre essa seção.
-  `GET /diagnostics?refresh=1`.
-- Celular: a cada 10 min, cada erro NOVO vai uma vez ao ntfy; `off` e `parcial` nunca avisam.
+- "Monta um relatório da minha semana", "cria um documento sobre a história do Brasil", "faz um
+PDF sobre X": o Byte manda só um título e o pedido para o Claude Code (Opus) no servidor, que
+pesquisa e escreve a página. Responde na hora "Pedido enviado; aviso quando ficar pronto."
+No relatório da semana o Byte anexa os dados reais (tarefas do Notion, gastos, agenda,
+corridas), montados por código. Usa a assinatura do Claude, não tokens do Gemini.
+- Quando termina, pronto ou com falha, o Byte avisa uma vez: voz no dispositivo, notificação no
+celular e a lista do painel atualiza. Até 5 pedidos em andamento; cada um tem até 20 min.
+- Onde ver: seção "Documentos" no painel e no app (abrir, PDF, apagar). No servidor:
+`/srv/byte-docs/<id>/index.html` e `documento.pdf`. Falhou? O motivo aparece na lista; a saída
+do Claude fica em `/srv/byte-docs/<id>/claude.log` e o histórico em `journalctl -u byte-docs`.
+- O Claude roda como o usuário `byte-docs`: não lê arquivo nenhum (nem os seus, nem o `.env`),
+só escreve na pasta do pedido e pesquisa na web. Fila parada aparece em `/diagnostics`.
+- Ligar, uma vez, no servidor:
+  1. `sudo bash deploy/docs-worker/install-docs-worker.sh` (usuário `byte-docs`, pasta
+  `/srv/byte-docs`, Chromium do PDF, units `byte-docs.path` e `byte-docs.service`). Rode de novo
+  depois de mudar `deploy/docs-worker/`.
+  2. `sudo -u byte-docs -i claude` e faça login uma vez (mesma conta do Claude); saia com `/exit`.
+  3. No `.env`: `BYTE_DOCS_GID=<gid que o instalador mostrou>` e junte `:docker-compose.docs.yml`
+  ao `COMPOSE_FILE`.
+  4. `docker compose up -d --build`.
+
+  Sem isso a ferramenta não aparece e o resto do Byte segue igual.
+- Fila parada e `systemctl status byte-docs.path` em falha: `sudo systemctl reset-failed
+byte-docs.path byte-docs.service && sudo systemctl restart byte-docs.path`.
 
 ## Economia de tokens
 
 - **Atalho local** (`BYTE_FAST_PATH=true`): no chat, frases curtas rodam sem chamar o modelo —
-  "apaga/acende a luz", "liga/desliga o ar", "pausa", "continua", "próxima", "volume 30",
-  "bom dia", o nome de uma cena, "modo X", "ativa a cena X". Qualquer coisa a mais (horário,
-  condição, pergunta, "e", cômodo) vai para o modelo.
+"apaga/acende a luz", "liga/desliga o ar", "pausa", "continua", "próxima", "volume 30",
+"bom dia", o nome de uma cena, "modo X", "ativa a cena X". Qualquer coisa a mais (horário,
+condição, pergunta, "e", cômodo) vai para o modelo.
 
 ## O que você precisa fazer uma vez
 
 1. No Google Cloud Console, ative a **Google Tasks API** no projeto do OAuth do Calendar.
 2. Rode `python backend/scripts/google_login.py` de novo (agora pede o escopo de Tasks); sem
-   isso, as listas respondem 403 e ficam fora do briefing.
+ isso, as listas respondem 403 e ficam fora do briefing.
 3. Crie as listas "compras" e "tarefas" no Google Tasks (o Byte não cria listas).
 4. No `.env` do Byte: `BYTE_FINFLOW_MCP_TOKEN` (= `FINFLOW_MCP_TOKEN` do FinFlow) e
-   `BYTE_SAUDE_PASSWORD` (= `SAUDE_SENHA` do Saúde). Detalhes: `finflow.md`, `saude.md`.
+ `BYTE_SAUDE_PASSWORD` (= `SAUDE_SENHA` do Saúde). Detalhes: `finflow.md`, `saude.md`.
 5. Ligue os overrides de uma vez, no `.env`:
-   `COMPOSE_FILE=docker-compose.yml:docker-compose.finflow.yml:docker-compose.saude.yml:docker-compose.organizacao.yml:docker-compose.host.yml`
-   (tire o que não quiser; FinFlow e Saúde precisam estar no ar antes, por causa das redes).
+ `COMPOSE_FILE=docker-compose.yml:docker-compose.finflow.yml:docker-compose.saude.yml:docker-compose.organizacao.yml:docker-compose.host.yml`
+ (tire o que não quiser; FinFlow e Saúde precisam estar no ar antes, por causa das redes).
 6. Status do servidor: `bash deploy/host-status/install-host-status.sh` (timer de usuário).
 7. Notion: dê à integração as permissões "Update content" e "Insert content" (check-in e edição).
 8. Edição dos cards (opcional): o `setfacl` da seção "Plano do dia".
 9. Horários, se quiser: `BYTE_BRIEFING_TIME=09:30`, `BYTE_ROUTINE_NUDGE_TIME=21:45`,
-   `BYTE_BLOCK_ALERTS=go@18:55@0-4,corrida@17:55@0,2,4`, `BYTE_WEEKLY_REPORT=6@15:45`, `BYTE_OWNER_NAME`.
+ `BYTE_BLOCK_ALERTS=go@18:55@0-4,corrida@17:55@0,2,4`, `BYTE_WEEKLY_REPORT=6@15:45`, `BYTE_OWNER_NAME`.
 10. `docker compose up --build -d` no servidor. Depois, por voz: "me acorda às 9:30 nos dias
-    úteis" e "quero dormir à 1h" criam as rotinas.
+ úteis" e "quero dormir à 1h" criam as rotinas.
+

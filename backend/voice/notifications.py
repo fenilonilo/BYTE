@@ -26,6 +26,7 @@ RETRY_SECONDS = 5.0
 RING_PAUSE_SECONDS = 4.0
 SPEAK_EVERY = 4  # rings per spoken message: a beep alone leaves more time to hear the owner
 POLL_SECONDS = 0.1
+MAX_VOLUME = 100
 
 
 def _tone(freq: float, seconds: float, volume: float = 0.3) -> bytes:
@@ -54,8 +55,10 @@ class Notifier:
         clock: Callable[[], float],
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         ring_seconds: float = 300.0,
+        mixer: Callable[[int | None], Awaitable[int | None]] | None = None,
     ) -> None:
         self._connect = connect
+        self._mixer = mixer
         self._speaker = speaker
         self._log = log
         self._idle = idle
@@ -90,10 +93,15 @@ class Notifier:
 
     async def _serve(self, ws: Socket) -> None:
         self._log.info("voice.notify_linked")
+        await self._volume(ws, None)  # the server shows what the card holds from the start
         header: dict[str, object] | None = None
+        # shortcut: a volume change waits while a reminder or alarm plays in this loop
         async for message in ws:
             if isinstance(message, str):
                 event = cast("dict[str, object]", json.loads(message))
+                if event.get("type") == "volume":
+                    await self._volume(ws, event.get("level"))
+                    continue  # between a reminder's header and its audio: keep the header
                 header = event if event.get("type") == "reminder" else None
             elif header is not None:
                 rid = header.get("id")
@@ -102,6 +110,17 @@ class Notifier:
                     self._done = rid
                 await ws.send(json.dumps({"type": "ack", "id": rid}))
                 header = None
+
+    async def _volume(self, ws: Socket, level: object) -> None:
+        """Set the speaker volume the server asked for (anything else only reads it); report it."""
+        if self._mixer is None:
+            return
+        valid = isinstance(level, int) and not isinstance(level, bool) and 0 <= level <= MAX_VOLUME
+        held = await self._mixer(cast("int", level) if valid else None)
+        if held is None:
+            self._log.warning("voice.mixer_failed")
+            return
+        await ws.send(json.dumps({"type": "volume", "level": held}))
 
     async def _play(self, alarm: bool, speech: bytes) -> None:
         while not self._idle():  # never talk over a live conversation

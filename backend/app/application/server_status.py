@@ -64,7 +64,7 @@ async def run_server_alerts(
             found = (await server_report(port, clock())).problems
             fresh = [p for p in found if p not in told]
             told &= set(found)
-            if fresh and await push.send("Servidor", "; ".join(fresh), "urgent"):
+            if fresh and await push.send("Servidor", "; ".join(fresh), "urgent", "system"):
                 told |= set(fresh)  # an undelivered alert is retried on the next poll
         except Exception as exc:  # never let the loop die
             log.error("server_alerts.failed", error=type(exc).__name__)

@@ -24,6 +24,7 @@ from app.adapters.files.json_memory_store import JsonMemoryStore
 from app.adapters.files.json_reminder_store import JsonReminderStore
 from app.adapters.files.json_scenes import JsonScenes
 from app.adapters.files.local_documents import LocalDocuments
+from app.adapters.firebase.firebase_push import FirebasePush, read_key
 from app.adapters.logging.structlog_logger import StructlogLogger
 from app.adapters.memory.in_memory_calendar import InMemoryCalendar
 from app.adapters.memory.in_memory_climate import InMemoryClimate
@@ -56,10 +57,12 @@ from app.application.knowledge_indexer import KnowledgeIndexer
 from app.application.lynus import Lynus, LynusLimits
 from app.application.music_ducker import MusicDucker
 from app.application.pending_actions import PendingActionStore
+from app.application.phone_location import PhoneLocation
 from app.application.project_session import ProjectSession
 from app.application.reminder_hub import ReminderHub
 from app.application.routine_sync import RoutineSync
 from app.application.scheduled_actions import ActionScheduler
+from app.application.server_speaker import ServerSpeaker
 from app.application.today import TodayTimeline
 from app.application.tool_runner import ToolRunner
 from app.application.tools.agenda import NOTION_DOC, ROUTINE
@@ -360,8 +363,22 @@ def get_block_alerts() -> tuple[BlockAlert, ...]:
 
 
 @lru_cache
-def get_push() -> NtfyPush | None:
-    """The owner's phone through self-hosted ntfy; off without the URL."""
+def get_firebase() -> FirebasePush | None:
+    """Notifications in the Byte app; on once the Firebase key file exists."""
+    s = get_settings()
+    key = Path(s.firebase_key)
+    if not key.is_file():
+        return None
+    return _degrade(
+        "firebase", lambda: FirebasePush(read_key(key), Path(s.phone_tokens_path)), lambda: None
+    )
+
+
+@lru_cache
+def get_push() -> FirebasePush | NtfyPush | None:
+    """The owner's phone: the Byte app through Firebase, else self-hosted ntfy, else off."""
+    if (firebase := get_firebase()) is not None:
+        return firebase
     s = get_settings()
     if not s.ntfy_url:
         return None
@@ -399,6 +416,11 @@ def get_reminder_hub() -> ReminderHub:
 @lru_cache
 def get_notify_slot() -> LiveSlot:
     return LiveSlot()
+
+
+@lru_cache
+def get_server_speaker() -> ServerSpeaker:
+    return ServerSpeaker()
 
 
 @lru_cache
@@ -591,6 +613,11 @@ def get_weather() -> WeatherPort:
         return OpenMeteoWeather()
 
     return _degrade("weather", build, UnavailableWeather)
+
+
+@lru_cache
+def get_phone_location() -> PhoneLocation:
+    return PhoneLocation()
 
 
 @lru_cache
@@ -853,10 +880,16 @@ def get_diagnostics() -> Diagnostics:
         ),
         CheckSpec(
             "push",
-            "Notificação no celular (ntfy)",
+            "Notificação no celular",
             core,
-            "docs/jarvis/ntfy.md; BYTE_NTFY_URL",
-            _on("configurado") if s.ntfy_url else None,
+            "docs/jarvis/push.md; secrets/firebase.json",
+            _on("app Byte (Firebase)")
+            if get_firebase() is not None
+            else probes.fixed(("degraded", "chave do Firebase ilegível ou inválida"))
+            if Path(s.firebase_key).is_file()
+            else _on("ntfy")
+            if s.ntfy_url
+            else None,
         ),
         CheckSpec(
             "postgres",
@@ -919,6 +952,7 @@ def get_tools() -> Registry[Tool]:
         else None,
         session=get_project_session(),
         weather=(get_weather(), get_weather_display()),
+        phone=get_phone_location(),
         lynus=get_lynus(),
         routine=(get_knowledge(), embedder) if (embedder := get_embedder()) is not None else None,
         notion=get_notion(),

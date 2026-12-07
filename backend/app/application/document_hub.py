@@ -100,7 +100,10 @@ class DocumentHub:
         await self._store.mark_announced(doc.id)
         if self._push is not None:
             await self._push.send(
-                "Documento pronto" if ready else "Documento falhou", text, "default"
+                "Documento pronto" if ready else "Documento falhou",
+                text,
+                "default",
+                f"document:{doc.id}",
             )
 
 

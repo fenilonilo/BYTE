@@ -27,6 +27,7 @@ from app.api.deps import (
     get_reminder_store,
     get_runner,
     get_scenes,
+    get_server_speaker,
     get_settings,
     get_wall_clock,
     get_weather,
@@ -72,12 +73,15 @@ from app.api.schemas import (
     ScenesSchema,
     ScheduledActionsSchema,
     ServerSchema,
+    SpeakerSchema,
+    SpeakerVolumeSchema,
     StateSchema,
     WeatherForecastSchema,
     WeatherSchema,
 )
 from app.application.briefing import Briefing  # noqa: TC001
 from app.application.pending_actions import NOTHING_PENDING, PendingActionStore
+from app.application.server_speaker import ServerSpeaker
 from app.application.server_status import server_report
 from app.application.tool_runner import CONFIRM_ACTION, UNKNOWN_STATE, ToolRunner
 from app.application.tools.lists import resolve_list
@@ -525,6 +529,23 @@ async def server_status(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Server status is not configured")
     report = await server_report(port, clock())
     return ServerSchema(ok=report.ok, summary=report.summary, problems=list(report.problems))
+
+
+Speaker = Annotated[ServerSpeaker, Depends(get_server_speaker)]
+
+
+@router.get("/speaker", response_model=SpeakerSchema)
+async def speaker_volume(speaker: Speaker) -> SpeakerSchema:
+    return SpeakerSchema(linked=speaker.linked, volume=speaker.volume)
+
+
+@router.post("/speaker", response_model=ActionSchema)
+async def set_speaker_volume(body: SpeakerVolumeSchema, speaker: Speaker) -> ActionSchema:
+    if not await speaker.set(body.volume):
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "O cliente de voz do servidor está desligado."
+        )
+    return ActionSchema(status="done", message=f"Volume do servidor em {body.volume}%.")
 
 
 @router.get("/lists", response_model=ListsSchema)

@@ -240,6 +240,7 @@ async def test_unacked_reminder_of_a_device_that_left_goes_to_the_phone_once(
     await h.hub.tick(NOW + DELAY)
     await h.hub.tick(NOW + DELAY * 2)
     assert phone.sent == [("Byte", "pagar a luz", "default")]
+    assert phone.links == ["agenda"]
     assert await h.ids() == []
 
 

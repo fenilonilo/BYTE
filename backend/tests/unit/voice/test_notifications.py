@@ -21,7 +21,7 @@ class StopError(Exception):
 
 
 class Rig:
-    def __init__(self, ring_seconds: float = 300.0) -> None:
+    def __init__(self, ring_seconds: float = 300.0, card: int | None = 80) -> None:
         self.socket = FakeSocket()
         self.speaker = FakeSpeaker()
         self.clock = FakeClock()
@@ -37,7 +37,10 @@ class Rig:
             clock=self.clock,
             sleep=self._sleep,
             ring_seconds=ring_seconds,
+            mixer=self._mixer,
         )
+        self.card = card  # None: amixer fails
+        self.mixer_calls: list[int | None] = []
         self.connects = 0
         self.fail_first = False
 
@@ -46,6 +49,12 @@ class Rig:
         if self.fail_first and self.connects == 1:
             raise ConnectionRefusedError
         return self.socket
+
+    async def _mixer(self, level: int | None) -> int | None:
+        self.mixer_calls.append(level)
+        if self.card is not None and level is not None:
+            self.card = level
+        return self.card
 
     async def _sleep(self, seconds: float) -> None:
         self.slept.append(seconds)
@@ -176,7 +185,7 @@ async def test_audio_without_a_header_and_other_events_are_ignored() -> None:
     rig.socket.push(SPEECH)
     await rig.serve()
     assert rig.speaker.played == []
-    assert rig.socket.sent == []
+    assert acks(rig) == []
 
 
 @pytest.mark.unit
@@ -195,3 +204,38 @@ async def test_run_reconnects_after_a_failure() -> None:
     assert rig.connects == 2
     assert "voice.notify_link_failed" in rig.log.names()
     assert "voice.notify_linked" in rig.log.names()
+
+
+def volumes(rig: Rig) -> list[object]:
+    return [e["level"] for e in rig.socket.events() if e["type"] == "volume"]
+
+
+@pytest.mark.unit
+async def test_link_reports_the_card_volume_and_a_request_sets_it() -> None:
+    rig = Rig()
+    rig.socket.push({"type": "volume", "level": 95})
+    rig.socket.push({"type": "volume", "level": 101})  # out of range: only read back
+    rig.socket.push({"type": "volume", "level": True})
+    await rig.serve()
+    assert rig.mixer_calls == [None, 95, None, None]
+    assert volumes(rig) == [80, 95, 95, 95]
+
+
+@pytest.mark.unit
+async def test_a_volume_between_a_reminder_header_and_its_audio_keeps_the_reminder() -> None:
+    rig = Rig()
+    rig.socket.push({"type": "reminder", "id": "r1", "kind": "lembrete"})
+    rig.socket.push({"type": "volume", "level": 60})
+    rig.socket.push(SPEECH)
+    await rig.serve()
+    assert rig.speaker.played == [CHIME + SPEECH]
+    assert acks(rig) == ["r1"]
+
+
+@pytest.mark.unit
+async def test_a_failing_mixer_reports_nothing_and_logs() -> None:
+    rig = Rig(card=None)
+    rig.socket.push({"type": "volume", "level": 50})
+    await rig.serve()
+    assert volumes(rig) == []
+    assert rig.log.names().count("voice.mixer_failed") == 2  # on link and on the request

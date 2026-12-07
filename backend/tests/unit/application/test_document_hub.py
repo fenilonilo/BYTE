@@ -89,6 +89,7 @@ async def test_ready_is_announced_once() -> None:
         )
     }
     assert push.sent == [("Documento pronto", "O documento Relatório está pronto.", "default")]
+    assert push.links == [f"document:{DOC}"]
     assert (await store.all())[0].announced is True
 
 

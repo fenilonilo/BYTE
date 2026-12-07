@@ -22,7 +22,7 @@ class NtfyPush(PushPort):
             self._session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=HTTP_TIMEOUT))
         return self._session
 
-    async def send(self, title: str, body: str, priority: str) -> bool:
+    async def send(self, title: str, body: str, priority: str, link: str | None = None) -> bool:
         headers = {"Title": title, "Priority": priority, "Tags": TAGS.get(priority, "bell")}
         if self._token:
             headers["Authorization"] = f"Bearer {self._token}"

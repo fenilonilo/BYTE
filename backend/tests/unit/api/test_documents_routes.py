@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.adapters.memory.in_memory_documents import InMemoryDocuments
 from app.api import deps
-from app.api.documents import router
+from app.api.documents import READER, for_viewer, router
 from app.domain.documents import DocumentJob, DocumentStatus
 from app.domain.exceptions import DocumentError
 from tests.fakes.world import TOKEN, make_settings
@@ -76,6 +76,15 @@ async def test_html_is_sandboxed() -> None:
     assert res.headers["content-type"] == "text/html; charset=utf-8"
     assert res.headers["content-security-policy"] == "sandbox"
     assert res.headers["x-content-type-options"] == "nosniff"
+    assert res.content == READER + b"<html></html>"
+
+
+def test_the_phone_reader_goes_right_after_the_doctype() -> None:
+    page = b"\xef\xbb\xbf\n<!DOCTYPE html>\n<html><table></table></html>"
+    head, tail = b"\xef\xbb\xbf\n<!DOCTYPE html>", b"\n<html><table></table></html>"
+    assert for_viewer(page) == head + READER + tail
+    assert for_viewer(b"<p>oi</p>") == READER + b"<p>oi</p>"
+    assert b"@media screen and (max-width: 720px)" in READER  # never the PDF's print layout
 
 
 async def test_pdf() -> None:

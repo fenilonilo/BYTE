@@ -53,7 +53,7 @@ from app.application.tools.routine_edit import CheckinTask, CreateTask, EditTask
 from app.application.tools.routines import Say, SetupRoutine
 from app.application.tools.scenes import DeleteScene, HomeStatus, ListScenes, RunScene, SaveScene
 from app.application.tools.server import ServerStatus
-from app.application.tools.weather import GetWeather, ShowWeather
+from app.application.tools.weather import GetWeather, ShowWeather, WhereAmI
 from app.application.tools.weekly_report import WeeklyReportTool
 
 if TYPE_CHECKING:
@@ -62,6 +62,7 @@ if TYPE_CHECKING:
     from app.application.briefing import Briefing
     from app.application.diagnostics import Diagnostics
     from app.application.lynus import Lynus
+    from app.application.phone_location import PhoneLocation
     from app.application.project_session import ProjectSession
     from app.application.tool import Tool
     from app.application.weather_display import WeatherDisplay
@@ -103,6 +104,7 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
     knowledge: tuple[KnowledgeStorePort, EmbedderPort, Sequence[str]] | None = None,
     session: ProjectSession | None = None,
     weather: tuple[WeatherPort, WeatherDisplay] | None = None,
+    phone: PhoneLocation | None = None,
     lynus: Lynus | None = None,
     routine: tuple[KnowledgeStorePort, EmbedderPort] | None = None,
     notion: RoutineSourcePort | None = None,
@@ -126,6 +128,7 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
     `knowledge` is the index, the embedder and the project names; without it, no projects.
     `session` is the project terminal; without it, nothing opens a project.
     `weather` is the forecast source plus what the panel shows; without it, no weather.
+    `phone` is where the owner's phone last was; without it, no `where_am_i` and no "aqui".
     `lynus` is the agent that drives Claude Code; without it, nothing hands it a task.
     `routine` is the index holding the owner's routine; without it, there is no routine.
     `notion` is the weekly planning, read live; it needs `reminders` for the clock.
@@ -224,7 +227,9 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
     if session is not None:
         tools += (OpenProject(session), CloseProject(session))
     if weather is not None:
-        tools += (GetWeather(*weather), ShowWeather(*weather))
+        tools += (GetWeather(*weather, phone=phone), ShowWeather(*weather, phone=phone))
+    if phone is not None:
+        tools += (WhereAmI(phone, money_clock),)
     if push is not None:
         tools += (NotifyPhone(push),)
     if health is not None:

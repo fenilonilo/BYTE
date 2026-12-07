@@ -12,6 +12,9 @@ entrada: um título, o que o documento deve conter e, às vezes, um anexo.
 - Qualidade de artefato: layout bonito e legível, com hierarquia clara (título, seções,
   tabelas, destaques, gráficos em SVG quando ajudarem). Em português do Brasil, salvo pedido
   diferente.
+- Legível no celular (tela de 360 px): nada de largura fixa. Tabelas simples, com uma linha de
+  cabeçalho, sem células mescladas e texto curto nas células: no celular o leitor mostra cada
+  linha como um cartão.
 - Estilo de impressão: um bloco `@media print` com `@page { size: A4; margin: 15mm; }`, sem
   cortar tabelas e figuras no meio, com cores de fundo preservadas.
 - Links de fontes com `href` completo (abrem numa nova aba fora do documento).

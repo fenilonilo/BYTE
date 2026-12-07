@@ -100,7 +100,7 @@ class ReminderHub:
         if self._phone_retry.get(reminder.id, now) > now:
             return
         urgent = reminder.kind is ReminderKind.ALARM
-        if await phone.send("Byte", reminder.text, "urgent" if urgent else "default"):
+        if await phone.send("Byte", reminder.text, "urgent" if urgent else "default", "agenda"):
             await self._delivered(reminder.id)
             self._log.info("reminders.pushed", reminder_id=reminder.id)
         else:  # keep it: the device still says it on reconnect; the phone is retried later

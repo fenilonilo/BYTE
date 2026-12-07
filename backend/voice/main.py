@@ -20,6 +20,7 @@ from app.domain.exceptions import ConfigError
 from voice.audio import Speaker, microphone_frames
 from voice.clips import ClipStore
 from voice.config import load_voice_settings
+from voice.mixer import mixer_volume
 from voice.notifications import Notifier
 from voice.session import SessionConfig, VoiceSession
 from voice.wake import WakeWord
@@ -51,6 +52,7 @@ async def run() -> None:
             log=log,
             idle=lambda: session is not None and session.state == "idle",
             clock=time.monotonic,
+            mixer=mixer_volume,
         )
         clips = ClipStore(
             settings.clip_dir, keep=settings.clip_keep, log=log, now=lambda: datetime.now(UTC)

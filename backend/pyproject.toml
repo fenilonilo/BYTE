@@ -43,6 +43,10 @@ weather = [
 finflow = [
     "mcp>=1.30,<2",
 ]
+firebase = [
+    "aiohttp>=3.9",
+    "pyjwt[crypto]>=2.8",
+]
 tts = [
     "piper-tts>=1.3",
 ]
