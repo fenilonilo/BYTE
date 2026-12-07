@@ -328,6 +328,7 @@ body[data-agent="thinking"] .led, body[data-agent="speaking"] .led, body[data-ag
 .app[data-view="settings"] .index { display: none; } /* one section, nothing to index */
 .settings > li { grid-template-columns: minmax(0, 1fr) auto; }
 .settings .row-title, .settings .row-meta { white-space: normal; }
+.settings .volume { grid-template-columns: minmax(7rem, 12rem) 4ch; }
 
 /* ---------- Terminal ---------- */
 .sec.term {

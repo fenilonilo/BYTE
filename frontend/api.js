@@ -117,6 +117,8 @@ export const api = {
   weatherHome: () => request('DELETE', '/weather/display'),
   briefing: () => request('GET', '/briefing'),
   server: () => request('GET', '/server'),
+  speaker: () => request('GET', '/speaker'),
+  setSpeaker: (volume) => request('POST', '/speaker', { volume }),
   diagnostics: (refresh = false) => request('GET', '/diagnostics' + (refresh ? '?refresh=1' : '')),
   today: () => request('GET', '/today'),
   setTaskStatus: (id, status) => request('POST', `/today/tasks/${seg(id)}/status`, { status }),
@@ -338,6 +340,12 @@ async function mockRoute(method, path, body) {
       ['push', 'Notificação no celular (ntfy)', 'Núcleo', 'off', 'não configurado', 'docs/jarvis/ntfy.md; BYTE_NTFY_URL'],
     ].map(([key, label, area, status, reason, hint]) => ({ key, label, area, status, reason, hint }));
     return ok({ checked_at: new Date().toISOString(), ok: false, items });
+  }
+  if (head === 'speaker') {
+    if (method === 'POST') db.speaker = body.volume;
+    return method === 'POST'
+      ? ok({ status: 'done', message: `Volume do servidor em ${body.volume}%.` })
+      : ok({ linked: true, volume: db.speaker ?? 70 });
   }
   if (head === 'server') return ok({ ok: true, summary: 'Servidor ok: 12 containers rodando, disco 41%, memória 63%, backup de hoje 03:30.', problems: [] });
   if (head === 'today') {

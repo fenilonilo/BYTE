@@ -423,10 +423,15 @@
               <button class="toggle" type="button" id="wake-toggle" aria-pressed="false" aria-describedby="voice-note">escuta ativa</button>
             </li>
             <li>
+              <div style="min-width:0"><div class="row-title">Volume do Byte no servidor</div><div class="row-meta" id="speaker-meta">Alto-falante do notebook do servidor.</div></div>
+              <div class="volume"><input type="range" id="speaker-volume" min="0" max="100" value="0" aria-label="Volume do Byte no servidor" disabled><output class="row-meta" id="speaker-out"></output></div>
+            </li>
+            <li>
               <div style="min-width:0"><div class="row-title">Sessão deste aparelho</div><div class="row-meta">Sair apaga a sessão; o token da API será pedido de novo.</div></div>
               <button class="btn ghost small" id="logout" type="button">Sair</button>
             </li>
           </ul>
+          <p class="note" role="status" data-note="speaker"></p>
         </section>
     </div>
   </section>

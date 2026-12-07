@@ -1107,6 +1107,7 @@ async function refreshAll(section, quiet = false) {
   if (section === 'agenda') return loadAgenda(quiet);
   if (section === 'finance') return loadFinance(quiet);
   if (section === 'weather') return loadWeather(quiet);
+  if (section === 'speaker') return loadSpeaker();
   try {
     const s = await api.state();
     applyState(s, quiet);
@@ -1175,6 +1176,23 @@ function renderDiagnostics(report) {
   $('#diag-off-list').replaceChildren(...off.map(diagRow));
   const at = new Date(report.checked_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   $('#diag-when').textContent = `Verificado às ${at}`;
+}
+
+// The server's own speaker: the voice client on the server sets the sound card and reports it.
+async function loadSpeaker() {
+  const input = $('#speaker-volume');
+  let meta = 'Alto-falante do notebook do servidor.';
+  try {
+    const s = await api.speaker();
+    input.disabled = !s.linked;
+    if (s.volume != null) input.value = s.volume;
+    if (!s.linked) meta = 'O cliente de voz do servidor está desligado.';
+  } catch {
+    input.disabled = true;
+    meta = 'Não consegui ler o volume do servidor.';
+  }
+  $('#speaker-meta').textContent = meta;
+  rangeFill(input, $('#speaker-out'));
 }
 
 async function loadDiagnostics(refresh = false) {
@@ -1717,6 +1735,7 @@ function enter(initial) {
   loadHealth();
   loadWeather();
   loadDiagnostics();
+  loadSpeaker();
   armStoredWake();
   startProjectTerm();
   startPanelLink();
@@ -1741,7 +1760,7 @@ function enter(initial) {
     setInterval(() => { if (!document.hidden) loadReminders(true); }, 10_000),
     setInterval(() => { if (!document.hidden) loadToday(true); }, 60_000),
     setInterval(() => { if (!document.hidden) loadWeather(true); }, 10 * 60_000),
-    setInterval(() => { if (!document.hidden) loadDiagnostics(); }, 60_000),
+    setInterval(() => { if (!document.hidden) { loadDiagnostics(); loadSpeaker(); } }, 60_000),
   );
 }
 
@@ -1821,6 +1840,9 @@ function wire() {
   $('#wx-home').addEventListener('click', weatherHome);
   $('#gate-form').addEventListener('submit', signIn);
   $('#logout').addEventListener('click', () => signOut());
+  const speaker = $('#speaker-volume');
+  speaker.addEventListener('input', () => rangeFill(speaker, $('#speaker-out')));
+  speaker.addEventListener('change', () => runAction('speaker', () => api.setSpeaker(Number(speaker.value))));
 
   document.querySelectorAll('#holo-nav a').forEach((a) => a.addEventListener('click', (e) => {
     e.preventDefault();
