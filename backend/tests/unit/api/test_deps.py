@@ -162,7 +162,7 @@ def test_no_projects_means_no_project_tools_session_or_indexer(
 def test_the_routine_is_indexed_and_searchable_without_projects() -> None:
     indexer = deps.get_indexer()
     assert indexer is not None
-    routine = [(p.name, p.docs) for p in indexer._projects]
+    routine = [(p.name, p.docs) for p in indexer._projects]  # pyright: ignore[reportPrivateUsage]
     assert routine == [("rotina", ("rotina.md", "rotina-notion.md"))]
     names = {t.spec.name for t in deps.get_tools().values()}
     assert "search_routine" in names
@@ -203,7 +203,7 @@ def test_session_none_without_claude(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.unit
 def test_a_missing_piper_voice_falls_back_to_silence(monkeypatch: pytest.MonkeyPatch) -> None:
     # reminders still fire as a beep; the boot must not die on a voice file left behind
-    from app.adapters.memory.silent_speech import SilentSpeech  # noqa: PLC0415
+    from app.adapters.memory.silent_speech import SilentSpeech
 
     monkeypatch.setenv("BYTE_PIPER_MODEL", "models/missing.onnx")
     deps.get_settings.cache_clear()
@@ -231,7 +231,7 @@ def test_notion_sync_needs_the_token_and_both_ids(monkeypatch: pytest.MonkeyPatc
 @pytest.mark.unit
 def test_notion_copy_is_written_whole(tmp_path: Path) -> None:
     target = tmp_path / "sub" / "rotina-notion.md"
-    deps._save_atomically(target)("# Notion\n")
+    deps._save_atomically(target)("# Notion\n")  # pyright: ignore[reportPrivateUsage]
     assert target.read_text(encoding="utf-8") == "# Notion\n"
     assert not target.with_suffix(".tmp").exists()
 

@@ -159,7 +159,7 @@ class TuyaLight(LightPort):
             device.address,
             device.local_key,
             version=device.version,
-            connection_timeout=self._timeout,
+            connection_timeout=self._timeout,  # pyright: ignore[reportArgumentType]
             connection_retry_limit=1,
         )
         conn.set_socketTimeout(self._timeout)
