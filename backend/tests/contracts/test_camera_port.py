@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import os
 from typing import TYPE_CHECKING
 
 import pytest
 
+from app.adapters.onvif.onvif_camera import CameraSettings, OnvifCamera
 from app.domain.exceptions import CameraUnavailableError, UnknownCameraError
 from tests.fakes.camera import FakeCameraPort
 from tests.fakes.clock import wall
+from tests.fakes.logger import RecordingLogger
 
 if TYPE_CHECKING:
     from app.ports.camera import CameraPort
@@ -18,8 +21,20 @@ def _fake() -> CameraPort:
     return FakeCameraPort({"garagem": JPEG, "quintal": JPEG}, down={"quintal"}, clock=wall)
 
 
-# Task 3 appends its real adapter factory here; the suite below stays unchanged.
-@pytest.fixture(params=[_fake], ids=["fake"])
+def _onvif() -> CameraPort:
+    raw = os.environ.get("BYTE_CAMERAS_CONTRACT", "")  # name:host:port:user:password
+    if not raw:
+        pytest.skip("BYTE_CAMERAS_CONTRACT not set: no reachable camera")
+    name, host, port, user, password = raw.split(":", 4)
+    return OnvifCamera(
+        [CameraSettings(name, host, int(port), user, password)], wall, RecordingLogger()
+    )
+
+
+# The real adapter needs a camera named "garagem" and cannot simulate "quintal" down.
+@pytest.fixture(
+    params=[_fake, pytest.param(_onvif, marks=pytest.mark.integration)], ids=["fake", "onvif"]
+)
 def camera(request: pytest.FixtureRequest) -> CameraPort:
     factory: CameraPort = request.param()
     return factory
