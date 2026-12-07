@@ -89,6 +89,7 @@ class Env:
             deps.get_panel_slot: LiveSlot(),
             deps.get_document_hub: hub,
             deps.get_lynus: None,  # the real one reads the machine's .env
+            deps.get_camera_hub: None,
         }
         for dep, value in overrides.items():
             app.dependency_overrides[dep] = _provide(value)

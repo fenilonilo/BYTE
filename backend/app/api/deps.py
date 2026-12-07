@@ -686,7 +686,10 @@ def get_document_hub() -> DocumentHub | None:
 def get_camera_hub() -> CameraHub | None:
     if not (cams := get_settings().camera_list()):
         return None
-    mapped = [OnvifCameraSettings(c.name, c.host, c.onvif_port, c.user, c.password) for c in cams]
+    mapped = [
+        OnvifCameraSettings(c.name, c.host, c.onvif_port, c.user, c.password.get_secret_value())
+        for c in cams
+    ]
     return CameraHub(OnvifCamera(mapped, get_wall_clock(), get_logger()))
 
 

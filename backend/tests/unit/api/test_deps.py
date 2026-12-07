@@ -33,6 +33,7 @@ DEVICE_VARIABLES = (
     "BYTE_SPOTIFY_CLIENT_ID",
     "BYTE_SPOTIFY_REFRESH_TOKEN",
     "BYTE_PROJECTS",
+    "BYTE_CAMERAS",
     "BYTE_DATABASE_URL",
 )
 
@@ -280,3 +281,23 @@ def test_missing_provider_key_gives_models_that_fail_politely(
     monkeypatch.delenv("BYTE_OPENAI_API_KEY")
     assert isinstance(deps.get_chat_model(), UnavailableChatModel)
     assert isinstance(deps.get_live_port(), UnavailableLive)
+
+
+@pytest.mark.unit
+def test_a_configured_camera_builds_the_hub_and_registers_its_tool(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(
+        "BYTE_CAMERAS",
+        '[{"name": "sala", "host": "192.168.0.9", "user": "admin", "password": "pw"}]',
+    )
+    hub = deps.get_camera_hub()
+    assert hub is not None
+    assert hub.names() == ("sala",)
+    assert "camera_snapshot" in {t.spec.name for t in deps.get_tools().values()}
+
+
+@pytest.mark.unit
+def test_no_cameras_means_no_hub_and_no_snapshot_tool() -> None:
+    assert deps.get_camera_hub() is None
+    assert "camera_snapshot" not in {t.spec.name for t in deps.get_tools().values()}

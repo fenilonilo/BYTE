@@ -32,7 +32,7 @@ class CameraSettings(BaseModel):
     host: str
     onvif_port: int = 8899
     user: str = ""
-    password: str = ""
+    password: SecretStr = SecretStr("")
 
 
 class ProjectSettings(BaseModel):

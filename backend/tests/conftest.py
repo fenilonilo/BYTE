@@ -11,6 +11,7 @@ if TYPE_CHECKING:
 
 _CACHED = (
     deps.get_settings,
+    deps.get_camera_hub,
     deps.get_logger,
     deps.get_store,
     deps.get_pending,
