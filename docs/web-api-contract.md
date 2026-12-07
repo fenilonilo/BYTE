@@ -38,6 +38,8 @@ routes. Never send raw device or spreadsheet ids; an unknown name is `422`.
 | `POST /phone/token`, `GET /phone/notices/{id}` | Byte app notifications (Firebase). `POST {token}` registers the phone's FCM token (`^[A-Za-z0-9:_-]+$`, ≤ 4096) → `ActionSchema`. FCM carries only `{id, link, priority}`; the app fetches `GET /phone/notices/{id}` → `{id, title, body, priority, link}` (`link`: `document:<id>`, `agenda`, `system` or null; last 50 notices, in memory). `404` unknown notice, `503` when Firebase is off. |
 | `PUT /phone/location` | The Byte app reports where the phone is while it is open (on opening, and when the owner talks or types to Byte; at most every 2 min). Body `{latitude, longitude, name?, region?, country?, address?}` (the phone names the place with its own geocoder; strings ≤ 80, address ≤ 200; unknown fields `422`) → `ActionSchema`. Only the last position is kept, in memory. Used by `where_am_i` and by `get_weather`/`show_weather` with `city: "aqui"`. |
 | `GET /diagnostics?refresh=1` | `{checked_at, ok, items: [{key, label, area, status, reason, hint}]}`: one row per integration and schedule, plus one `error` row per invalid setting (`key` `config.<field>`) and per feature that could not be built at boot. `status`: `ok`, `off` (not configured on purpose), `degraded` (works partly, e.g. 1 of 2 lamps) or `error` (configured but failing). `reason` is short pt-BR, `hint` names the env vars or the doc; never a secret or a value. Checks run concurrently (5 s each), cached 60 s; `refresh=1` bypasses the cache. `ok` is false while any item is `degraded` or `error`. No model call. |
+| `GET /cameras` | `{cameras: string[]}`: names of the configured home cameras (`BYTE_CAMERAS`); empty list when none. |
+| `GET /cameras/{name}/latest.jpg` | The latest snapshot of that camera, body `image/jpeg` (raw bytes; fetch with the bearer header, not an `<img src>` URL). `404` if the camera is unknown or no frame was captured yet. A snapshot is taken only when the owner asks Byte (`camera_snapshot`); this route never triggers one. Same auth as every route. |
 | `GET /memories` | `{memories: [{id, text, created_at}]}`, newest first: the facts Byte remembers about the owner (`BYTE_MEMORY_PATH`). |
 | `GET /lists` | `{lists: [{title, items: [{id, title}]}]}`: every Google Tasks list with its open items (in-memory "compras" and "tarefas" without Google credentials). |
 | `POST /lists/{title}/items` | `{items: "leite, café"}` (comma or " e " separated). Adds the ones not already open; message like `compras: +leite`. Unknown list is `422`. |
@@ -212,6 +214,9 @@ against the project's specs and plans, and stops when the task is done.
   from any client (panel chat, panel voice, the ESP32) or by `DELETE /weather/display`. No data:
   the panel reloads `GET /weather`. Reload it on every (re)connect too, so a change made while
   disconnected is not missed. Anything the panel sends is ignored.
+- Server → panel: text `{"type":"camera"}` whenever a snapshot is captured. No name or data: the
+  panel reloads `GET /cameras` and each `GET /cameras/{name}/latest.jpg`. Do the same on every
+  (re)connect.
 - `DELETE /weather/display` runs `show_weather` with no city through `ToolRunner` (back to home)
   and answers with the `GET /weather` body.
 
