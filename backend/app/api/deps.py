@@ -1074,7 +1074,7 @@ def get_live_slot() -> LiveSlot:
     return LiveSlot()
 
 
-def get_process_chat(
+def get_process_chat(  # noqa: PLR0917
     model: ChatModelPort = Depends(get_chat_model),
     store: ConversationStorePort = Depends(get_store),
     runner: ToolRunner = Depends(get_runner),
@@ -1100,7 +1100,7 @@ def get_process_chat(
     )
 
 
-def get_run_live_session(
+def get_run_live_session(  # noqa: PLR0917
     live: LiveSessionPort = Depends(get_live_port),
     store: ConversationStorePort = Depends(get_store),
     runner: ToolRunner = Depends(get_runner),

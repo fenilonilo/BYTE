@@ -59,7 +59,7 @@ async def _read_start(websocket: WebSocket, runner: ToolRunner) -> LiveStartSche
 
 
 @router.websocket("/live")
-async def live(
+async def live(  # noqa: PLR0917
     websocket: WebSocket,
     settings: Settings = Depends(get_settings),
     runner: ToolRunner = Depends(get_runner),

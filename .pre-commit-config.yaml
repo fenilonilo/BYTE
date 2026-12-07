@@ -15,7 +15,7 @@ repos:
         args: [--fix=lf]
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.7.4
+    rev: v0.17.6  # match the venv ruff; v0.7.4 used the old TCH* rule names and stripped TC* noqas
     hooks:
       - id: ruff
         args: [--fix, --exit-non-zero-on-fix]

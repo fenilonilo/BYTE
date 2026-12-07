@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import time  # noqa: TCH003 - pydantic reads the annotation at runtime
+from datetime import time  # noqa: TC003 - pydantic reads the annotation at runtime
 from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
