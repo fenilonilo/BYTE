@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- Byte's face in the app: the web panel's iron atom (atom.js, atom-data.js, vendor/three are
+     copied verbatim from frontend/). The app drives it with window.setAtomState(name). -->
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  #host { position: relative; width: 100%; height: 100%; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .atom-caption {
+    position: absolute; left: 50%; bottom: 22%; transform: translateX(-50%);
+    font: 500 7vw/1 "Geist Mono", Consolas, monospace; letter-spacing: 0.32em; color: #e8e6e1;
+    opacity: 0; transition: opacity 0.4s; pointer-events: none; white-space: nowrap;
+  }
+  .atom-caption.on { opacity: 0.9; }
+  .atom-caption b { color: #ff8a3d; font-weight: 600; margin-right: 0.6em; }
+  .atom-caption span { color: #e0473a; }
+</style>
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
+<script type="module">
+  import { createAtom } from './atom.js';
+  const atom = createAtom(document.querySelector('canvas'));
+  window.setAtomState = (name) => atom.setState(name);
+</script>
+</head>
+<body><div id="host"><canvas></canvas></div></body>
+</html>
