@@ -1,27 +1,16 @@
+# pyright: basic
 import sqlite3
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 import pytest
+from conftest import NOW, insert, iso
 
 import task_queue as q
-
-NOW = datetime(2026, 12, 8, 12, 0, tzinfo=UTC)
-
-
-def iso(dt: datetime) -> str:
-    return dt.isoformat(timespec="seconds")
 
 
 @pytest.fixture
 def con(tmp_path):
     return q.connect(str(tmp_path / "bridge.db"))
-
-
-def insert(con: sqlite3.Connection, id: str, now: datetime) -> None:
-    con.execute(
-        "INSERT INTO tasks (id, created_at, expires_at, instruction) VALUES (?, ?, ?, ?)",
-        (id, iso(now), iso(now + timedelta(hours=24)), f"do {id}"),
-    )
 
 
 def row(con: sqlite3.Connection, id: str) -> sqlite3.Row:
@@ -73,6 +62,7 @@ def test_pending_past_expiry_becomes_expired(con):
     insert(con, "aaaaaaaaaaaa", NOW)
     assert q.take_next(con, NOW + timedelta(hours=25)) is None
     assert row(con, "aaaaaaaaaaaa")["status"] == "expired"
+    assert row(con, "aaaaaaaaaaaa")["finished_at"] == iso(NOW + timedelta(hours=25))
 
 
 def test_submit_only_from_running(con):

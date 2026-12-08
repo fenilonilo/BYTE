@@ -1,7 +1,7 @@
 """SQLite task queue shared with Byte's backend (schema.sql is the contract)."""
 
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -28,7 +28,7 @@ def connect(path: str) -> sqlite3.Connection:
 
 
 @contextmanager
-def _tx(con: sqlite3.Connection, now: datetime) -> Iterator[None]:
+def _tx(con: sqlite3.Connection, now: datetime) -> Generator[None]:
     con.execute("BEGIN IMMEDIATE")
     try:
         ts = _iso(now)
@@ -43,10 +43,10 @@ def _tx(con: sqlite3.Connection, now: datetime) -> Iterator[None]:
             (LAPSED_ERROR, ts, ts, MAX_ATTEMPTS),
         )
         yield
+        con.execute("COMMIT")
     except BaseException:
         con.execute("ROLLBACK")
         raise
-    con.execute("COMMIT")
 
 
 def take_next(con: sqlite3.Connection, now: datetime) -> dict[str, object] | None:
@@ -62,8 +62,7 @@ def take_next(con: sqlite3.Connection, now: datetime) -> dict[str, object] | Non
             return None
         until = _iso(now + RESERVATION)
         con.execute(
-            "UPDATE tasks SET status='running', attempts=attempts+1, reserved_until=? "
-            "WHERE id=?",
+            "UPDATE tasks SET status='running', attempts=attempts+1, reserved_until=? WHERE id=?",
             (until, r["id"]),
         )
         return {
@@ -84,9 +83,7 @@ def submit(con: sqlite3.Connection, task_id: str, result: str, now: datetime) ->
         return cur.rowcount == 1
 
 
-def fail(
-    con: sqlite3.Connection, task_id: str, reason: str, retry: bool, now: datetime
-) -> bool:
+def fail(con: sqlite3.Connection, task_id: str, reason: str, retry: bool, now: datetime) -> bool:
     with _tx(con, now):
         r = con.execute(
             "SELECT attempts FROM tasks WHERE id=? AND status='running'", (task_id,)
@@ -109,7 +106,7 @@ def fail(
 
 def counts(con: sqlite3.Connection, now: datetime) -> dict[str, int]:
     with _tx(con, now):
-        out = dict.fromkeys(STATUSES, 0)
+        out: dict[str, int] = dict.fromkeys(STATUSES, 0)
         for r in con.execute("SELECT status, COUNT(*) AS n FROM tasks GROUP BY status"):
             out[r["status"]] = r["n"]
         return out
