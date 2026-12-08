@@ -11,6 +11,7 @@ rtsp:
   listen: ""  # client only: no RTSP server
 webrtc:
   listen: ":8555"
+  ice_servers: []  # no public STUN: viewers reach us on the LAN or the tailnet only
   candidates:
     - ${WEBRTC_LAN}:8555
     - ${WEBRTC_TAILNET}:8555
