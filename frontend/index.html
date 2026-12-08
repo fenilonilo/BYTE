@@ -137,6 +137,40 @@
     </div>
   </section>
 
+  <!-- Home launcher: the ring of shortcuts under the atom, with live previews in side columns. -->
+  <div class="orbit-ring" aria-hidden="true"></div>
+  <svg class="beams" aria-hidden="true">
+    <line data-n="0" x1="0" y1="0" x2="-61" y2="-145"/>
+    <line data-n="1" x1="0" y1="0" x2="61" y2="-145"/>
+    <line data-n="2" x1="0" y1="0" x2="-156" y2="-78"/>
+    <line data-n="3" x1="0" y1="0" x2="156" y2="-78"/>
+    <line data-n="4" x1="0" y1="0" x2="-177" y2="27"/>
+    <line data-n="5" x1="0" y1="0" x2="-115" y2="118"/>
+    <line data-n="6" x1="0" y1="0" x2="177" y2="27"/>
+    <line data-n="7" x1="0" y1="0" x2="115" y2="118"/>
+  </svg>
+  <nav class="orbit" id="orbit" aria-label="Atalhos">
+    <button class="opt" type="button" data-n="0" data-screen="today" style="--x:-99px;--y:-234px;--bx:0px;--by:268px;--c:0,221,249"><span class="fl"><i><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><b hidden></b></i><span>Hoje</span><small data-sub></small></span></button>
+    <button class="opt" type="button" data-n="1" data-screen="lights" style="--x:99px;--y:-234px;--bx:0px;--by:268px;--c:255,196,107"><span class="fl"><i><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg><b hidden></b></i><span>Casa</span><small data-sub></small></span></button>
+    <button class="opt" type="button" data-n="2" data-screen="music" style="--x:-251px;--y:-125px;--bx:0px;--by:268px;--c:94,224,160"><span class="fl"><i><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="18" r="3"/><circle cx="18" cy="16" r="3"/><path d="M11 18V5l10-2v13"/></svg><b hidden></b></i><span>Música</span><small data-sub></small></span></button>
+    <button class="opt" type="button" data-n="3" data-screen="agenda" style="--x:251px;--y:-125px;--bx:0px;--by:268px;--c:103,160,255"><span class="fl"><i><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg><b hidden></b></i><span>Agenda</span><small data-sub></small></span></button>
+    <button class="opt" type="button" data-n="4" data-screen="finance" style="--x:-286px;--y:43px;--bx:0px;--by:268px;--c:150,88,255"><span class="fl"><i><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M8 17v-4M13 17V8M18 17v-7"/></svg><b hidden></b></i><span>Finanças</span><small data-sub></small></span></button>
+    <button class="opt" type="button" data-n="5" data-screen="cameras" style="--x:-186px;--y:191px;--bx:0px;--by:268px;--c:255,122,138"><span class="fl"><i><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M23 7l-7 5 7 5zM1 5h15v14H1z"/></svg><b hidden></b></i><span>Câmeras</span><small data-sub></small></span></button>
+    <button class="opt" type="button" data-n="6" data-screen="alerts" style="--x:286px;--y:43px;--bx:0px;--by:268px;--c:255,160,90"><span class="fl"><i><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/></svg><b hidden></b></i><span>Alertas</span><small data-sub></small></span></button>
+    <button class="opt" type="button" data-n="7" data-screen="weather" style="--x:186px;--y:191px;--bx:0px;--by:268px;--c:127,179,213"><span class="fl"><i><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9z"/></svg><b hidden></b></i><span>Tempo</span><small data-sub></small></span></button>
+  </nav>
+  <div class="pops" id="pops">
+    <div class="pop l" data-n="0" data-screen="today" style="--c:0,221,249"><header><b>Hoje</b><small></small><a href="#" data-open>abrir →</a></header><div class="pb"></div></div>
+    <div class="pop r" data-n="1" data-screen="lights" style="--c:255,196,107"><header><b>Casa</b><small></small><a href="#" data-open>abrir →</a></header><div class="pb"></div></div>
+    <div class="pop l" data-n="2" data-screen="music" style="--c:94,224,160"><header><b>Música</b><small></small><a href="#" data-open>abrir →</a></header><div class="pb"></div></div>
+    <div class="pop r" data-n="3" data-screen="agenda" style="--c:103,160,255"><header><b>Agenda</b><small></small><a href="#" data-open>abrir →</a></header><div class="pb"></div></div>
+    <div class="pop l" data-n="4" data-screen="finance" style="--c:150,88,255"><header><b>Finanças</b><small></small><a href="#" data-open>abrir →</a></header><div class="pb"></div></div>
+    <div class="pop l" data-n="5" data-screen="cameras" style="--c:255,122,138"><header><b>Câmeras</b><small></small><a href="#" data-open>abrir →</a></header><div class="pb"></div></div>
+    <div class="pop r" data-n="6" data-screen="alerts" style="--c:255,160,90"><header><b>Alertas</b><small></small><a href="#" data-open>abrir →</a></header><div class="pb"></div></div>
+    <div class="pop r" data-n="7" data-screen="weather" style="--c:127,179,213"><header><b>Tempo</b><small></small><a href="#" data-open>abrir →</a></header><div class="pb"></div></div>
+  </div>
+  <button class="orb-btn beam" type="button" id="orb-btn" aria-label="Abrir atalhos" aria-expanded="false" aria-controls="orbit"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+
   <section class="sheet beam" id="pane-fn" aria-label="Funções">
     <aside class="rail" id="rail">
     <button class="back" type="button" id="drawer-close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Início</button>

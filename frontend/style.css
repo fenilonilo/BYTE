@@ -655,3 +655,15 @@ input,select,textarea{font:inherit;color:inherit}
 .srv-chip.bad .i{color:var(--bad)}
 .next-alert .na-text{max-width:160px}
 .top{column-gap:16px}
+
+/* orbit on the real panel */
+.orbit,.beams,.orbit-ring,.orb-btn,.pops{z-index:4}
+.app:not([data-view="home"]) .pops{display:none}
+.app:not(.open) .pops .pop{opacity:0;pointer-events:none}
+.opt{font:inherit;color:inherit;background:none;border:0}
+.pop .row{width:100%;text-align:left;font:inherit;color:inherit}
+button.row:hover b{color:rgb(var(--c))}
+.pop .cams .cam{font:inherit;color:inherit;text-align:left;cursor:pointer}
+.pop .np .cv{width:44px;height:44px;border-radius:10px;flex:none;background:linear-gradient(135deg,rgb(var(--c)),var(--vi))}
+.pop .ctl .pp{display:grid;place-items:center;border-radius:50%}
+.sw2:disabled{opacity:.4;cursor:not-allowed}

@@ -726,6 +726,7 @@ async function loadAgenda(quiet = false) {
   if (!quiet) list.replaceChildren(h('li', {}, skeleton()));
   try {
     const { events } = await api.events(date);
+    if (date === localDate()) state.events = events;
     const label = date === localDate() ? 'hoje' : new Date(`${date}T12:00`).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' });
     list.replaceChildren(...(events.length ? events.map(eventRow)
       : [h('li', {}, empty(`Nada marcado para ${label}.`, 'Crie um evento abaixo ou peça ao Byte.'))]));
@@ -766,6 +767,7 @@ async function loadFinance(quiet = false) {
       ], { duration: 750, easing: 'ease-in' });
     }
     $('#finance-total').textContent = brl(total);
+    if (year === new Date().getFullYear() && month === new Date().getMonth() + 1) state.financeTotal = total;
     $('#ex-cats').replaceChildren(...[...new Set(expenses.map((e) => e.category))].map((c) => h('option', { value: c })));
     const monthName = new Date(year, month - 1, 1).toLocaleDateString('pt-BR', { month: 'long' });
     list.replaceChildren(...(expenses.length ? expenses.map((e) => h('li', { class: 'expense' },
@@ -797,6 +799,7 @@ async function loadBox(box, fetcher, render, errorText, retry) {
 const dueText = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
 function renderSummary({ income_cents: inc, expense_cents: out, balance_cents: bal, pending_count: pend, top }) {
+  state.money = { balance_cents: bal };
   const cell = (label, cents, cls = '') => h('div', { class: `fin-cell ${cls}` }, h('span', { class: 'label' }, label), h('strong', { class: 'mono' }, brl(cents)));
   const meta = [pend ? `${pend} conta${pend > 1 ? 's' : ''} pendente${pend > 1 ? 's' : ''}` : null,
     top.length ? `Maiores: ${top.slice(0, 3).map((t) => `${t.category} ${brl(t.cents)}`).join(', ')}` : null].filter(Boolean).join(' · ');
@@ -1342,6 +1345,7 @@ async function loadCameras(quiet = false) {
   if (!quiet) box.replaceChildren(skeleton());
   try {
     const { cameras } = await api.cameras();
+    state.cameras = cameras;
     // One camera failing leaves only its own frame empty.
     const blobs = await Promise.all(cameras.map((n) => api.cameraImage(n).catch(() => null)));
     if (run !== camRun) return; // a newer load won
@@ -2032,8 +2036,168 @@ function placePill() {
   pill.style.width = `${on.offsetWidth}px`;
 }
 
-// ponytail: Task 4 fills the orbit previews from the same state.
-function renderPreviews() {}
+// ---------------------------------------------------------------- home orbit
+
+// One preview row: optional time, title and detail, optional right-hand control.
+const prow = ({ tm, title, sub, right, done, onclick }) => h(onclick ? 'button' : 'div', { class: 'row', type: onclick ? 'button' : null, onclick },
+  tm ? h('span', { class: 'tm' }, tm) : null,
+  h('span', { class: 'grow' }, h('b', { class: done ? 'd' : null }, title), sub ? h('small', {}, sub) : null),
+  right || null);
+const go = (screen) => () => { closeOrbit(); showScreen(screen); };
+const nothing = (text) => h('div', { class: 'row' }, h('span', { class: 'grow' }, h('small', {}, text)));
+
+// What each shortcut shows: the small line under its icon, the preview's subtitle and body.
+const PREVIEW = {
+  today() {
+    const items = state.todayItems;
+    if (!items) return { small: '—', body: [nothing('carregando…')] };
+    const done = items.filter((i) => i.status === 'Feita' || i.status === 'Mínima').length;
+    const now = clockText(new Date());
+    const rows = items.filter((i) => !isPast(i, now)).slice(0, 4).map((i) => prow({ tm: i.time || 'dia todo', title: i.title, sub: KIND[i.kind]?.word, done: i.status === 'Feita', onclick: go('today') }));
+    return { small: `${done} de ${items.length} feitos`, body: rows.length ? rows : [nothing('nada mais hoje')] };
+  },
+  lights() {
+    const lights = state.lights || [];
+    const acs = state.climates || [];
+    const lit = lights.filter((l) => l.power && l.available !== false).length;
+    const rows = lights.map((l) => prow({
+      title: l.name, sub: l.available === false ? 'indisponível' : l.power ? `${l.mode === 'colour' ? l.color.brightness : l.brightness}%` : 'desligada',
+      right: h('button', { class: `sw2${l.power ? ' on' : ''}`, type: 'button', disabled: l.available === false, 'aria-pressed': String(l.power), 'aria-label': `${l.name}: alternar`,
+        onclick: () => runAction('lights', () => api.setLight(l.name, { power: !l.power })) }),
+    }));
+    rows.push(...acs.map((c) => prow({ title: c.name, sub: c.available === false ? 'indisponível' : c.power ? `ligado · ${deg(c.target_temperature)}` : 'desligado', onclick: go('climate') })));
+    return { small: lights.length ? `${lit} de ${lights.length} acesas` : '—', body: rows.length ? rows : [nothing('nenhum aparelho')] };
+  },
+  music() {
+    const m = state.music;
+    if (!m?.item) return { small: m === null ? 'indisponível' : 'nada tocando', body: [nothing('Nada tocando agora.'), h('button', { class: 'add', type: 'button', onclick: go('music') }, 'Abrir música')] };
+    return { small: m.playing ? m.item.name : 'pausado', sub: m.device || 'Spotify', body: [
+      h('div', { class: 'np' }, h('div', { class: 'cv' }), h('div', {}, h('b', {}, m.item.name), h('small', {}, m.item.artist || ''))),
+      h('div', { class: 'ctl' }, h('button', { class: 'pp', type: 'button', 'aria-label': m.playing ? 'Pausar' : 'Tocar',
+        onclick: () => runAction('music', () => (m.playing ? api.controlMusic({ paused: true }) : api.play({}))) }, m.playing ? '❚❚' : '▶')),
+    ] };
+  },
+  agenda() {
+    const ev = state.events;
+    if (!ev) return { small: '—', body: [nothing('carregando…')] };
+    const rows = ev.slice(0, 4).map((e) => { const s0 = new Date(e.start); return prow({ tm: hm(s0), title: e.title, sub: `${e.duration_minutes} min`, onclick: go('agenda') }); });
+    return { small: `${ev.length} evento${ev.length === 1 ? '' : 's'} hoje`, body: rows.length ? rows : [nothing('Nada marcado hoje.')] };
+  },
+  finance() {
+    const total = state.financeTotal;
+    const m = state.money;
+    const body = [h('div', { class: 'kpi mono' }, total == null ? '—' : brl(total))];
+    if (state.bills) body.push(...billsSoon(state.bills, localDate()).slice(0, 2).map((b) => prow({ title: b.description, sub: `vence ${dueText(b.due)}`, right: h('b', { class: 'mono warn' }, brl(b.amount_cents)), onclick: go('finance') })));
+    if (m) body.push(prow({ title: 'Saldo', sub: 'no mês', right: h('b', { class: 'mono' }, brl(m.balance_cents)), onclick: go('finance') }));
+    return { small: total == null ? '—' : `${brl(total)} no mês`, sub: 'gasto no mês', body };
+  },
+  cameras() {
+    const cams = state.cameras;
+    if (!cams) return { small: '—', body: [nothing('carregando…')] };
+    return { small: `${cams.length} câmera${cams.length === 1 ? '' : 's'}`, body: [
+      h('div', { class: 'cams' }, ...cams.map((name) => h('button', { class: 'cam', type: 'button', onclick: () => { closeOrbit(); showScreen('cameras'); startLive(name, 'hd'); } }, h('span', {}, name), h('em', {}, 'ver ao vivo')))),
+    ] };
+  },
+  alerts() {
+    const rs = state.reminders;
+    if (!rs) return { small: '—', body: [nothing('carregando…')] };
+    const rows = rs.slice(0, 4).map((r) => prow({ title: r.text, sub: `${r.kind} · ${whenText(new Date(r.at))}`, onclick: go('alerts') }));
+    return { small: `${rs.length} pendente${rs.length === 1 ? '' : 's'}`, badge: rs.length, body: rows.length ? rows : [nothing('Nenhum lembrete.')] };
+  },
+  weather() {
+    const w = state.weather;
+    const now = w?.home_now;
+    if (!now) return { small: '—', body: [nothing('Previsão indisponível.')] };
+    const days = w.forecast?.days?.slice(1, 5) || [];
+    return { small: `${deg(now.temperature)} · ${now.raining ? 'chuva' : CONDITION_WORD[now.condition]}`, title: homeCity || 'Tempo', sub: now.raining ? 'chovendo' : CONDITION_WORD[now.condition], body: [
+      h('div', { class: 'wx2' }, h('b', { class: 'kpi' }, deg(now.temperature)), h('small', {}, w.forecast ? `sensação ${deg(w.forecast.current.feels_like)} · umidade ${w.forecast.current.humidity}%` : '')),
+      days.length ? h('div', { class: 'fc' }, ...days.map((d) => h('span', {}, dayLabel(d.day, w.forecast.days[0].day), h('b', {}, deg(d.high)), h('small', {}, deg(d.low))))) : null,
+    ].filter(Boolean) };
+  },
+};
+
+// Rebuilt only when what it shows changed, so a hovered preview never flickers under the pointer.
+const previewSeen = new Map();
+function renderPreviews() {
+  for (const opt of document.querySelectorAll('#orbit .opt')) {
+    const screen = opt.dataset.screen;
+    let view;
+    try { view = PREVIEW[screen](); } catch { continue; }
+    const pop = $(`#pops .pop[data-n="${opt.dataset.n}"]`);
+    const key = JSON.stringify([view.small, view.sub, view.title, view.badge, view.body.map((n) => n.textContent + (n.querySelector?.('.on') ? '1' : ''))]);
+    if (previewSeen.get(screen) === key) continue;
+    previewSeen.set(screen, key);
+    $('[data-sub]', opt).textContent = view.small;
+    const badge = $('.fl>i>b', opt);
+    badge.hidden = !view.badge;
+    if (view.title) $('header b', pop).textContent = view.title;
+    $('header small', pop).textContent = view.sub ?? view.small;
+    $('.pb', pop).replaceChildren(...view.body);
+  }
+}
+
+// The open preview: shown on hover beside the ring, kept while the pointer travels into it.
+let openPop = null;
+let popTimer = 0;
+function showPop(opt) {
+  clearTimeout(popTimer);
+  const pop = $(`#pops .pop[data-n="${opt.dataset.n}"]`);
+  document.querySelectorAll('#orbit .opt.act').forEach((o) => o !== opt && o.classList.remove('act'));
+  document.querySelectorAll('.beams line.on').forEach((l) => l.classList.remove('on'));
+  $(`.beams line[data-n="${opt.dataset.n}"]`)?.classList.add('on');
+  opt.classList.add('act');
+  if (openPop === pop) return;
+  openPop?.classList.remove('on');
+  openPop = pop;
+  const ic = $('.fl>i', opt).getBoundingClientRect();
+  const cx = innerWidth / 2;
+  const gap = 380;
+  const y = Math.min(Math.max(ic.top + ic.height / 2 - pop.offsetHeight / 2, 84), innerHeight - pop.offsetHeight - 120);
+  pop.style.top = `${y}px`;
+  pop.style.left = `${pop.classList.contains('r') ? cx + gap : cx - gap - pop.offsetWidth}px`;
+  pop.classList.add('on');
+}
+function hidePop(now = false) {
+  clearTimeout(popTimer);
+  const run = () => {
+    openPop?.classList.remove('on');
+    openPop = null;
+    document.querySelectorAll('#orbit .opt.act').forEach((o) => o.classList.remove('act'));
+    document.querySelectorAll('.beams line.on').forEach((l) => l.classList.remove('on'));
+  };
+  if (now) run(); else popTimer = setTimeout(run, 260);
+}
+function closeOrbit() {
+  hidePop(true);
+  $('#app').classList.remove('open');
+  $('#orb-btn').setAttribute('aria-expanded', 'false');
+}
+function wireOrbit() {
+  $('#orb-btn').addEventListener('click', () => {
+    const open = !$('#app').classList.contains('open');
+    if (!open) return closeOrbit();
+    renderPreviews();
+    $('#app').classList.add('open');
+    $('#orb-btn').setAttribute('aria-expanded', 'true');
+  });
+  for (const opt of document.querySelectorAll('#orbit .opt')) {
+    opt.addEventListener('mouseenter', () => showPop(opt));
+    opt.addEventListener('focus', () => showPop(opt));
+    opt.addEventListener('mouseleave', () => hidePop());
+    opt.addEventListener('click', go(opt.dataset.screen));
+  }
+  for (const pop of document.querySelectorAll('#pops .pop')) {
+    pop.addEventListener('mouseenter', () => clearTimeout(popTimer));
+    pop.addEventListener('mouseleave', () => hidePop());
+    $('[data-open]', pop).addEventListener('click', (e) => { e.preventDefault(); go(pop.dataset.screen)(); });
+  }
+  // Capture: Escape closes the ring before it would close anything else.
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !$('#app').classList.contains('open')) return;
+    closeOrbit();
+    e.stopImmediatePropagation();
+  }, true);
+}
 
 function wire() {
   wireLive();
@@ -2054,6 +2218,7 @@ function wire() {
     showView($('#app').dataset.view === view ? 'home' : view); // the open item closes it again
   }));
   document.querySelectorAll('#rail .item').forEach((b) => b.addEventListener('click', () => showScreen(b.dataset.screen)));
+  wireOrbit();
   addEventListener('resize', placePill);
   document.fonts?.ready.then(placePill);
   $('#next-alert').addEventListener('click', (e) => { e.preventDefault(); showScreen('alerts'); });
