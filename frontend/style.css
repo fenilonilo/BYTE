@@ -938,7 +938,8 @@ button.row:hover b{color:rgb(var(--c))}
 @keyframes wx-fall{from{transform:translateY(-3px);opacity:0}30%{opacity:1}to{transform:translateY(8px);opacity:0}}
 @keyframes wx-mist{to{transform:translateX(4px);opacity:.5}}
 @keyframes wx-flash{0%{opacity:0}6%{opacity:1}9%{opacity:.15}12%{opacity:1}18%,100%{opacity:0}}
-.cover,.track .art{background-size:cover;background-position:center}
+.cover,.track .art,.pop .np .cv{background-size:cover;background-position:center}
+.pop .np .cv{background-image:var(--img,none),linear-gradient(135deg,var(--a1,rgb(var(--c))),var(--a2,var(--vi)))}
 .cover{background-image:var(--img,none),conic-gradient(from 210deg,var(--a1,#9658ff),var(--a2,#00ddf9),var(--a1,#5ee0a0))}
 .track .art{background-image:var(--img,none),linear-gradient(135deg,var(--a1),var(--a2))}
 .newdoc.card{flex-direction:row;justify-content:flex-start;text-align:left;gap:16px;padding:18px 20px;border-style:solid;border-color:var(--line2)}
