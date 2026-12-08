@@ -155,3 +155,13 @@ async def test_pending_expires_at_exactly_24h(h: Harness) -> None:
     assert await h.queue.unannounced_finished() == ()
     h.advance(timedelta(seconds=1))
     assert [t.id for t in await h.queue.unannounced_finished()] == [task.id]
+
+
+async def test_recent_merges_live_and_archived_newest_first(h: Harness) -> None:
+    old = await h.queue.submit("old")
+    h.advance(timedelta(seconds=5))
+    new = await h.queue.submit("new")
+    h.finish(new.id, MuseTaskStatus.DONE, "ok")
+    await h.queue.archive(new.id)
+    assert [t.id for t in await h.queue.recent(5)] == [new.id, old.id]
+    assert [t.id for t in await h.queue.recent(1)] == [new.id]

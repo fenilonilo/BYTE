@@ -5,7 +5,7 @@ import json
 import os
 import sqlite3
 from contextlib import closing
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, TypeVar
 from uuid import uuid4
 
@@ -114,7 +114,7 @@ class SqliteMuseQueue(MuseQueuePort):
         os.replace(tmp, self._history)
 
     async def submit(self, instruction: str) -> MuseTask:
-        created = self._clock().replace(microsecond=0)
+        created = self._clock().astimezone(UTC).replace(microsecond=0)
         task = MuseTask(uuid4().hex[:12], instruction, MuseTaskStatus.PENDING, created)
 
         def insert(conn: sqlite3.Connection) -> None:
@@ -146,15 +146,17 @@ class SqliteMuseQueue(MuseQueuePort):
                 _SELECT + " ORDER BY created_at DESC, id DESC LIMIT ?",
                 (limit,),
             ).fetchall()
-            live = {t.id: t for t in map(_task, rows)}
-            # a crash between archive steps can leave a task in both places
-            old = [t for t in reversed(self._read_history()) if t.id not in live]
-            return tuple([*live.values(), *old][:limit])
+            merged = {t.id: t for t in self._read_history()}
+            merged.update(
+                (t.id, t) for t in map(_task, rows)
+            )  # live wins over a half-archived copy
+            ordered = sorted(merged.values(), key=lambda t: (t.created_at, t.id), reverse=True)
+            return tuple(ordered[:limit])
 
         return await self._run(newest)
 
     async def unannounced_finished(self) -> tuple[MuseTask, ...]:
-        now = self._clock().isoformat(timespec="seconds")
+        now = self._clock().astimezone(UTC).isoformat(timespec="seconds")
 
         def finished(conn: sqlite3.Connection) -> tuple[MuseTask, ...]:
             conn.execute(

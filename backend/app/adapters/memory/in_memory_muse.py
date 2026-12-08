@@ -35,7 +35,7 @@ class InMemoryMuseQueue(MuseQueuePort):
 
     async def recent(self, limit: int) -> tuple[MuseTask, ...]:
         tasks = [*self._live.values(), *self._history.values()]
-        return tuple(sorted(tasks, key=lambda t: t.created_at, reverse=True)[:limit])
+        return tuple(sorted(tasks, key=lambda t: (t.created_at, t.id), reverse=True)[:limit])
 
     async def unannounced_finished(self) -> tuple[MuseTask, ...]:
         now = self._clock()

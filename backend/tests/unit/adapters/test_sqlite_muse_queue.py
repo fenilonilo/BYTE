@@ -3,8 +3,9 @@ from __future__ import annotations
 import sqlite3
 import time
 from contextlib import closing
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -49,3 +50,19 @@ async def test_row_written_by_bridge_is_read(tmp_path: Path) -> None:
         conn.execute("UPDATE tasks SET status='done', result='pronto' WHERE id=?", (task.id,))
     got = await queue.unannounced_finished()
     assert [(t.id, t.status, t.result) for t in got] == [(task.id, MuseTaskStatus.DONE, "pronto")]
+
+
+async def test_local_clock_is_stored_as_utc(tmp_path: Path) -> None:
+    local = ZoneInfo("America/Sao_Paulo")
+    now = [datetime(2026, 12, 8, 9, 0, tzinfo=local)]
+    queue = SqliteMuseQueue(tmp_path / "muse.db", tmp_path / "h.json", lambda: now[0])
+    task = await queue.submit("x")
+    with closing(sqlite3.connect(tmp_path / "muse.db")) as conn:
+        created, expires = conn.execute("SELECT created_at, expires_at FROM tasks").fetchone()
+    assert created == "2026-12-08T12:00:00+00:00"
+    assert expires == "2026-12-09T12:00:00+00:00"
+    now[0] += timedelta(hours=24) - timedelta(seconds=1)
+    assert await queue.unannounced_finished() == ()
+    now[0] += timedelta(seconds=1)
+    assert [t.id for t in await queue.unannounced_finished()] == [task.id]
+    assert await queue.get(task.id) is not None
