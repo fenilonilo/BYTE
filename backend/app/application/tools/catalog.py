@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -18,7 +19,12 @@ from app.application.tools.agenda import (
     UpdateEvent,
 )
 from app.application.tools.briefing import DailyBriefing
-from app.application.tools.cameras import CameraSnapshot
+from app.application.tools.cameras import (
+    CameraSnapshot,
+    CloseCameraLive,
+    MoveCamera,
+    OpenCameraLive,
+)
 from app.application.tools.climate import ListClimates, SetClimate
 from app.application.tools.diagnostics import DiagnosticsTool
 from app.application.tools.documents import CreateDocument
@@ -58,10 +64,11 @@ from app.application.tools.weather import GetWeather, ShowWeather, WhereAmI
 from app.application.tools.weekly_report import WeeklyReportTool
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Awaitable, Callable, Sequence
 
     from app.application.briefing import Briefing
     from app.application.camera_hub import CameraHub
+    from app.application.camera_live import CameraLive
     from app.application.diagnostics import Diagnostics
     from app.application.lynus import Lynus
     from app.application.phone_location import PhoneLocation
@@ -124,6 +131,8 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
     diagnostics: Diagnostics | None = None,
     documents: tuple[DocumentStorePort, WeekData | None, Callable[[], datetime]] | None = None,
     camera_hub: CameraHub | None = None,
+    camera_live: CameraLive | None = None,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     wall_clock: Callable[[], datetime] | None = None,
 ) -> Registry[Tool]:
     """`reminders` is the store plus the owner's wall clock; without it there are no reminders.
@@ -147,7 +156,9 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
     `host_status` is the server health snapshot; without it, no `server_status`.
     `diagnostics` is the health report of every integration; without it, no `diagnostics`.
     `documents` is the store, the week's data and the clock; without it, no `create_document`.
-    `camera_hub` is the camera frames; without it, no `camera_snapshot`.
+    `camera_hub` is the camera frames and PTZ; without it, no `camera_snapshot`/`move_camera`.
+    `camera_live` is the live video view; without it, no `open_camera_live`/`close_camera_live`.
+    `sleep` waits while a camera moves (tests pass a fake).
     `wall_clock` is the owner's clock for the money tools; defaults to the reminders' clock."""
     known = known or KnownUris()
     money_clock = wall_clock or (reminders[1] if reminders else lambda: datetime.now(UTC))
@@ -225,7 +236,9 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
     if documents is not None:
         tools += (CreateDocument(*documents),)
     if camera_hub is not None:
-        tools += (CameraSnapshot(camera_hub),)
+        tools += (CameraSnapshot(camera_hub), MoveCamera(camera_hub, sleep))
+    if camera_live is not None:
+        tools += (OpenCameraLive(camera_live), CloseCameraLive(camera_live))
     if weekly is not None:
         tools += (WeeklyReportTool(weekly),)
     if knowledge is not None:

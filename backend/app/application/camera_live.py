@@ -27,7 +27,7 @@ class LiveListener(ABC):
 class CameraLive:
     """The one live camera view the owner asked for, and the WebRTC relay to watch it.
 
-    Six public methods: the listener pair is the hub pattern."""
+    Seven public methods: the listener pair is the hub pattern, `names` a pass-through."""
 
     def __init__(
         self, camera: CameraPort, video: LiveVideoPort, clock: Callable[[], datetime]
@@ -44,6 +44,9 @@ class CameraLive:
     def detach(self, listener: LiveListener) -> None:
         if listener in self._listeners:
             self._listeners.remove(listener)
+
+    def names(self) -> tuple[str, ...]:
+        return self._camera.names()
 
     def current(self) -> LiveView | None:
         return self._view
