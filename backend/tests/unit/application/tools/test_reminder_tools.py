@@ -14,7 +14,7 @@ from app.adapters.memory.in_memory_music import InMemoryMusic
 from app.application.tools.catalog import build_tool_registry
 from app.application.tools.reminders import CancelReminder, CreateReminder, ListReminders
 from app.domain.exceptions import ReminderNotFoundError, ToolArgumentError
-from app.domain.reminders import Reminder, ReminderKind
+from app.domain.reminders import MUSE_PREFIX, Reminder, ReminderKind
 from tests.fakes.clock import WALL, wall
 
 if TYPE_CHECKING:
@@ -85,6 +85,14 @@ async def test_list_shows_user_reminders_in_local_time_and_hides_calendar_warnin
     await store.put(Reminder("cal-e1-1", "Daqui a 10 minutos: x", WALL, ReminderKind.REMINDER))
     out = await ListReminders(store, wall).execute({}, "k")
     assert out == "21/10 12:00 lembrete pagar a luz"
+
+
+@pytest.mark.unit
+async def test_list_hides_muse_notices(store: JsonReminderStore) -> None:
+    muse = Reminder(f"{MUSE_PREFIX}abc123", "O Muse terminou", WALL, ReminderKind.REMINDER)
+    assert not muse.is_owned
+    await store.put(muse)
+    assert await ListReminders(store, wall).execute({}, "k") == "nenhum lembrete"
 
 
 @pytest.mark.unit

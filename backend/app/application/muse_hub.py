@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from app.domain.exceptions import MuseError
 from app.domain.muse import MuseTaskStatus
-from app.domain.reminders import Reminder, ReminderKind
+from app.domain.reminders import MUSE_PREFIX, Reminder, ReminderKind
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -69,7 +69,7 @@ class MuseHub:
         if task.id not in self._put:
             await self._reminders.put(
                 Reminder(
-                    f"muse-{task.id}",
+                    f"{MUSE_PREFIX}{task.id}",
                     text,
                     now,
                     ReminderKind.REMINDER,

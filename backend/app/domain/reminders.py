@@ -17,6 +17,7 @@ ACTION_PREFIX = "act-"
 BLOCK_PREFIX = "block-"
 SAY_PREFIX = "say-"
 WEEK_PREFIX = "week-"
+MUSE_PREFIX = "muse-"
 
 
 class ReminderKind(StrEnum):
@@ -55,6 +56,7 @@ class Reminder:
                 BLOCK_PREFIX,
                 SAY_PREFIX,
                 WEEK_PREFIX,
+                MUSE_PREFIX,
             )
         )
 

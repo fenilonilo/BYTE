@@ -97,7 +97,7 @@ class SqliteMuseQueue(MuseQueuePort):
                     conn.executescript(SCHEMA)
                     with conn:
                         return fn(conn)
-            except (sqlite3.Error, OSError, ValueError, KeyError) as exc:
+            except (sqlite3.Error, OSError, ValueError, KeyError, TypeError) as exc:
                 raise MuseError("Muse queue unavailable") from exc
 
         return await asyncio.to_thread(work)

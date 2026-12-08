@@ -66,3 +66,9 @@ async def test_local_clock_is_stored_as_utc(tmp_path: Path) -> None:
     now[0] += timedelta(seconds=1)
     assert [t.id for t in await queue.unannounced_finished()] == [task.id]
     assert await queue.get(task.id) is not None
+
+
+async def test_wrong_shape_history_raises_muse_error(tmp_path: Path) -> None:
+    (tmp_path / "history.json").write_text("[1]", encoding="utf-8")
+    with pytest.raises(MuseError):
+        await _queue(tmp_path).recent(5)
