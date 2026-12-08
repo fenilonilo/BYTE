@@ -15,7 +15,7 @@ COPY app ./app
 COPY main.py alembic.ini ./
 COPY migrations ./migrations
 
-RUN useradd --system --no-create-home --uid 10001 byte     && mkdir data && chown byte data
+RUN useradd --system --no-create-home --uid 10001 byte     && mkdir data && chown byte data     && mkdir -p /data/muse && chown byte /data/muse
 USER byte
 
 EXPOSE 8000

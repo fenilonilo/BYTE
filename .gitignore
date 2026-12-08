@@ -49,6 +49,7 @@ desktop.ini
 .env
 .env.*
 !.env.example
+deploy/muse-bridge/.env
 *.local
 secrets/
 
