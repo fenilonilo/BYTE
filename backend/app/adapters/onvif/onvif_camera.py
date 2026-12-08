@@ -100,9 +100,9 @@ class OnvifCamera(CameraPort):
 
     async def stream_uri(self, name: str, quality: Quality) -> str:
         cam = self._camera(name)
-        auth = f"{quote(cam.user, safe='')}:{quote(cam.password, safe='')}"
-        path = STREAM_PATH.format(user=cam.user, password=cam.password, stream=STREAMS[quality])
-        return f"rtsp://{auth}@{cam.host}:{RTSP_PORT}/{path}"
+        user, password = quote(cam.user, safe=""), quote(cam.password, safe="")
+        path = STREAM_PATH.format(user=user, password=password, stream=STREAMS[quality])
+        return f"rtsp://{user}:{password}@{cam.host}:{RTSP_PORT}/{path}"
 
     def _log(self, event: str, name: str, status: str, started: float) -> None:
         ms = int((time.monotonic() - started) * 1000)

@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-import json
 import time
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import aiohttp
 
@@ -29,9 +28,9 @@ class Go2rtcVideo(LiveVideoPort):
             async with aiohttp.ClientSession(
                 timeout=aiohttp.ClientTimeout(total=self._timeout)
             ) as session:
-                if key not in await self._streams(session):
-                    # PATCH stays in memory; PUT also writes the source (credentials) to the config
-                    await self._call(session, "PATCH", "/api/streams", {"name": key, "src": source})
+                # every time: a changed BYTE_CAMERAS order or password must replace the old source.
+                # PATCH stays in memory; PUT also writes the source (credentials) to the config
+                await self._call(session, "PATCH", "/api/streams", {"name": key, "src": source})
                 sdp = await self._call(session, "POST", "/api/webrtc", {"src": key}, offer)
         except (TimeoutError, aiohttp.ClientError, ValueError) as exc:
             self._log(key, "error", started)
@@ -44,15 +43,9 @@ class Go2rtcVideo(LiveVideoPort):
             async with aiohttp.ClientSession(
                 timeout=aiohttp.ClientTimeout(total=self._timeout)
             ) as session:
-                await self._streams(session)
+                await self._call(session, "GET", "/api/streams", None)
         except (TimeoutError, aiohttp.ClientError, ValueError) as exc:
             raise LiveVideoUnavailableError("live video relay unreachable") from exc
-
-    async def _streams(self, session: aiohttp.ClientSession) -> dict[str, object]:
-        found: object = json.loads(await self._call(session, "GET", "/api/streams", None))
-        if not isinstance(found, dict):
-            raise ValueError("streams is not an object")
-        return cast("dict[str, object]", found)
 
     async def _call(
         self,

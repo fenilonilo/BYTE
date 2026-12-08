@@ -177,7 +177,7 @@ async def test_stream_uri_hd_injects_credentials(monkeypatch: pytest.MonkeyPatch
     uri = await adapter.stream_uri("Portão", "hd")
     assert uri == (
         "rtsp://admin:p%40ss%3Aw@192.168.0.47:554/"
-        "user=admin&password=p@ss:w&channel=1&stream=0.sdp?real_stream"
+        "user=admin&password=p%40ss%3Aw&channel=1&stream=0.sdp?real_stream"
     )
     assert http.sent == []
 
@@ -196,3 +196,11 @@ async def test_stream_uri_never_logged(monkeypatch: pytest.MonkeyPatch) -> None:
     await adapter.stream_uri("Portão", "hd")
     await adapter.move("Portão", 0.0, 0.0, 0.0)
     assert "rtsp://" not in repr(logger.events) and "pw" not in repr(logger.events)
+
+
+async def test_stream_uri_escapes_url_breaking_password(monkeypatch: pytest.MonkeyPatch) -> None:
+    adapter, _, _ = _ptz(monkeypatch, password="a&b#c?d e")
+    uri = await adapter.stream_uri("Portão", "sd")
+    path = uri.split("@", 1)[1]
+    assert "password=a%26b%23c%3Fd%20e&channel=1&stream=1.sdp?real_stream" in path
+    assert "#" not in uri

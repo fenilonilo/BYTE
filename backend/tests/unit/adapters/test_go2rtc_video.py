@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from typing import TYPE_CHECKING, Self
 
 import aiohttp
@@ -75,27 +74,25 @@ def _adapter(
     return Go2rtcVideo("http://go2rtc:1984", logger), http, logger
 
 
-async def test_answer_registers_missing_stream_then_relays(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    video, http, _ = _adapter(
-        monkeypatch, _Resp(200, "{}"), _Resp(200, ""), _Resp(201, "v=0 answer")
-    )
+async def test_answer_patches_source_then_relays(monkeypatch: pytest.MonkeyPatch) -> None:
+    video, http, _ = _adapter(monkeypatch, _Resp(200, ""), _Resp(201, "v=0 answer"))
     assert await video.answer("cam0_hd", SOURCE, "v=0 offer") == "v=0 answer"
     assert [(m, u) for m, u, _, _ in http.calls] == [
-        ("GET", "http://go2rtc:1984/api/streams"),
         ("PATCH", "http://go2rtc:1984/api/streams"),
         ("POST", "http://go2rtc:1984/api/webrtc"),
     ]
-    assert http.calls[1][2] == {"name": "cam0_hd", "src": SOURCE}
-    assert http.calls[2][2] == {"src": "cam0_hd"} and http.calls[2][3] == "v=0 offer"
+    assert http.calls[0][2] == {"name": "cam0_hd", "src": SOURCE}
+    assert http.calls[1][2] == {"src": "cam0_hd"} and http.calls[1][3] == "v=0 offer"
 
 
-async def test_answer_skips_register_when_present(monkeypatch: pytest.MonkeyPatch) -> None:
-    streams = json.dumps({"cam0_hd": {"producers": []}})
-    video, http, _ = _adapter(monkeypatch, _Resp(200, streams), _Resp(200, "v=0 answer"))
+async def test_answer_reapplies_a_changed_source(monkeypatch: pytest.MonkeyPatch) -> None:
+    video, http, _ = _adapter(
+        monkeypatch, _Resp(200, ""), _Resp(201, "a"), _Resp(200, ""), _Resp(201, "b")
+    )
     await video.answer("cam0_hd", SOURCE, "v=0 offer")
-    assert [m for m, _, _, _ in http.calls] == ["GET", "POST"]
+    await video.answer("cam0_hd", "rtsp://admin:new@192.168.0.9:554/x", "v=0 offer")
+    patches = [p["src"] for m, _, p, _ in http.calls if m == "PATCH"]
+    assert patches == [SOURCE, "rtsp://admin:new@192.168.0.9:554/x"]
 
 
 async def test_answer_timeout_raises_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -106,13 +103,7 @@ async def test_answer_timeout_raises_unavailable(monkeypatch: pytest.MonkeyPatch
 
 
 async def test_answer_non_2xx_raises(monkeypatch: pytest.MonkeyPatch) -> None:
-    video, _, _ = _adapter(monkeypatch, _Resp(200, "{}"), _Resp(200, ""), _Resp(500, "boom"))
-    with pytest.raises(LiveVideoUnavailableError):
-        await video.answer("cam0_hd", SOURCE, "v=0 offer")
-
-
-async def test_answer_bad_streams_json_raises(monkeypatch: pytest.MonkeyPatch) -> None:
-    video, _, _ = _adapter(monkeypatch, _Resp(200, "not json"))
+    video, _, _ = _adapter(monkeypatch, _Resp(200, ""), _Resp(500, "boom"))
     with pytest.raises(LiveVideoUnavailableError):
         await video.answer("cam0_hd", SOURCE, "v=0 offer")
 
@@ -120,10 +111,8 @@ async def test_answer_bad_streams_json_raises(monkeypatch: pytest.MonkeyPatch) -
 async def test_logs_and_error_never_contain_source(monkeypatch: pytest.MonkeyPatch) -> None:
     video, _, logger = _adapter(
         monkeypatch,
-        _Resp(200, "{}"),
         _Resp(200, ""),
         _Resp(201, "v=0 answer"),
-        _Resp(200, "{}"),
         aiohttp.ClientConnectionError(SOURCE),
     )
     await video.answer("cam0_hd", SOURCE, "v=0 offer")
