@@ -1,6 +1,6 @@
 import { api, MOCK, signIn as signInDevice, signedIn, token } from './api.js';
 import * as art from './art.js';
-import { STATUS_WORD, chipView, reasons, split, withReason } from './diagnostics.js';
+import { STATUS_WORD, chipView, reasons, sortItems, withReason } from './diagnostics.js';
 import { IDLE_WARN_SECONDS, createVoice } from './live.js';
 import { createAtom } from './atom.js';
 import { connectProjectTerm, paneView } from './project-term.js';
@@ -1452,27 +1452,40 @@ async function loadWeather(quiet = false) {
   }
 }
 
-// Diagnóstico: what works, what is partial, what is broken or off. Feeds the header chip, the
+// Diagnóstico: one list, error / active / partial / off. Feeds the header chip, the
 // Configurações section and the reason shown by a section that is unavailable.
+const DIAG_RGB = { error: '255,122,138', ok: '94,224,160', degraded: '255,196,107', off: '147,173,187' };
+const DIAG_CHIP = { error: 'bad', ok: 'ok', degraded: 'warn', off: '' };
 const DIAG_ICON = {
-  ok: 'M3 8.5l3.2 3.2L13 4.8', off: 'M3.5 8h9',
-  degraded: 'M8 2.5 14 13H2zM8 6.5v3M8 11.2v.1', error: 'M4 4l8 8M12 4l-8 8',
+  model: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM8 12h8',
+  lights: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0 0 12 3z',
+  climate: 'M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z',
+  music: 'M11 18V5l10-2v13M8 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  weather: 'M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9z',
+  calendar: 'M3 4h18v17H3zM3 9h18M8 2v4M16 2v4',
+  notion: 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6',
+  health: 'M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21.2l8.8-8.8a5.5 5.5 0 0 0 0-7.8z',
+  finance: 'M3 3v18h18M8 17v-4M13 17V8M18 17v-7',
+  push: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9',
+  cameras: 'M23 7l-7 5 7 5zM1 5h15v14H1z',
 };
-const diagRow = (item) => h('li', { class: `diag-row ${item.status}` },
-  h('span', { class: 'diag-status' }, svg(DIAG_ICON[item.status]), STATUS_WORD[item.status]),
-  h('div', { style: 'min-width:0' },
-    h('div', { class: 'row-title' }, item.label),
-    item.reason ? h('div', { class: 'row-meta' }, item.reason) : null,
-    item.hint && item.status !== 'ok' ? h('code', { class: 'diag-hint' }, item.hint) : null));
+const diagRow = (item, i) => h('div', { class: 'dg rise', style: `--i:${i};--c:${DIAG_RGB[item.status]}` },
+  h('span', { class: 'ico' }, icon(`<path d="${DIAG_ICON[item.key] || 'M2 12h3l3-7 4 14 3-7h7'}"/>`)),
+  h('div', { class: 'grow' },
+    h('b', {}, item.label),
+    h('small', {}, [item.area, item.reason].filter(Boolean).join(' · ')),
+    item.hint && item.status !== 'ok' ? h('code', {}, item.hint) : null),
+  h('span', { class: `chip ${DIAG_CHIP[item.status]}` }, h('span', { class: 'd' }), STATUS_WORD[item.status]));
 
 function renderDiagnostics(report) {
-  const { shown, off } = split(report.items);
-  $('#diag-list').replaceChildren(...shown.map(diagRow));
-  $('#diag-off').hidden = !off.length;
-  $('#diag-off-title').textContent = `Desligados (${off.length})`;
-  $('#diag-off-list').replaceChildren(...off.map(diagRow));
+  const items = sortItems(report.items);
+  $('#diag-list').replaceChildren(...items.map(diagRow));
+  $('#diag-counts').replaceChildren(...Object.keys(STATUS_WORD).map((st) => {
+    const n = items.filter((i) => i.status === st).length;
+    return n ? h('span', { style: `--c:${DIAG_RGB[st]}` }, h('i'), `${n} ${STATUS_WORD[st]}`) : null;
+  }).filter(Boolean));
   const at = new Date(report.checked_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  $('#diag-when').textContent = `Verificado às ${at}`;
+  $('#diag-when').textContent = ` · verificado às ${at}`;
 }
 
 // The server's own speaker: the voice client on the server sets the sound card and reports it.
@@ -1510,7 +1523,7 @@ async function loadDiagnostics(refresh = false) {
   } catch {
     chip.hidden = true;
     if (!$('#diag-list').children.length) {
-      $('#diag-list').replaceChildren(h('li', {}, sectionError('Não consegui ler o diagnóstico.', () => loadDiagnostics(true))));
+      $('#diag-list').replaceChildren((sectionError('Não consegui ler o diagnóstico.', () => loadDiagnostics(true))));
     }
   } finally {
     button.disabled = false;
@@ -2212,7 +2225,7 @@ function wipePanel() {
   $('#srv-chip').hidden = true;
   state.diag = {};
   $('#diag-list').replaceChildren();
-  $('#diag-off').hidden = true;
+  $('#diag-counts').replaceChildren();
   $('#diag-when').textContent = '';
   $('#wx-body').replaceChildren();
   $('#wx-place').textContent = '';

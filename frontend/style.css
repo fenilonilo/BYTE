@@ -648,8 +648,9 @@ body[data-agent="speaking"] .app .state-dot.state-dot{background:#2bf0b0;box-sha
 
 /* sign-in gate */
 .gate{position:fixed;inset:0;display:grid;place-items:center;padding:24px;overflow-y:auto}
-.gate-orb{position:fixed;inset:0}
-.gate-orb canvas{position:absolute;inset:0;width:100%;height:100%}
+.gate-orb{position:relative;width:150px;height:150px;margin:-8px auto -4px}
+.gate-orb canvas{width:100%;height:100%;display:block}
+.gate-orb .atom-caption{display:none}
 .gate-form{position:relative;display:grid;gap:18px;width:min(440px,100%);padding:30px;border-radius:24px;background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.09);backdrop-filter:blur(24px)}
 .gate h1{font:600 30px/1.1 var(--sans)}
 
@@ -866,3 +867,24 @@ button.row:hover b{color:rgb(var(--c))}
 .tl.voice .tg{color:var(--ok)}
 .tl.alert .tg,.tl.alert .tb{color:var(--warn);font-weight:500}
 .tl.error .tg,.tl.error .tb{color:var(--bad)}
+
+/* Ajustes */
+.dg{display:flex;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--line)}
+.dg:first-child{border-top:0}
+.dg .grow{flex:1;min-width:0}
+.dg b{display:block;font-weight:500;font-size:14px}
+.dg small{display:block;color:var(--fg3);font-size:12px}
+.dg code{display:block;margin-top:4px;font:400 11px var(--mono);color:var(--fg3);opacity:.8;overflow-wrap:anywhere}
+.diag-counts{display:flex;gap:16px}
+.diag-counts span{display:flex;align-items:center;gap:7px;color:var(--fg2);font-size:12px}
+.diag-counts i{width:8px;height:8px;border-radius:50%;background:rgb(var(--c))}
+.cf{display:flex;flex-direction:column;gap:8px;padding:22px}
+.cf-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;min-height:38px}
+.cf b{font-size:16px;font-weight:600}
+.cf p{font-size:13px;margin-bottom:8px;flex:1}
+.cf-val{font:600 28px/1 var(--sans)}
+.cf .range:disabled{opacity:.35}
+.sw[aria-pressed="true"]{background:rgb(var(--c,var(--ac-rgb)));box-shadow:0 0 14px -4px rgb(var(--c,var(--ac-rgb)))}
+.sw[aria-pressed="true"]::after{transform:translateX(16px);background:#06131a}
+.btn.danger{border-color:rgba(255,122,138,.35);color:#ff9aa6;background:rgba(255,122,138,.08);align-self:flex-start}
+.btn.danger:hover{background:rgba(255,122,138,.16)}

@@ -55,8 +55,8 @@
 
 <!-- Token gate -->
 <section class="gate" id="gate" hidden aria-labelledby="gate-title">
-  <div class="gate-orb" aria-hidden="true"><canvas id="gate-orb"></canvas></div>
   <form class="holo-panel gate-form" id="gate-form" novalidate>
+    <div class="gate-orb" aria-hidden="true"><canvas id="gate-orb"></canvas></div>
     <p class="eyebrow">byte / painel local</p>
     <h1 id="gate-title">Acesso do dono</h1>
     <p class="lede">Cole o token da API uma vez. Este aparelho fica conectado; o token não é guardado.</p>
@@ -468,33 +468,23 @@
   </div>
 </section>
 <section class="view" id="sec-diag" data-screen="diag" aria-labelledby="h-diag">
-  <header class="head"><div><h2 id="h-diag">Diagnóstico</h2><p>Integrações do servidor</p></div><div class="actions"><button class="btn ghost small" id="diag-refresh" type="button">Verificar de novo</button></div></header>
+  <header class="head"><div><h2 id="h-diag">Diagnóstico</h2><p>Integrações do servidor<span id="diag-when"></span></p></div><div class="actions"><button class="btn" id="diag-refresh" type="button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/></svg>Verificar de novo</button></div></header>
   <div class="vb">
-          
-          <p class="diag-when mono" id="diag-when" aria-live="polite"></p>
-          <ul class="rows diag-list" id="diag-list"></ul>
-          <details class="diag-off" id="diag-off" hidden><summary id="diag-off-title"></summary><ul class="rows diag-list" id="diag-off-list"></ul></details>
+    <article class="card rise" style="--i:0"><div class="card-h"><span class="eyebrow">Integrações</span><span class="diag-counts" id="diag-counts"></span></div><div class="card-b" id="diag-list"></div></article>
   </div>
 </section>
 <section class="view" id="sec-settings" data-screen="settings" aria-labelledby="h-settings">
   <header class="head"><div><h2 id="h-settings">Configurações</h2><p>Este aparelho</p></div><div class="actions"></div></header>
   <div class="vb">
-          
-          <ul class="rows settings">
-            <li>
-              <div style="min-width:0"><div class="row-title">Escuta ativa</div><div class="row-meta">Fica esperando “Ei Byte” pelo microfone deste aparelho.</div></div>
-              <button class="toggle" type="button" id="wake-toggle" aria-pressed="false" aria-describedby="voice-note">escuta ativa</button>
-            </li>
-            <li>
-              <div style="min-width:0"><div class="row-title">Volume do Byte no servidor</div><div class="row-meta" id="speaker-meta">Alto-falante do notebook do servidor.</div></div>
-              <div class="volume"><input type="range" id="speaker-volume" min="0" max="100" value="0" aria-label="Volume do Byte no servidor" disabled><output class="row-meta" id="speaker-out"></output></div>
-            </li>
-            <li>
-              <div style="min-width:0"><div class="row-title">Sessão deste aparelho</div><div class="row-meta">Sair apaga a sessão; o token da API será pedido de novo.</div></div>
-              <button class="btn ghost small" id="logout" type="button">Sair</button>
-            </li>
-          </ul>
-          <p class="note" role="status" data-note="speaker"></p>
+    <div class="grid">
+      <article class="card s4 rise cf" style="--i:0;--c:94,224,160"><div class="cf-top"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg></span><button class="sw" type="button" id="wake-toggle" aria-pressed="false" aria-label="Escuta ativa" aria-describedby="voice-note"></button></div>
+        <b>Escuta ativa</b><p class="muted">Fica esperando “Ei Byte” pelo microfone deste aparelho.</p></article>
+      <article class="card s4 rise cf" style="--i:1;--c:0,221,249"><div class="cf-top"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg></span><output class="cf-val" id="speaker-out"></output></div>
+        <b>Volume do Byte no servidor</b><p class="muted" id="speaker-meta">Alto-falante do notebook do servidor.</p><input type="range" class="range" id="speaker-volume" min="0" max="100" value="0" aria-label="Volume do Byte no servidor" disabled></article>
+      <article class="card s4 rise cf" style="--i:2;--c:255,122,138"><div class="cf-top"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg></span></div>
+        <b>Sessão deste aparelho</b><p class="muted">Sair apaga a sessão; o token da API será pedido de novo.</p><button class="btn danger" id="logout" type="button">Sair deste aparelho</button></article>
+    </div>
+    <p class="note" role="status" data-note="speaker"></p>
   </div>
 </section>
     </div>

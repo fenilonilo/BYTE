@@ -2,19 +2,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { chipView, reasons, sortItems, split, withReason } from '../diagnostics.js';
+import { STATUS_WORD, chipView, reasons, sortItems, withReason } from '../diagnostics.js';
 
 const item = (key, status, reason = '') => ({ key, label: key.toUpperCase(), status, reason });
 
-test('sortItems puts errors first, then partial, ok, off, keeping server order inside a group', () => {
+test('sortItems lists error, then active, partial, off, keeping server order inside a group', () => {
   const sorted = sortItems([item('a', 'ok'), item('b', 'error'), item('c', 'off'), item('d', 'degraded'), item('e', 'error')]);
-  assert.deepEqual(sorted.map((i) => i.key), ['b', 'e', 'd', 'a', 'c']);
+  assert.deepEqual(sorted.map((i) => i.key), ['b', 'e', 'a', 'd', 'c']);
 });
 
-test('split keeps the switched-off ones apart', () => {
-  const { shown, off } = split([item('a', 'off'), item('b', 'ok'), item('c', 'error')]);
-  assert.deepEqual(shown.map((i) => i.key), ['c', 'b']);
-  assert.deepEqual(off.map((i) => i.key), ['a']);
+test('STATUS_WORD names the four states as the owner reads them', () => {
+  assert.deepEqual(STATUS_WORD, { error: 'erro', ok: 'ativo', degraded: 'parcial', off: 'desligado' });
 });
 
 test('chipView says ok, or counts the problems and names them', () => {
