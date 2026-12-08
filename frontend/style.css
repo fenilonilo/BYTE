@@ -957,3 +957,5 @@ button.row:hover b{color:rgb(var(--c))}
 .cc-bot{display:flex;flex-direction:column;gap:8px}
 .cc-line{display:flex;justify-content:space-between;font-size:13px;opacity:.9}
 .cc .lim{height:5px}
+
+.pop .ctl{align-items:center}.pop .ctl button{display:grid;place-items:center;transition:color .2s,background .2s}.pop .ctl button:not(.pp):hover{color:var(--fg);background:rgba(255,255,255,.08)}.pop .ctl svg{width:16px;height:16px}.pop .ctl .pp svg{width:18px;height:18px}

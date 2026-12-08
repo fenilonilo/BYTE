@@ -2521,8 +2521,11 @@ const PREVIEW = {
     if (!m?.item) return { small: m === null ? 'indisponível' : 'nada tocando', body: [nothing('Nada tocando agora.'), h('button', { class: 'add', type: 'button', onclick: go('music') }, 'Abrir música')] };
     return { small: m.playing ? m.item.name : 'pausado', sub: m.device || 'Spotify', body: [
       h('div', { class: 'np' }, (() => { const a = h('div', { class: 'cv' }); paintArt(a, m.item); return a; })(), h('div', {}, h('b', {}, m.item.name), h('small', {}, m.item.artist || ''))),
-      h('div', { class: 'ctl' }, h('button', { class: 'pp', type: 'button', 'aria-label': m.playing ? 'Pausar' : 'Tocar',
-        onclick: () => runAction('music', () => (m.playing ? api.controlMusic({ paused: true }) : api.play({}))) }, m.playing ? '❚❚' : '▶')),
+      h('div', { class: 'ctl' },
+        h('button', { type: 'button', 'aria-label': 'Faixa anterior', onclick: () => runAction('music', () => api.controlMusic({ skip: 'previous' })) }, icon(MUSIC_ICON.prev)),
+        h('button', { class: 'pp', type: 'button', 'aria-label': m.playing ? 'Pausar' : 'Tocar',
+          onclick: () => runAction('music', () => (m.playing ? api.controlMusic({ paused: true }) : api.play({}))) }, icon(m.playing ? MUSIC_ICON.pause : MUSIC_ICON.play)),
+        h('button', { type: 'button', 'aria-label': 'Próxima faixa', onclick: () => runAction('music', () => api.controlMusic({ skip: 'next' })) }, icon(MUSIC_ICON.next))),
     ] };
   },
   agenda() {
