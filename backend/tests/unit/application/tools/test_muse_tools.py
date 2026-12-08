@@ -85,11 +85,23 @@ async def test_status_words() -> None:
     tool = MuseTaskStatusTool(queue)
     for status, word in [
         (MuseTaskStatus.RUNNING, "em andamento"),
-        (MuseTaskStatus.FAILED, "falhou"),
         (MuseTaskStatus.EXPIRED, "expirou"),
     ]:
         queue.finish(task.id, status, error="e")
         assert await tool.execute({"task_id": task.id}, "c") == word
+
+
+async def test_status_failed_wraps_error() -> None:
+    queue = InMemoryMuseQueue(Clock())
+    task = await queue.submit("a")
+    tool = MuseTaskStatusTool(queue)
+    queue.finish(task.id, MuseTaskStatus.FAILED, error="site fora do ar")
+    status, payload = (await tool.execute({"task_id": task.id}, "c")).split("\n", 1)
+    assert status == "falhou"
+    assert json.loads(payload) == {"aviso": AVISO, "erro": "site fora do ar"}
+    queue.finish(task.id, MuseTaskStatus.FAILED)
+    out = await tool.execute({"task_id": task.id}, "c")
+    assert json.loads(out.split("\n", 1)[1])["erro"] == "sem motivo"
 
 
 async def test_status_done_wraps_result() -> None:

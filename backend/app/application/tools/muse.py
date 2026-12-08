@@ -86,7 +86,10 @@ class MuseTaskStatusTool(Tool):
         if task is None:
             return "tarefa não encontrada"
         word = WORDS[task.status]
-        if task.status is not MuseTaskStatus.DONE:
+        if task.status is MuseTaskStatus.DONE:
+            body = {"aviso": WARNING, "conteudo": task.result}
+        elif task.status is MuseTaskStatus.FAILED:
+            body = {"aviso": WARNING, "erro": task.error or "sem motivo"}
+        else:
             return word
-        content = json.dumps({"aviso": WARNING, "conteudo": task.result}, ensure_ascii=False)
-        return f"{word}\n{content}"
+        return f"{word}\n{json.dumps(body, ensure_ascii=False)}"
