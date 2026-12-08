@@ -175,6 +175,15 @@ def test_cameras_parse_from_json_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.unit
+def test_go2rtc_url_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BYTE_API_TOKEN", GOOD_TOKEN)
+    monkeypatch.setenv("BYTE_OPENAI_API_KEY", "sk-test")
+    assert load_settings().go2rtc_url is None
+    monkeypatch.setenv("BYTE_GO2RTC_URL", "http://go2rtc:1984")
+    assert load_settings().go2rtc_url == "http://go2rtc:1984"
+
+
+@pytest.mark.unit
 def test_cameras_default_empty(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BYTE_API_TOKEN", GOOD_TOKEN)
     monkeypatch.setenv("BYTE_OPENAI_API_KEY", "sk-test")

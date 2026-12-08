@@ -14,7 +14,7 @@ from app.adapters.memory.in_memory_lists import InMemoryLists
 from app.adapters.memory.in_memory_music import InMemoryMusic
 from app.adapters.memory.silent_speech import SilentSpeech
 from app.application import diagnostic_probes as probes
-from app.domain.exceptions import LightError, MusicOfflineError
+from app.domain.exceptions import LightError, LiveVideoUnavailableError, MusicOfflineError
 from app.domain.host_status import HostStatus
 
 if TYPE_CHECKING:
@@ -125,3 +125,11 @@ async def test_documents_probe_folder_unavailable(tmp_path: Path) -> None:
 
     status, reason = await probes.documents(BrokenDocuments(), tmp_path, lambda: NOW)()
     assert (status, reason) == ("error", "pasta de documentos indisponível")
+
+
+async def test_live_video_probe() -> None:
+    from tests.fakes.live_video import FakeLiveVideo  # noqa: PLC0415
+
+    assert await probes.live_video(FakeLiveVideo())() == ("ok", "go2rtc no ar")
+    with pytest.raises(LiveVideoUnavailableError):
+        await probes.live_video(FakeLiveVideo(down=True))()

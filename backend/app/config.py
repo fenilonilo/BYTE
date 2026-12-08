@@ -142,6 +142,7 @@ class Settings(BaseSettings):
     # Projects (Spec 4): name -> folder + Markdown docs to index. Empty: the feature is off.
     projects: Annotated[dict[str, ProjectSettings], NoDecode] = {}
     cameras: Annotated[list[CameraSettings], NoDecode] = []
+    go2rtc_url: str | None = None  # http://go2rtc:1984; unset: no live camera view
     database_url: SecretStr | None = None  # postgresql+asyncpg://...; unset: in-memory index
     embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     embedding_cache: str = "data/models"

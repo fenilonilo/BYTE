@@ -34,6 +34,7 @@ DEVICE_VARIABLES = (
     "BYTE_SPOTIFY_REFRESH_TOKEN",
     "BYTE_PROJECTS",
     "BYTE_CAMERAS",
+    "BYTE_GO2RTC_URL",
     "BYTE_DATABASE_URL",
 )
 
@@ -295,6 +296,22 @@ def test_a_configured_camera_builds_the_hub_and_registers_its_tool(
     assert hub is not None
     assert hub.names() == ("sala",)
     assert "camera_snapshot" in {t.spec.name for t in deps.get_tools().values()}
+
+
+@pytest.mark.unit
+def test_live_off_without_go2rtc(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BYTE_CAMERAS", '[{"name": "sala", "host": "192.168.0.9"}]')
+    assert deps.get_camera_live() is None
+    assert "open_camera_live" not in {t.spec.name for t in deps.get_tools().values()}
+
+
+@pytest.mark.unit
+def test_live_needs_cameras_and_go2rtc(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BYTE_CAMERAS", '[{"name": "sala", "host": "192.168.0.9"}]')
+    monkeypatch.setenv("BYTE_GO2RTC_URL", "http://go2rtc:1984")
+    live = deps.get_camera_live()
+    assert live is not None and live.names() == ("sala",)
+    assert {"open_camera_live", "move_camera"} <= {t.spec.name for t in deps.get_tools().values()}
 
 
 @pytest.mark.unit
