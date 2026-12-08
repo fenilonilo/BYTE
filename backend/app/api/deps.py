@@ -60,6 +60,7 @@ from app.application.diagnostics import CheckSpec, Diagnostics
 from app.application.document_hub import DocumentHub
 from app.application.knowledge_indexer import KnowledgeIndexer
 from app.application.lynus import Lynus, LynusLimits
+from app.application.muse_hub import MuseHub
 from app.application.music_ducker import MusicDucker
 from app.application.pending_actions import PendingActionStore
 from app.application.phone_location import PhoneLocation
@@ -698,6 +699,13 @@ def get_document_hub() -> DocumentHub | None:
 
 
 @lru_cache
+def get_muse_hub() -> MuseHub | None:
+    if (queue := get_muse_queue()) is None:
+        return None
+    return MuseHub(queue, get_reminder_store(), get_push(), get_wall_clock(), get_logger())
+
+
+@lru_cache
 def get_camera_port() -> CameraPort | None:
     if not (cams := get_settings().camera_list()):
         return None
@@ -978,6 +986,13 @@ def get_diagnostics() -> Diagnostics:
             probes.documents(docs, Path(s.docs_dir) / "inbox", clock)
             if (docs := get_documents()) and s.docs_dir
             else None,
+        ),
+        CheckSpec(
+            "muse",
+            "Muse (ponte)",
+            core,
+            "deploy/muse-bridge; BYTE_MUSE_QUEUE_PATH",
+            probes.muse(queue) if (queue := get_muse_queue()) else None,
         ),
         *_schedule_specs(s),
     ]
