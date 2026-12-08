@@ -543,51 +543,67 @@ function renderClimate() {
 
 // ---------------------------------------------------------------- music
 
+// A stable two-colour gradient per name: covers and result art without fetching images.
+function artOf(name) {
+  let n = 0;
+  for (const ch of name || '') n = (n * 31 + ch.charCodeAt(0)) >>> 0;
+  return `--a1:hsl(${n % 360} 80% 62%);--a2:hsl(${(n >> 8) % 360} 70% 28%)`;
+}
+const MUSIC_ICON = {
+  shuffle: '<path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>',
+  prev: '<path d="M19 20 9 12l10-8zM5 19V5"/>',
+  next: '<path d="m5 4 10 8-10 8zM19 5v14"/>',
+  play: '<path d="m6 4 14 8-14 8z"/>',
+  pause: '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
+  vol: '<path d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7"/>',
+};
+
 function renderMusic() {
   const box = $('#music-now');
   const m = state.music;
-  const deck = $('#deck');
-  deck.hidden = m === null;
-  if (m === null) return box.replaceChildren(sectionError(withReason('Spotify indisponível agora.', state.diag.music), () => refreshAll('music')));
-  // The deck is never rebuilt, so the record keeps its angle between state reads.
-  deck.classList.toggle('playing', m.playing);
-  deck.setAttribute('aria-label', m.playing ? 'Pausar' : 'Tocar');
+  const cover = $('#music-cover');
+  if (m === null) {
+    cover.hidden = true;
+    return box.replaceChildren(sectionError(withReason('Spotify indisponível agora.', state.diag.music), () => refreshAll('music')));
+  }
+  cover.hidden = false;
   const item = m.item;
-  const out = h('output', { class: 'row-meta' });
+  cover.setAttribute('style', artOf(item?.name));
+  cover.classList.toggle('playing', m.playing);
+  if (box.matches(':active')) return; // mid-drag on the volume
+  const out = h('b', { class: 'mono vol-out' });
   const vol = h('input', {
-    type: 'range', min: 0, max: 100, value: m.volume, 'aria-label': 'Volume',
+    class: 'range', type: 'range', min: 0, max: 100, value: m.volume, 'aria-label': 'Volume',
     oninput: () => rangeFill(vol, out, ''),
     onchange: () => runAction('music', () => api.controlMusic({ volume: Number(vol.value) })),
   });
   rangeFill(vol, out, '');
-  const ctl = (label, icon, body, extra = {}) => h('button', {
+  const ctl = (label, path, body, extra = {}) => h('button', {
     class: 'icon-btn', type: 'button', 'aria-label': label,
-    onclick: () => runAction('music', () => (body ? api.controlMusic(body) : api.play({}))), ...extra,
-  }, svg(icon, true));
+    onclick: () => runAction('music', () => api.controlMusic(body)), ...extra,
+  }, icon(path));
   const ratio = m.duration_ms ? Math.min(1, m.progress_ms / m.duration_ms) : 0;
   // The polled playback state is fresher than the device list: move the "active" mark with it.
   const listed = state.devices?.devices?.find((x) => x.name === m.device);
   if (listed) state.devices.devices.forEach((x) => { x.active = x === listed; });
   renderDevices();
   box.replaceChildren(
-    item
-      ? h('div', {}, h('p', { class: 'now-title' }, item.name), h('p', { class: 'now-artist' }, [item.artist, KINDS[item.kind]].filter(Boolean).join(' · ')))
-      : empty('Nada tocando.', 'Toque para retomar ou escolha algo na busca.'),
-    h('div', { class: 'progress', 'aria-hidden': 'true' }, h('span', { id: 'music-bar', style: `transform:scaleX(${ratio})` })),
-    h('div', { class: 'progress-times' }, h('span', { id: 'music-pos' }, mmss(m.progress_ms)), h('span', {}, mmss(m.duration_ms))),
+    h('span', { class: 'eyebrow' }, m.playing ? h('span', { class: 'eq', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i')) : null, m.playing ? 'Tocando agora' : 'Pausado'),
+    item ? h('h2', {}, item.name) : h('h2', { class: 'idle' }, 'Nada tocando'),
+    h('p', { class: 'sub' }, item ? [item.artist, KINDS[item.kind], m.device].filter(Boolean).join(' · ') : 'Toque para retomar ou escolha algo na busca.'),
+    h('div', { class: 'prog', 'aria-hidden': 'true' },
+      h('span', { id: 'music-pos' }, mmss(m.progress_ms)),
+      h('div', { class: 'bar' }, h('i', { id: 'music-bar', style: `width:${ratio * 100}%` })),
+      h('span', {}, mmss(m.duration_ms))),
     h('div', { class: 'transport' },
-      ctl('Faixa anterior', ICON.prev, { skip: 'previous' }),
+      ctl('Modo aleatório', MUSIC_ICON.shuffle, { shuffle: !m.shuffle }, { 'aria-pressed': String(m.shuffle) }),
+      ctl('Faixa anterior', MUSIC_ICON.prev, { skip: 'previous' }),
       h('button', {
-        class: 'icon-btn big', type: 'button', 'aria-label': m.playing ? 'Pausar' : 'Tocar',
+        class: 'play', type: 'button', 'aria-label': m.playing ? 'Pausar' : 'Tocar',
         onclick: () => runAction('music', () => (m.playing ? api.controlMusic({ paused: true }) : api.play({}))),
-      }, svg(m.playing ? ICON.pause : ICON.play, true)),
-      ctl('Próxima faixa', ICON.next, { skip: 'next' }),
-      h('span', { class: 'grow' }),
-      h('button', {
-        class: 'icon-btn', type: 'button', 'aria-label': 'Modo aleatório', 'aria-pressed': String(m.shuffle),
-        onclick: () => runAction('music', () => api.controlMusic({ shuffle: !m.shuffle })),
-      }, svg(ICON.shuffle))),
-    h('div', { class: 'volume' }, h('span', { class: 'label' }, 'volume'), vol, out),
+      }, icon(m.playing ? MUSIC_ICON.pause : MUSIC_ICON.play)),
+      ctl('Próxima faixa', MUSIC_ICON.next, { skip: 'next' }),
+      h('div', { class: 'volume' }, icon(MUSIC_ICON.vol), vol, out)),
   );
 }
 
@@ -615,25 +631,17 @@ function renderDevices(force = false) {
   const box = $('#music-devices');
   const d = state.devices;
   if (!d || (!force && inUse(box))) return;
-  const hadFocus = box.contains(document.activeElement);
   if (d.error) return box.replaceChildren(h('span', { class: 'devices-msg error' }, d.error));
   if (!d.devices.length) return box.replaceChildren(h('span', { class: 'devices-msg' }, NO_DEVICES));
-  const current = d.devices.find((x) => x.active) || null;
-  const select = h('select', {
-    id: 'music-device', 'aria-labelledby': 'devices-label',
-    onchange: () => runAction('music', () => api.selectMusicDevice(select.value), loadDevices),
-  },
-  current ? null : h('option', { value: '', selected: true, disabled: true }, 'escolher aparelho'),
-  d.devices.map((x) => h('option', { value: x.name, selected: x === current },
-    x.name === d.default ? `${x.name} · padrão` : x.name)));
-  const defaultOffline = d.default && !d.devices.some((x) => x.name === d.default);
-  const meta = [
-    current ? (current.volume == null ? 'ativo' : `ativo · vol ${current.volume}`) : 'nenhum ativo',
-    defaultOffline ? `padrão ${d.default} offline` : null,
-  ].filter(Boolean).join(' · ');
-  box.replaceChildren(select, h('span', { class: 'row-meta dev-status' },
-    h('span', { class: `dev-led${current ? ' on' : ''}`, 'aria-hidden': 'true' }), meta));
-  if (hadFocus) select.focus();
+  const playing = state.music?.playing;
+  const shown = [...d.devices];
+  if (d.default && !shown.some((x) => x.name === d.default)) shown.push({ name: d.default, offline: true });
+  box.replaceChildren(...shown.map((x) => h('button', {
+    type: 'button', class: x.active ? 'on' : x.offline ? 'off' : '', 'aria-pressed': String(Boolean(x.active)), disabled: x.offline,
+    title: x.offline ? 'Aparelho padrão offline' : x.volume == null ? '' : `volume ${x.volume}`,
+    onclick: () => !x.active && runAction('music', () => api.selectMusicDevice(x.name), loadDevices),
+  }, x.active && playing ? h('span', { class: 'eq', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i')) : null,
+  x.offline ? `${x.name} · offline` : x.name)));
 }
 
 function tickMusic() {
@@ -641,24 +649,24 @@ function tickMusic() {
   if (!m?.playing || !m.duration_ms) return;
   m.progress_ms = Math.min(m.duration_ms, m.progress_ms + 1000);
   const bar = $('#music-bar');
-  if (bar) bar.style.transform = `scaleX(${m.progress_ms / m.duration_ms})`;
+  if (bar) bar.style.width = `${(m.progress_ms / m.duration_ms) * 100}%`;
   const pos = $('#music-pos');
   if (pos) pos.textContent = mmss(m.progress_ms);
 }
 
 async function loadResults(fetcher, emptyText) {
   const list = $('#music-results');
-  list.replaceChildren(h('li', {}, skeleton()));
+  list.replaceChildren(skeleton());
   try {
     const { items } = await withAgent(fetcher());
-    if (!items.length) return list.replaceChildren(h('li', {}, empty(emptyText, 'Tente outro termo ou outro tipo.')));
-    list.replaceChildren(...items.map((it) => h('li', {},
-      h('div', { style: 'min-width:0' }, h('div', { class: 'row-title' }, it.name),
-        h('div', { class: 'row-meta' }, [it.artist, KINDS[it.kind]].filter(Boolean).join(' · '))),
+    if (!items.length) return list.replaceChildren(empty(emptyText, 'Tente outro termo ou outro tipo.'));
+    list.replaceChildren(...items.map((it) => h('div', { class: 'track' },
+      h('div', { class: 'art', style: artOf(it.name) }),
+      h('div', { style: 'min-width:0' }, h('b', {}, it.name), h('span', { class: 'muted' }, [it.artist, KINDS[it.kind]].filter(Boolean).join(' · '))),
       h('button', {
-        class: 'btn small', type: 'button', 'aria-label': `Tocar ${it.name}`,
+        class: 'pl', type: 'button', 'aria-label': `Tocar ${it.name}`,
         onclick: () => runAction('music', () => api.play({ uri: it.uri })),
-      }, 'Tocar'))));
+      }, icon(MUSIC_ICON.play)))));
   } catch (err) {
     list.replaceChildren();
     handleError('music', err);
@@ -876,32 +884,73 @@ function parseCents(raw) {
   return Math.round(parseFloat(s) * 100);
 }
 
+const CAT_RGB = ['150,88,255', '0,221,249', '255,196,107', '94,224,160', '255,122,138'];
+
+// Counts from the shown value to the new one, so a month switch reads as a change.
+function countTo(el, cents) {
+  const from = Number(el.dataset.cents ?? 0);
+  el.dataset.cents = cents;
+  if (reducedMotion.matches || from === cents) { el.textContent = brl(cents); return; }
+  const t0 = performance.now();
+  const step = (t) => {
+    const p = Math.min(1, (t - t0) / 900);
+    el.textContent = brl(Math.round(from + (cents - from) * (1 - (1 - p) ** 4)));
+    if (p < 1 && el.dataset.cents === String(cents)) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function renderDaily(expenses, year, month) {
+  const days = new Date(year, month, 0).getDate();
+  const per = Array(days).fill(0);
+  expenses.forEach((e) => { per[Number(e.date.slice(8, 10)) - 1] += e.amount_cents; });
+  const max = Math.max(...per, 1);
+  const spent = per.filter(Boolean);
+  const avg = spent.length ? spent.reduce((a, b) => a + b, 0) / days : 0;
+  $('#fin-avg').textContent = avg ? `média ${brl(Math.round(avg))}/dia` : '';
+  $('#fin-chart').replaceChildren(
+    ...per.map((v, k) => h('i', { style: `--k:${k};height:${v ? Math.max(3, (v / max) * 100) : 1}%`, 'data-v': `${k + 1}: ${brl(v)}`, title: `${k + 1}: ${brl(v)}` })),
+    avg ? h('div', { class: 'avg', style: `bottom:${(avg / max) * 100}%` }, h('span', {}, 'média')) : null);
+  $('#fin-axis').replaceChildren(...[1, 8, 15, 22, days].map((d) => h('span', {}, String(d))));
+}
+
+function renderCats(expenses) {
+  const by = new Map();
+  expenses.forEach((e) => by.set(e.category, (by.get(e.category) ?? 0) + e.amount_cents));
+  let rows = [...by].sort((a, b) => b[1] - a[1]);
+  if (rows.length > 5) rows = [...rows.slice(0, 4), ['Outros', rows.slice(4).reduce((t, r) => t + r[1], 0)]];
+  const max = rows[0]?.[1] ?? 1;
+  $('#fin-cats').replaceChildren(...(rows.length ? rows.map(([name, cents], i) => h('div', { class: 'cat', style: `--c:${CAT_RGB[i % CAT_RGB.length]}` },
+    h('span', {}, name), h('div', { class: 'bar' }, h('i', { style: `--w:${(cents / max) * 100}%` })), h('b', {}, brl(cents))))
+    : [h('p', { class: 'muted' }, 'Sem gastos no mês.')]));
+}
+
 async function loadFinance(quiet = false) {
   const list = $('#finance-list');
   const [year, month] = $('#finance-month').value.split('-').map(Number);
   if (quiet && inUse(list)) return;
-  if (!quiet) list.replaceChildren(h('li', {}, skeleton()));
+  if (!quiet) list.replaceChildren(skeleton());
+  const monthName = new Date(year, month - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  $('#finance-sub').textContent = `${monthName.replace(/^./, (c) => c.toUpperCase())} · FinFlow`;
   try {
     const { expenses, total_cents: total } = await api.expenses(year, month);
-    if ($('#finance-total').textContent !== brl(total)) {
-      play($('#coins .c-drop'), [
-        { transform: 'translateY(-24px)', opacity: 0 }, { transform: 'translateY(-24px)', opacity: 1, offset: 0.1 },
-        { transform: 'none', offset: 0.6, easing: 'ease-out' }, { transform: 'translateY(-4px)', offset: 0.8, easing: 'ease-in' }, { transform: 'none' },
-      ], { duration: 750, easing: 'ease-in' });
-    }
-    $('#finance-total').textContent = brl(total);
+    countTo($('#finance-total'), total);
+    $('#kpi-out-sub').textContent = `${expenses.length} lançamento${expenses.length === 1 ? '' : 's'}`;
+    $('#finance-count').textContent = expenses.length ? `${expenses.length} no mês` : '';
     if (year === new Date().getFullYear() && month === new Date().getMonth() + 1) state.financeTotal = total;
     $('#ex-cats').replaceChildren(...[...new Set(expenses.map((e) => e.category))].map((c) => h('option', { value: c })));
-    const monthName = new Date(year, month - 1, 1).toLocaleDateString('pt-BR', { month: 'long' });
-    list.replaceChildren(...(expenses.length ? expenses.map((e) => h('li', { class: 'expense' },
-      h('span', { class: 'day' }, e.date.slice(8, 10) + '/' + e.date.slice(5, 7)),
-      h('div', { style: 'min-width:0' }, h('div', { class: 'row-title' }, e.description), h('div', { class: 'row-meta' }, e.category)),
-      h('span', { class: 'amount' }, brl(e.amount_cents))))
-      : [h('li', {}, empty(`Nenhum gasto em ${monthName}.`, 'Registre um abaixo; ele vai para a planilha depois da confirmação.'))]));
+    renderDaily(expenses, year, month);
+    renderCats(expenses);
+    const sorted = [...expenses].sort((a, b) => b.date.localeCompare(a.date));
+    list.replaceChildren(...(sorted.length ? sorted.map((e, i) => h('div', { class: 'row' },
+      h('div', { class: 'ico', style: `--c:${CAT_RGB[i % CAT_RGB.length]}` }, h('span', { class: 'mono day' }, dueText(e.date))),
+      h('div', { class: 'grow' }, h('b', {}, e.description), h('span', { class: 'muted' }, e.category)),
+      h('b', { class: 'mono' }, brl(e.amount_cents))))
+      : [empty(`Nenhum gasto em ${monthName}.`, 'Registre um em “+ Novo gasto”; ele vai para a planilha depois da confirmação.')]));
   } catch (err) {
     if (err.status === 401) return handleError('finance', err);
     $('#finance-total').textContent = '—';
-    list.replaceChildren(h('li', {}, sectionError('Não consegui ler a planilha.', () => loadFinance())));
+    list.replaceChildren(sectionError('Não consegui ler a planilha.', () => loadFinance()));
   }
   loadMoney(year, month);
 }
@@ -921,14 +970,12 @@ async function loadBox(box, fetcher, render, errorText, retry) {
 
 const dueText = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
-function renderSummary({ income_cents: inc, expense_cents: out, balance_cents: bal, pending_count: pend, top }) {
+function renderSummary({ income_cents: inc, balance_cents: bal, pending_count: pend }) {
   state.money = { balance_cents: bal };
-  const cell = (label, cents, cls = '') => h('div', { class: `fin-cell ${cls}` }, h('span', { class: 'label' }, label), h('strong', { class: 'mono' }, brl(cents)));
-  const meta = [pend ? `${pend} conta${pend > 1 ? 's' : ''} pendente${pend > 1 ? 's' : ''}` : null,
-    top.length ? `Maiores: ${top.slice(0, 3).map((t) => `${t.category} ${brl(t.cents)}`).join(', ')}` : null].filter(Boolean).join(' · ');
-  $('#fin-summary .box-body').replaceChildren(
-    h('div', { class: 'fin-strip' }, cell('Entrou', inc), cell('Saiu', out), cell('Saldo', bal, bal < 0 ? 'neg' : '')),
-    h('p', { class: 'row-meta' }, meta || 'Sem movimento no mês.'));
+  countTo($('#kpi-in'), inc);
+  countTo($('#kpi-bal'), bal);
+  $('#kpi-bal').classList.toggle('neg', bal < 0);
+  $('#kpi-bal-sub').textContent = pend ? `${pend} conta${pend > 1 ? 's' : ''} pendente${pend > 1 ? 's' : ''}` : 'sem contas pendentes';
 }
 
 function renderBills({ bills }) {
@@ -936,25 +983,32 @@ function renderBills({ bills }) {
   renderAttention();
   renderPreviews();
   const sorted = [...bills].sort((a, b) => a.due.localeCompare(b.due));
-  $('#bills-list').replaceChildren(...(sorted.length ? sorted.map((b) => h('li', { class: 'expense' },
-    h('span', { class: 'day' }, dueText(b.due)),
-    h('div', { style: 'min-width:0' }, h('div', { class: 'row-title' }, b.description), h('div', { class: 'row-meta' }, `vence ${dueText(b.due)} · ${brl(b.amount_cents)}`)),
+  const soon = billsSoon(bills, localDate()).length;
+  $('#bills-chip').hidden = !soon;
+  $('#bills-chip').textContent = `${soon} esta semana`;
+  $('#bills-list').replaceChildren(...(sorted.length ? sorted.map((b) => h('div', { class: 'row' },
+    h('div', { class: 'ico', style: '--c:255,196,107' }, icon('<path d="M13 2 3 14h9l-1 8 10-12h-9z"/>')),
+    h('div', { class: 'grow' }, h('b', {}, b.description), h('span', { class: 'muted' }, `vence ${dueText(b.due)}`)),
+    h('b', { class: 'mono' }, brl(b.amount_cents)),
     h('button', {
-      class: 'btn small', type: 'button', 'aria-label': `Pagar ${b.description}`,
+      class: 'btn sm', type: 'button', 'aria-label': `Pagar ${b.description}`,
       onclick: () => runAction('finance', () => api.payBill(b.id)),
     }, 'Pagar')))
-    : [h('li', {}, empty('Nenhuma conta a pagar.', 'Tudo pago neste mês.'))]));
+    : [empty('Nenhuma conta a pagar.', 'Tudo pago neste mês.')]));
 }
+
+const BRAND = [[/nubank|nu\b/i, '130,10,209'], [/inter\b/i, '255,122,0'], [/itau|itaú/i, '236,112,0'], [/c6/i, '60,60,60'], [/santander/i, '204,0,0']];
 
 function renderCards({ cards }) {
   $('#cards-list').replaceChildren(...(cards.length ? cards.map((c) => {
     const pct = c.used_pct == null ? null : Math.min(100, Math.round(c.used_pct));
-    return h('li', { class: 'card-row' },
-      h('div', { style: 'min-width:0' }, h('div', { class: 'row-title' }, c.name),
-        h('div', { class: 'row-meta' }, `fatura ${brl(c.invoice_cents)}${c.due ? ` · vence ${dueText(c.due)}` : ''}`),
-        pct == null ? null : h('div', { class: 'meter', role: 'img', 'aria-label': `${pct}% do limite usado` }, h('i', { style: `width:${pct}%` }))),
-      h('span', { class: 'amount' }, pct == null ? 'sem limite' : `${pct}% do limite`));
-  }) : [h('li', {}, empty('Nenhum cartão.', 'Cadastre os cartões no FinFlow.'))]));
+    const rgb = BRAND.find(([re]) => re.test(c.name))?.[1];
+    return h('div', { class: `cc${rgb ? '' : ' plain'}`, style: rgb ? `--c:${rgb}` : '' },
+      h('div', { class: 'cc-top' }, h('b', {}, c.name), h('span', { class: 'mono' }, pct == null ? 'sem limite' : `${pct}% do limite`)),
+      h('div', {},
+        h('div', { class: 'cc-line' }, h('span', {}, `fatura ${brl(c.invoice_cents)}`), h('span', { class: 'mono' }, c.due ? `vence ${dueText(c.due)}` : '')),
+        h('div', { class: 'lim', role: pct == null ? null : 'img', 'aria-label': pct == null ? null : `${pct}% do limite usado` }, h('i', { style: `--w:${pct ?? 0}%` }))));
+  }) : [empty('Nenhum cartão.', 'Cadastre os cartões no FinFlow.')]));
 }
 
 function loadMoney(year, month) {
@@ -1300,9 +1354,6 @@ function applyState(s, quiet) {
 
 // ---------------------------------------------------------------- weather
 
-const CHART_W = 320;
-const CHART_H = 96;
-const TICKS = [0, 6, 12, 18, 23];
 const deg = (n) => `${Math.round(n)}°`;
 let homeCity = '';
 
@@ -1396,61 +1447,81 @@ function renderChip(now) {
   if (now.raining) chip.append(h('span', { class: 'wet' }, 'chuva'));
 }
 
-function weatherNow(c) {
-  return h('div', { class: 'wx-now' }, art.weather(c.condition, c.is_day), h('div', {},
-    h('div', { class: 'wx-temp' }, String(Math.round(c.temperature)), h('sup', {}, '°C')),
-    h('p', { class: `wx-state${c.raining ? ' wet' : ''}` }, c.raining ? 'chovendo agora' : `sem chuva · ${CONDITION_WORD[c.condition]}`),
-    h('p', { class: 'wx-meta' }, `sensação ${deg(c.feels_like)} · umidade ${c.humidity}% · vento ${Math.round(c.wind_kmh)} km/h`)));
+const DROP = '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>';
+
+function weatherHero(f) {
+  const c = f.current;
+  const today = f.days[0];
+  const word = c.raining ? 'chovendo agora' : `${CONDITION_WORD[c.condition]} · ${c.is_day ? 'dia' : 'noite'}`;
+  return h('div', { class: 'wx-hero' },
+    h('div', { class: 'wx-ic' }, art.weather(c.condition, c.is_day)),
+    h('div', {}, h('div', { class: 'wx-t' }, deg(c.temperature)), h('div', { class: `sub wx-word${c.raining ? ' wet' : ''}` }, word.replace(/^./, (x) => x.toUpperCase()))),
+    today ? h('div', { class: 'wx-side' }, h('div', { class: 'hl' }, h('span', {}, `↑ ${deg(today.high)}`), h('span', {}, `↓ ${deg(today.low)}`)), h('div', { class: 'muted' }, `sensação ${deg(c.feels_like)}`)) : null);
 }
 
+// Twelve points two hours apart: the next day at a glance, temperature as an area, rain as bars.
 function weatherHours(hours) {
-  const g = chart(hours, CHART_W, CHART_H);
+  const pts = hours.filter((_, i) => i % 2 === 0).slice(0, 12);
+  const g = chart(pts, 100, 80);
   const xs = g.line.split(' ').map((p) => p.split(',')[0]);
   const s = document.createElementNS(NS, 'svg');
-  s.setAttribute('class', 'wx-chart');
-  s.setAttribute('viewBox', `0 0 ${CHART_W} ${CHART_H}`);
+  s.setAttribute('viewBox', '0 0 100 80');
   s.setAttribute('preserveAspectRatio', 'none');
   s.setAttribute('aria-hidden', 'true');
-  s.innerHTML = g.bars.map((b) => `<rect class="wx-bar" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="1.5"/>`).join('')
-    + `<polygon class="wx-area" points="${g.line} ${xs.at(-1)},${CHART_H} ${xs[0]},${CHART_H}"/>`
-    + `<polyline class="wx-line" points="${g.line}"/>`;
-  // Labels are HTML: the chart stretches to the pane, text must not.
-  const peak = h('span', { class: 'wx-peak', style: `left:${(g.peak.x / CHART_W) * 100}%;top:${g.peak.y}px` }, `${g.peak.label} ${g.peak.hour}`);
-  const ticks = h('div', { class: 'wx-ticks' }, ...TICKS.map((i) => h('span', {}, i === 0 ? 'agora' : hourLabel(hours[i].time))));
-  const legend = h('div', { class: 'wx-legend' }, h('span', {}, h('i'), 'temperatura'), h('span', {}, h('i', { class: 'rain' }), 'chance de chuva'));
+  s.innerHTML = '<defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb36b" stop-opacity=".35"/><stop offset="1" stop-color="#ffb36b" stop-opacity="0"/></linearGradient></defs>'
+    + g.bars.map((b) => `<rect class="wx-bar" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="1"/>`).join('')
+    + `<polygon fill="url(#tg)" points="${g.line} ${xs.at(-1)},80 ${xs[0]},80"/>`
+    + `<polyline fill="none" stroke="#ffb36b" stroke-width="2" vector-effect="non-scaling-stroke" points="${g.line}"/>`;
   const summary = `Próximas 24 horas: máxima de ${g.peak.label} às ${g.peak.hour}, chuva até ${Math.max(...hours.map((x) => x.rain_chance))}%.`;
-  return h('div', { class: 'wx-hours', role: 'img', 'aria-label': summary },
-    h('div', { class: 'wx-plot' }, s, peak), ticks, legend);
+  return h('div', { class: 'hours', role: 'img', 'aria-label': summary },
+    h('div', { class: 'tv' }, ...pts.map((x) => h('span', {}, deg(x.temperature)))),
+    s,
+    h('div', { class: 'hl2' }, ...pts.map((x, i) => h('span', {}, i === 0 ? 'agora' : hourLabel(x.time)))));
 }
 
-function weatherDays(days, quiet) {
-  const list = h('ul', { class: `rows wx-days${quiet ? ' settled' : ''}` });
-  list.append(...days.map((d) => {
-    const label = dayLabel(d.day, days[0].day);
-    const span = rangeBar(d, days);
-    return h('li', { 'aria-label': `${label}: mínima ${deg(d.low)}, máxima ${deg(d.high)}, chuva ${d.rain_chance}%, ${CONDITION_WORD[d.condition]}` },
-      h('span', { class: 'wx-day', 'aria-hidden': 'true' }, label),
-      art.weather(d.condition, true),
-      h('span', { class: 'wx-lo', 'aria-hidden': 'true' }, deg(d.low)),
-      h('div', { class: 'wx-range', 'aria-hidden': 'true' }, h('i', { style: `left:${span.left}%;right:${span.right}%` })),
-      h('span', { class: 'wx-hi', 'aria-hidden': 'true' }, deg(d.high)),
-      h('span', { class: `wx-chance${d.rain_chance < 20 ? ' dry' : ''}`, 'aria-hidden': 'true' }, `${d.rain_chance}%`));
-  }));
-  return list;
+function weatherTiles(f) {
+  const c = f.current;
+  const today = f.days[0];
+  const tile = (label, value, sub) => h('div', { class: 'tile card' }, h('small', {}, label), h('b', {}, value), h('small', {}, sub));
+  return h('div', { class: 's4 tiles rise', style: '--i:1' },
+    tile('Umidade', `${c.humidity}%`, c.humidity >= 80 ? 'abafado' : c.humidity <= 30 ? 'ar seco' : 'confortável'),
+    tile('Vento', `${Math.round(c.wind_kmh)} km/h`, c.wind_kmh >= 30 ? 'forte' : c.wind_kmh >= 12 ? 'moderado' : 'fraco'),
+    tile('Chuva hoje', today ? `${today.rain_chance}%` : '–', c.raining ? 'chovendo agora' : 'chance'),
+    tile('Sensação', deg(c.feels_like), `real ${deg(c.temperature)}`));
 }
 
-function renderWeather(quiet = false) {
+function weatherDays(days) {
+  return h('article', { class: 'card s12 rise', style: '--i:2' },
+    h('div', { class: 'card-h' }, h('span', { class: 'eyebrow' }, `Próximos ${days.length} dias`)),
+    h('div', { class: 'card-b' }, h('div', { class: 'fc7' }, ...days.map((d, i) => {
+      const label = dayLabel(d.day, days[0].day);
+      const span = rangeBar(d, days);
+      return h('div', { class: `fd${i === 0 ? ' t' : ''}`, 'aria-label': `${label}: mínima ${deg(d.low)}, máxima ${deg(d.high)}, chuva ${d.rain_chance}%, ${CONDITION_WORD[d.condition]}` },
+        h('span', { class: 'd' }, label),
+        art.weather(d.condition, true),
+        h('span', { class: 'mx' }, deg(d.high)),
+        h('div', { class: 'rbar', 'aria-hidden': 'true' }, h('i', { style: `--t:${span.right}%;--b:${span.left}%` })),
+        h('span', { class: 'mn' }, deg(d.low)),
+        h('span', { class: `rain${d.rain_chance < 20 ? ' dry' : ''}` }, icon(DROP), ` ${d.rain_chance}%`));
+    }))));
+}
+
+function renderWeather() {
   const w = state.weather;
   const f = w.forecast;
   if (w.home) homeCity = w.home.name;
   renderChip(w.home_now);
-  $('#wx-place').textContent = f ? `${f.place.label.toLowerCase()} · agora` : '';
+  $('#wx-place').textContent = f ? `Open-Meteo · ${f.place.label}` : 'Open-Meteo';
   const back = $('#wx-home');
   back.hidden = w.is_home;
-  back.textContent = `voltar para ${homeCity || 'casa'}`;
+  back.textContent = `Voltar para ${homeCity || 'casa'}`;
+  setCount('weather', w.home_now ? deg(w.home_now.temperature) : '');
   const box = $('#wx-body');
   if (!f) return box.replaceChildren(sectionError(withReason('Previsão indisponível agora.', state.diag.weather), () => loadWeather()));
-  box.replaceChildren(weatherNow(f.current), weatherHours(f.hours), weatherDays(f.days, quiet));
+  box.replaceChildren(
+    h('article', { class: 'card beam s8 rise', style: '--i:0' }, weatherHero(f), weatherHours(f.hours)),
+    weatherTiles(f),
+    weatherDays(f.days));
 }
 
 async function weatherHome() {
@@ -2067,11 +2138,9 @@ function wipePanel() {
   $('#wx-home').hidden = true;
   $('#next-alert').replaceChildren();
   delete $('#next-alert').dataset.kind;
-  $('#deck').hidden = true;
-  $('#deck').classList.remove('playing');
   $('#fn-badge').hidden = true;
   [...Object.values(BOX), '#agenda-list', '#finance-list', '#alerts-list'].forEach((sel) => $(sel).replaceChildren());
-  $('#music-results').replaceChildren(h('li', {}, h('div', { class: 'empty-state' }, 'Busque uma faixa ou abra suas playlists.')));
+  $('#music-results').replaceChildren(h('div', { class: 'empty-state' }, 'Busque uma faixa ou abra suas playlists.'));
   $('#finance-total').textContent = '—';
   $('#ex-cats').replaceChildren();
   $('#chat-input').value = '';
@@ -2487,13 +2556,8 @@ function wire() {
     if (q) loadResults(() => api.searchMusic(q, $('#music-kind').value), `Nada encontrado para "${q}".`);
   });
   $('#music-playlists').addEventListener('click', () => loadResults(api.playlists, 'Você ainda não tem playlists.'));
-  $('#deck').append(art.turntable());
-  $('#deck').addEventListener('click', () => {
-    const m = state.music;
-    if (!m) return;
-    $('#deck').classList.toggle('playing', !m.playing); // the arm moves now; the state read confirms
-    runAction('music', () => (m.playing ? api.controlMusic({ paused: true }) : api.play({})));
-  });
+  mountSeg($('#music-kind'));
+  $('#music-kind').addEventListener('change', () => { if ($('#music-q').value.trim()) $('#music-search').requestSubmit(); });
 
   $('#agenda-date').value = localDate();
   mountPicker($('#agenda-date'), 'date');
@@ -2511,8 +2575,31 @@ function wire() {
   $('#event-form').addEventListener('submit', submitEvent);
 
   const now = new Date();
-  $('#finance-month').value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  $('#finance-month').addEventListener('change', () => loadFinance());
+  const ym = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const short = (d) => d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '').replace(/^./, (c) => c.toUpperCase());
+  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const pick = $('#fin-month-pick');
+  pick.append(h('option', { value: ym(prev) }, short(prev)), h('option', { value: ym(now) }, short(now)));
+  pick.value = ym(now);
+  mountSeg(pick);
+  $('#finance-month').value = ym(now);
+  mountPicker($('#finance-month'), 'month');
+  pick.addEventListener('change', () => { $('#finance-month').value = pick.value; loadFinance(); });
+  $('#finance-month').addEventListener('change', () => {
+    const v = $('#finance-month').value;
+    if ([...pick.options].some((o) => o.value === v)) pick.value = v;
+    else pick.selectedIndex = -1;
+    loadFinance();
+  });
+  const pop = $('#expense-pop');
+  const toggleExpense = (open) => {
+    pop.hidden = !open;
+    $('#expense-new').setAttribute('aria-expanded', String(open));
+    if (open) $('#ex-amount').focus();
+  };
+  $('#expense-new').addEventListener('click', () => toggleExpense(pop.hidden));
+  $('#expense-close').addEventListener('click', () => toggleExpense(false));
+  pop.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); toggleExpense(false); $('#expense-new').focus(); } });
   $('#ex-date').value = localDate();
   mountPicker($('#ex-date'), 'date');
   $('#expense-form').addEventListener('submit', submitExpense);
@@ -2552,7 +2639,7 @@ function submitExpense(e) {
   if (formError(form, bad, bad.length ? 'Confira o valor (ex.: 54,30), a categoria, a data e a descrição.' : '')) return;
   runAction('finance', () => api.addExpense({
     amount_cents: cents, category: cat.value.trim(), description: desc.value.trim(), date: date.value,
-  }), () => { amount.value = ''; desc.value = ''; });
+  }), () => { amount.value = ''; desc.value = ''; $('#expense-pop').hidden = true; $('#expense-new').setAttribute('aria-expanded', 'false'); });
 }
 
 // ---------------------------------------------------------------- boot

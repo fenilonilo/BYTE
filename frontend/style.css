@@ -753,3 +753,52 @@ button.row:hover b{color:rgb(var(--c))}
 .daynav .dt-f{min-width:170px}
 .two .field+.field{margin-top:0}
 .app:not([data-view="home"]) .dayc{height:calc(100vh - 340px);min-height:420px}
+
+/* Finanças, Música, Tempo */
+.fin-summary,.fin-summary>.box-body{display:contents}
+.fin-summary .section-error{grid-column:span 8}
+.kpi .v.neg{color:var(--bad)}
+.kpi .d{color:var(--fg3)}.kpi .d.up{color:var(--ok)}
+.head .actions{position:relative}
+.expense-pop{position:absolute;right:0;top:calc(100% + 10px);width:380px;z-index:40;background:rgba(8,16,36,.96);box-shadow:0 30px 60px -20px rgba(0,0,0,.8);animation:rise .3s var(--ease) both}
+.expense-pop .field+.field,.expense-pop .two+.field{margin-top:14px}
+.expense-pop .btn.block{margin-top:16px}
+.expense-pop .card-h .icon-btn{width:30px;height:30px}
+.cc-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cc{display:flex;flex-direction:column;justify-content:space-between}
+.cc.plain{--c:var(--ac-rgb);background:linear-gradient(135deg,rgba(0,170,200,.9),rgba(90,60,220,.7))}
+.cc-top,.cc-line{display:flex;justify-content:space-between;gap:8px;position:relative;z-index:1}
+.cc-top span{font-size:12px;color:rgba(255,255,255,.85)}
+.cc-line{font-size:12px;margin-bottom:6px}
+.cc>div:last-child{position:relative;z-index:1}
+#finance-list .ico{width:46px}
+#finance-list .day{font-size:11px}
+#finance-list .row:first-child{border-top:0}
+.np .sub{margin-top:4px;color:var(--fg2)}
+.np h2{margin-top:10px}.np h2.idle{color:var(--fg2)}
+.np .eyebrow .eq{height:12px}
+.np .prog{display:flex;align-items:center;gap:12px;margin:22px 0 16px;font:500 12px var(--mono);color:var(--fg3)}
+.np .prog .bar{flex:1;height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}
+.np .prog .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--ac),var(--vi));transition:width 1s linear}
+.transport .icon-btn[aria-pressed="true"]{color:var(--ac);border-color:rgba(var(--ac-rgb),.4)}
+.transport .volume{display:flex;align-items:center;gap:10px;margin-left:12px;flex:1;color:var(--fg3)}
+.vol-out{font-size:12px;width:28px;text-align:right;color:var(--fg2)}
+.cover{background:conic-gradient(from 210deg,var(--a1,#9658ff),var(--a2,#00ddf9),var(--a1,#5ee0a0))}
+.cover.playing{animation:cover-breathe 4s ease-in-out infinite}
+@keyframes cover-breathe{50%{box-shadow:0 30px 70px -14px rgba(150,88,255,.8)}}
+.kind-seg{margin-top:10px}.kind-seg .seg{display:flex}.kind-seg .seg button{flex:1}
+.results{margin-top:10px;max-height:calc(100vh - 420px);overflow:auto;scrollbar-width:thin}
+.track{grid-template-columns:44px minmax(0,1fr) auto}
+.track b,.track .muted{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.devices-msg{font-size:12.5px;color:var(--fg3);max-width:420px}.devices-msg.error{color:var(--bad)}
+.dev button:disabled{cursor:default}
+.wx-ic svg.art,.wx-ic>svg{width:64px;height:64px}
+.wx-side{text-align:right}.wx-side .muted{margin-top:6px}
+.wx-word{font-size:15px;margin-top:6px;color:var(--fg2)}.wx-word.wet{color:#7fb3d5}
+.hours .wx-bar{fill:rgba(103,160,255,.35)}
+.fd .rain svg{width:11px;height:11px;vertical-align:-1px}
+.fd .rain.dry{color:var(--fg3)}
+.tiles.s4{grid-template-rows:1fr 1fr}
+.search input{border:0;background:none;box-shadow:none!important;padding:0;height:100%}
+.music-card{display:flex;align-items:center}.music-card .player{flex:1}
+.fd>svg:not(.i){width:34px;height:34px}

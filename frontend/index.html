@@ -255,39 +255,34 @@
   </div>
 </section>
 <section class="view" id="sec-finance" data-screen="finance" aria-labelledby="h-finance">
-  <header class="head"><div><h2 id="h-finance">Finanças</h2><p>FinFlow</p></div><div class="actions"><div class="day-nav">
-              <label for="finance-month" class="sr-only">Mês</label>
-              <input type="month" id="finance-month">
-            </div></div></header>
+  <header class="head"><div><h2 id="h-finance">Finanças</h2><p id="finance-sub">FinFlow</p></div><div class="actions">
+    <label for="fin-month-pick" class="sr-only">Mês</label><select id="fin-month-pick"></select>
+    <label for="finance-month" class="sr-only">Outro mês</label><input type="month" id="finance-month">
+    <button class="btn pri" type="button" id="expense-new" aria-expanded="false" aria-controls="expense-pop">+ Novo gasto</button>
+    <article class="card expense-pop" id="expense-pop" hidden><div class="card-h"><span class="eyebrow">Novo gasto</span><button class="icon-btn" type="button" id="expense-close" aria-label="Fechar"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="card-b">
+      <form id="expense-form" novalidate>
+        <div class="two"><div class="field"><label for="ex-amount">Valor (R$)</label><input class="in mono" id="ex-amount" inputmode="decimal" placeholder="54,30" required></div><div class="field"><label for="ex-date">Data</label><input id="ex-date" type="date" required></div></div>
+        <div class="field"><label for="ex-cat">Categoria</label><input class="in" id="ex-cat" list="ex-cats" required maxlength="60" placeholder="Mercado"><datalist id="ex-cats"></datalist></div>
+        <div class="field"><label for="ex-desc">Descrição</label><input class="in" id="ex-desc" required maxlength="200" placeholder="Compra da semana"></div>
+        <p class="error" role="alert" data-form-error></p>
+        <button class="btn pri block" type="submit">Registrar</button>
+      </form></div></article>
+  </div></header>
   <div class="vb">
-          
-          <div class="total">
-            <svg class="art coins" id="coins" viewBox="0 0 44 40" aria-hidden="true">
-              <ellipse cx="22" cy="35.5" rx="17" ry="3.5" fill="#0a0907" opacity=".5"/>
-              <path d="M8 28v4a14 4 0 0 0 28 0v-4z" fill="url(#g-brass)"/><ellipse cx="22" cy="28" rx="14" ry="4" fill="#e3bf78"/>
-              <path d="M8 22.5v4a14 4 0 0 0 28 0v-4z" fill="url(#g-brass)"/><ellipse cx="22" cy="22.5" rx="14" ry="4" fill="#e3bf78"/>
-              <g class="c-drop">
-                <path d="M8 17v4a14 4 0 0 0 28 0v-4z" fill="url(#g-brass)"/><ellipse cx="22" cy="17" rx="14" ry="4" fill="#ecca86"/>
-                <ellipse cx="22" cy="17" rx="9.5" ry="2.6" fill="none" stroke="#b08a4c" stroke-width=".8"/>
-              </g>
-            </svg>
-            <span class="label">Total do mês</span><strong id="finance-total" class="mono">—</strong></div>
-          <div class="fin-box" id="fin-summary" hidden><div class="box-body"></div></div>
-          <ul class="rows" id="finance-list"></ul>
-          <div class="fin-box" id="fin-bills" hidden><h3>Contas a pagar</h3><div class="box-body"><ul class="rows" id="bills-list"></ul></div></div>
-          <div class="fin-box" id="fin-cards" hidden><h3>Cartões</h3><div class="box-body"><ul class="rows" id="cards-list"></ul></div></div>
-          <details class="add">
-            <summary>Novo gasto</summary>
-            <form id="expense-form" class="form-grid" novalidate>
-              <div class="field"><label for="ex-amount">Valor (R$)</label><input id="ex-amount" inputmode="decimal" placeholder="54,30" required></div>
-              <div class="field"><label for="ex-cat">Categoria</label><input id="ex-cat" list="ex-cats" required maxlength="60"><datalist id="ex-cats"></datalist></div>
-              <div class="field"><label for="ex-date">Data</label><input id="ex-date" type="date" required></div>
-              <div class="field span-2"><label for="ex-desc">Descrição</label><input id="ex-desc" required maxlength="200"></div>
-              <div class="field end"><button class="btn primary" type="submit">Registrar</button></div>
-              <p class="error span-3" role="alert" data-form-error></p>
-            </form>
-          </details>
-          <p class="note" role="status" data-note="finance"></p>
+    <div class="grid">
+      <article class="card kpi beam s4 rise" style="--i:0"><span class="eyebrow">Gasto no mês</span><div class="v mono" id="finance-total">—</div><span class="d" id="kpi-out-sub"></span></article>
+      <div class="fin-summary" id="fin-summary" hidden><div class="box-body">
+        <article class="card kpi s4 rise" style="--i:1"><span class="eyebrow">Entrou</span><div class="v mono" id="kpi-in">—</div><span class="d up" id="kpi-in-sub">no mês</span></article>
+        <article class="card kpi s4 rise" style="--i:2"><span class="eyebrow">Saldo</span><div class="v mono" id="kpi-bal">—</div><span class="d" id="kpi-bal-sub"></span></article>
+      </div></div>
+      <article class="card s8 rise" style="--i:3"><div class="card-h"><span class="eyebrow">Gasto por dia</span><span class="muted" id="fin-avg"></span></div>
+        <div class="card-b"><div class="chart" style="--c:150,88,255" id="fin-chart"></div><div class="axis" id="fin-axis"></div></div></article>
+      <article class="card s4 rise" style="--i:4"><div class="card-h"><span class="eyebrow">Por categoria</span></div><div class="card-b" id="fin-cats"></div></article>
+      <article class="card s5 rise" id="fin-bills" hidden style="--i:5"><div class="card-h"><span class="eyebrow">Contas a pagar</span><span class="chip warn" id="bills-chip" hidden></span></div><div class="card-b box-body" id="bills-list"></div></article>
+      <article class="card s7 rise" id="fin-cards" hidden style="--i:6"><div class="card-h"><span class="eyebrow">Cartões</span></div><div class="card-b box-body cc-grid" id="cards-list"></div></article>
+      <article class="card s12 rise" style="--i:7"><div class="card-h"><span class="eyebrow">Lançamentos</span><span class="muted" id="finance-count"></span></div><div class="card-b" id="finance-list"></div></article>
+    </div>
+    <p class="note" role="status" data-note="finance"></p>
   </div>
 </section>
 <section class="view alerts" id="sec-alerts" data-screen="alerts" aria-labelledby="h-alerts">
@@ -314,48 +309,35 @@
     <p class="note" role="status" data-note="alerts"></p>
   </div>
 </section>
-<section class="view wide" id="sec-music" data-screen="music" aria-labelledby="h-music">
-  <header class="head"><div><h2 id="h-music">Música</h2><p>Spotify</p></div><div class="actions"><button class="icon-btn" type="button" data-refresh="music" aria-label="Atualizar música"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></header>
+<section class="view" id="sec-music" data-screen="music" aria-labelledby="h-music">
+  <header class="head"><div><h2 id="h-music">Música</h2><p>Spotify</p></div><div class="actions">
+    <div class="dev" id="music-devices" role="group" aria-label="Aparelho"></div>
+    <button class="icon-btn" type="button" id="devices-refresh" aria-label="Atualizar aparelhos do Spotify"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></header>
   <div class="vb">
-          
-          <div class="devices" role="group" aria-labelledby="devices-label">
-            <span class="label" id="devices-label">aparelho</span>
-            <div class="devices-slot" id="music-devices"></div>
-            <button class="btn ghost small" type="button" id="devices-refresh" aria-label="Atualizar aparelhos do Spotify">Atualizar</button>
-          </div>
-          <div class="music">
-            <div class="player">
-              <button class="art-btn deck" type="button" id="deck" aria-label="Tocar" hidden></button>
-              <div class="now" id="music-now"></div>
-            </div>
-            <div class="finder">
-              <form class="search" id="music-search">
-                <label for="music-q" class="sr-only">Buscar música</label>
-                <input id="music-q" maxlength="200" placeholder="Buscar no Spotify" autocomplete="off">
-                <label for="music-kind" class="sr-only">Tipo</label>
-                <select id="music-kind">
-                  <option value="track">faixa</option><option value="album">álbum</option>
-                  <option value="playlist">playlist</option><option value="artist">artista</option>
-                </select>
-                <button class="btn" type="submit">Buscar</button>
-              </form>
-              <button class="link" type="button" id="music-playlists">Minhas playlists</button>
-              <ul class="rows results" id="music-results"><li><div class="empty-state">Busque uma faixa ou abra suas playlists.</div></li></ul>
-            </div>
-          </div>
-          <p class="note" role="status" data-note="music"></p>
+    <div class="grid">
+      <article class="card s7 rise music-card" style="--i:0"><div class="player"><div class="cover" id="music-cover"></div><div class="np" id="music-now"></div></div></article>
+      <article class="card s5 rise" style="--i:1"><div class="card-h"><span class="eyebrow">Buscar</span><button class="btn sm" type="button" id="music-playlists">Minhas playlists</button></div>
+        <div class="card-b">
+          <form class="search" id="music-search">
+            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+            <label for="music-q" class="sr-only">Buscar música</label>
+            <input id="music-q" maxlength="200" placeholder="Faixa, álbum, artista…" autocomplete="off">
+            <button class="sr-only" type="submit">Buscar</button>
+          </form>
+          <div class="kind-seg"><label for="music-kind" class="sr-only">Tipo</label><select id="music-kind"><option value="track">Faixa</option><option value="album">Álbum</option><option value="playlist">Playlist</option><option value="artist">Artista</option></select></div>
+          <div class="results" id="music-results"><div class="empty-state">Busque uma faixa ou abra suas playlists.</div></div>
+        </div></article>
+    </div>
+    <p class="note" role="status" data-note="music"></p>
   </div>
 </section>
 <section class="view" id="sec-weather" data-screen="weather" aria-labelledby="h-weather">
-  <header class="head"><div><h2 id="h-weather">Tempo</h2><p>Open-Meteo</p></div><div class="actions"><div class="wx-where">
-              <span class="label" id="wx-place"></span>
-              <button class="btn ghost small" type="button" id="wx-home" hidden></button>
-              <button class="icon-btn" type="button" data-refresh="weather" aria-label="Atualizar tempo"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button>
-            </div></div></header>
+  <header class="head"><div><h2 id="h-weather">Tempo</h2><p id="wx-place">Open-Meteo</p></div><div class="actions">
+    <button class="btn" type="button" id="wx-home" hidden></button>
+    <button class="icon-btn" type="button" data-refresh="weather" aria-label="Atualizar tempo"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></header>
   <div class="vb">
-          
-          <div class="wx" id="wx-body"></div>
-          <p class="note" role="status" data-note="weather"></p>
+    <div class="grid" id="wx-body"></div>
+    <p class="note" role="status" data-note="weather"></p>
   </div>
 </section>
 <section class="view" id="sec-lists" data-screen="lists" aria-labelledby="h-lists">
