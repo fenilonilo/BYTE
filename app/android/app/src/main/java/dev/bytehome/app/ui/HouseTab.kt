@@ -99,8 +99,9 @@ private val Fans = listOf("auto" to "Auto", "low" to "Baixa", "mid" to "Média",
 @Composable
 fun HouseTab() {
     var part by rememberSaveable { mutableStateOf("room") }
-    Segmented(listOf("room" to "Ambiente", "music" to "Música"), part) { part = it }
-    if (part == "room") Loaded(load = { state() }) { s ->
+    Segmented(listOf("room" to "Ambiente", "music" to "Música", "cams" to "Câmeras"), part) { part = it }
+    if (part == "cams") CamerasPart()
+    else if (part == "room") Loaded(load = { state() }) { s ->
         Section("Luzes")
         s.lights?.forEach { LightCard(it) } ?: Panel { Text("Luzes sem resposta.", color = Danger) }
         Section("Ar-condicionado")

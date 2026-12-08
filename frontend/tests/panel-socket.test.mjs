@@ -12,11 +12,13 @@ class FakeSocket {
 function harness() {
   const sockets = [];
   const timers = [];
-  const seen = { weather: 0, lynus: 0, documents: 0, open: 0 };
+  const seen = { weather: 0, lynus: 0, camera: 0, live: 0, documents: 0, open: 0 };
   const handle = panelSocket({
     open: () => { const s = new FakeSocket(); sockets.push(s); return s; },
     onWeather: () => seen.weather++,
     onLynus: () => seen.lynus++,
+    onCamera: () => seen.camera++,
+    onCameraLive: () => seen.live++,
     onDocuments: () => seen.documents++,
     onOpen: () => seen.open++,
     setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
@@ -37,6 +39,12 @@ test('open and weather messages reach the callbacks; junk is ignored', () => {
   h.last().onmessage({ data: '{"type":"lynus"}' });
   assert.equal(h.seen.lynus, 1);
   assert.equal(h.seen.weather, 1);
+  h.last().onmessage({ data: '{"type":"camera"}' });
+  assert.equal(h.seen.camera, 1);
+  assert.equal(h.seen.weather, 1);
+  h.last().onmessage({ data: '{"type":"camera_live"}' });
+  assert.equal(h.seen.live, 1);
+  assert.equal(h.seen.camera, 1);
 });
 
 test('a dropped link reconnects with growing backoff, reset on open', () => {

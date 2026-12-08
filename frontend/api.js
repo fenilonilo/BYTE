@@ -84,6 +84,24 @@ async function send(method, path, body, bearer = session.access()) {
   return { status: res.status, json };
 }
 
+// A camera snapshot: raw JPEG behind the bearer header, so never an <img src> URL.
+// null = unknown camera or no frame captured yet (404).
+async function image(path) {
+  if (MOCK) return mockImage(path);
+  if (!session.access() && session.signedIn()) await session.renew();
+  const get = () => fetch(apiUrl(path), { headers: { Authorization: `Bearer ${session.access() || ''}` } });
+  let res;
+  try {
+    res = await get();
+    if (res.status === 401 && await session.renew()) res = await get();
+  } catch {
+    throw new ApiError(0, 'Sem conexão com o servidor.');
+  }
+  if (res.status === 404) return null;
+  if (!res.ok) throw new ApiError(res.status, `Erro ${res.status}`);
+  return res.blob();
+}
+
 const q = (params) => '?' + new URLSearchParams(params).toString();
 const seg = encodeURIComponent;
 
@@ -126,6 +144,14 @@ export const api = {
   reminders: () => request('GET', '/reminders'),
   createReminder: (reminder) => request('POST', '/reminders', reminder),
   cancelReminder: (id) => request('DELETE', `/reminders/${seg(id)}`),
+  cameras: () => request('GET', '/cameras'),
+  cameraImage: (name) => image(`/cameras/${seg(name)}/latest.jpg`),
+  cameraLive: () => request('GET', '/cameras/live'),
+  closeCameraLive: () => request('DELETE', '/cameras/live'),
+  cameraWebrtc: (name, sdp, quality) => request('POST', `/cameras/${seg(name)}/webrtc`, { sdp, quality }),
+  moveCamera: (name, move) => request('POST', `/cameras/${seg(name)}/move`, move),
+  stopCamera: (name) => request('POST', `/cameras/${seg(name)}/stop`),
+  snapshotCamera: (name) => request('POST', `/cameras/${seg(name)}/snapshot`),
   lists: () => request('GET', '/lists'),
   addToList: (title, items) => request('POST', `/lists/${seg(title)}/items`, { items }),
   checkItem: (title, id) => request('POST', `/lists/${seg(title)}/items/${seg(id)}/done`),
@@ -148,8 +174,9 @@ export const api = {
   lynus: () => request('GET', '/lynus'),
   lynusSay: (content) => request('POST', '/lynus/messages', { content }),
   lynusStop: () => request('POST', '/lynus/stop'),
-  chat: (content, conversationId) => request('POST', '/messages', {
+  chat: (content, conversationId, segment) => request('POST', '/messages', {
     content, client: 'panel', ...(conversationId ? { conversation_id: conversationId } : {}),
+    ...(segment ? { segment } : {}),
   }),
 };
 
@@ -262,7 +289,8 @@ const db = {
   pending: null,
   chatPending: null,
   lastToggle: {},
-  seq: 1,
+  seq: 100,
+  museTasks: [],
 };
 if (!db.devices.length) Object.assign(db.music, { device: null, playing: false });
 
@@ -320,6 +348,25 @@ function describeLight(l) {
   return `${l.name}: ${l.power ? 'ligada' : 'desligada'}, brilho ${l.brightness}%`;
 }
 
+const MOCK_CAMERAS = ['Sala', 'Garagem', 'Portão'];
+
+// A drawn frame per camera; the last one has no snapshot yet, like a fresh install.
+async function mockImage(path) {
+  await sleep(300);
+  const name = decodeURIComponent(path.split('/')[2]);
+  if (name === MOCK_CAMERAS.at(-1) || !MOCK_CAMERAS.includes(name)) return null;
+  const c = document.createElement('canvas');
+  c.width = 640; c.height = 360;
+  const g = c.getContext('2d');
+  const sky = g.createLinearGradient(0, 0, 0, 360);
+  sky.addColorStop(0, '#1d2b3a'); sky.addColorStop(1, '#0a1018');
+  g.fillStyle = sky; g.fillRect(0, 0, 640, 360);
+  g.fillStyle = '#2c3a48'; g.fillRect(60, 160, 220, 200); g.fillRect(360, 120, 200, 240);
+  g.fillStyle = '#e8e2d0'; g.font = '20px monospace';
+  g.fillText(`${name}  ${new Date().toLocaleString('pt-BR')}`, 16, 32);
+  return new Promise((resolve) => c.toBlob(resolve, 'image/jpeg', 0.8));
+}
+
 async function mockRoute(method, path, body) {
   await sleep(220 + Math.random() * 380);
   const [route, query] = path.split('?');
@@ -329,6 +376,9 @@ async function mockRoute(method, path, body) {
   if (method !== 'GET' && route !== '/confirm' && route !== '/messages') db.pending = null;
 
   const [head, sub] = parts;
+  if (head === 'cameras' && sub === 'live') return method === 'GET' ? ok({ live: null }) : ok(null);
+  if (method === 'POST' && head === 'cameras') return ok({ message: `Foto pedida: ${sub}.` });
+  if (method === 'GET' && head === 'cameras') return ok({ cameras: MOCK_CAMERAS });
   if (head === 'diagnostics') {
     const items = [
       ['model', 'Modelo (chat e voz)', 'Núcleo', 'ok', 'chat openai, voz openai', ''],
@@ -338,6 +388,7 @@ async function mockRoute(method, path, body) {
       ['weather', 'Clima (Open-Meteo)', 'Dados', 'ok', '', ''],
       ['finance', 'FinFlow', 'Dados', 'off', 'não configurado', 'docs/jarvis/finflow.md'],
       ['push', 'Notificação no celular (ntfy)', 'Núcleo', 'off', 'não configurado', 'docs/jarvis/ntfy.md; BYTE_NTFY_URL'],
+      ['muse', 'Muse (Meta)', 'Núcleo', 'ok', '', ''],
     ].map(([key, label, area, status, reason, hint]) => ({ key, label, area, status, reason, hint }));
     return ok({ checked_at: new Date().toISOString(), ok: false, items });
   }
@@ -604,12 +655,20 @@ function nextTrack(m, carryMs, step = 1) {
   m.progress_ms = Math.min(carryMs, m.duration_ms - 1);
 }
 
-function mockChat({ content, conversation_id: cid }) {
+function mockChat({ content, conversation_id: cid, segment }) {
   const text = content.toLowerCase();
   const reply = (msg, pending = null) => ok({
     id: `msg_${db.seq++}`, role: 'assistant', content: msg,
     conversation_id: cid || 'web_mock', pending_confirmation: pending,
   });
+  if (segment === 'muse') {
+    if (!/\b(como est|status)/.test(text)) {
+      db.museTasks.unshift(content.slice(0, 80));
+      return reply('Mandei para o Muse. Ele responde em alguns minutos; eu aviso por voz e no celular.');
+    }
+    if (!db.museTasks.length) return reply('Nenhuma tarefa com o Muse ainda.');
+    return reply(db.museTasks.slice(0, 5).map((t) => `• ${t}: aguardando o Muse`).join('\n'));
+  }
   const p = db.chatPending;
   db.chatPending = null;
   if (p && /\b(sim|pode|confirmo|confirma|isso)\b/.test(text)) return reply(p.run());

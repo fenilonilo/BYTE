@@ -56,7 +56,8 @@ expenses, proactive reminders and alarms.
 
 - Any TUI or desktop client. The GUIs in scope are the static control panel in `frontend/` and
   its native mirror, the owner's Android app in `app/android/` (below).
-- Computer vision, cameras, screen capture, OCR, image pipelines.
+- Computer vision, screen capture, OCR, image pipelines. Home cameras are in scope only as
+  on-demand snapshots and a live view the owner asks for, shown as-is: never analysed.
 - Chat-channel adapters (WhatsApp, Telegram, Email).
 - Multi-tenancy, user accounts, roles. One owner.
 
@@ -68,8 +69,8 @@ image serves it: `cd frontend && docker compose up -d --build` → `http://local
 The owner pastes `BYTE_API_TOKEN` once per device; the panel trades it for a device session
 (Spec 8: refresh token in `localStorage`, 1 h access tokens in memory) and never stores the
 master token or puts any token in a URL. The API allows
-any CORS origin because the token, never a cookie, is the guard. It shows the 0/1 sphere agent and gives direct
-control of lights, climate, music, agenda and expenses through the same `ToolRunner` +
+any CORS origin because the token, never a cookie, is the guard. It shows the agent as the Fe-56 iron atom (`atom.js`: real DFT electron cloud, nucleus = "FELIPE" in binary; thinking dives the camera into the nucleus) and gives direct
+control of lights, climate, music, agenda and expenses (plus home-camera snapshots and the live view) through the same `ToolRunner` +
 confirmation rules as chat — no logic or credentials in the browser. Contract:
 `docs/web-api-contract.md`.
 

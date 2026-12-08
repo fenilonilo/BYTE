@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#02040f">
 <meta name="robots" content="noindex">
 <title>Byte</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2302040f'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='17' text-anchor='middle' fill='%2300ddf9'%3E01%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2302040f'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='17' text-anchor='middle' fill='%23ff8a3d'%3EFe%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@300;400;500;600&family=Orbitron:wght@400;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -16,6 +16,7 @@
 <!-- xterm.js 5.5.0 + addon-fit 0.10.0, vendored (MIT, vendor/xterm/LICENSE): UMD globals -->
 <script src="vendor/xterm/xterm.js"></script>
 <script src="vendor/xterm/addon-fit.js"></script>
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
 <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -54,8 +55,8 @@
 
 <!-- Token gate -->
 <section class="gate" id="gate" hidden aria-labelledby="gate-title">
-  <div class="gate-orb" aria-hidden="true"><canvas id="gate-orb"></canvas></div>
-  <form class="holo-panel gate-form" id="gate-form" novalidate>
+  <form class="gate-form" id="gate-form" novalidate>
+    <div class="gate-orb" aria-hidden="true"><canvas id="gate-orb"></canvas></div>
     <p class="eyebrow">byte / painel local</p>
     <h1 id="gate-title">Acesso do dono</h1>
     <p class="lede">Cole o token da API uma vez. Este aparelho fica conectado; o token não é guardado.</p>
@@ -71,27 +72,31 @@
   </form>
 </section>
 
-<!-- Holographic core (frontend/nova_interface): the agent fills the stage; every function opens
-     from the side nav in one drawer. data-view = the open drawer, "home" = none. -->
-<div class="app holo" id="app" data-view="home" hidden>
+<!-- The shell: home (atom + orbit + composer) and one glass sheet for the areas.
+     data-view = the open area ("home" = none), data-screen = the screen inside it. -->
+<div class="app" id="app" data-view="home" hidden>
   <div class="stage orb-wrap" aria-hidden="true">
     <canvas id="orb"></canvas>
     <canvas id="lynus-orb" hidden></canvas>
   </div>
 
-  <header class="holo-panel holo-brand">
+  <header class="top">
     <!-- the version follows pyproject.toml -->
-    <h1 id="brand-name">Byte</h1>
-    <p>ASSISTENTE VIRTUAL <span class="version">v1.0.0</span></p>
-  </header>
-
-  <div class="holo-top">
-    <a class="next-alert" id="next-alert" href="#sec-alerts" hidden></a>
-    <button class="srv-chip" id="srv-chip" type="button" aria-label="Diagnóstico do sistema" hidden></button>
-    <a class="wx-chip" id="wx-chip" href="#sec-weather" hidden></a>
-    <span class="tag mock-only" hidden>mock</span>
-    <span class="holo-panel holo-clock clock-wrap">
-      <svg class="art clock3d" id="clock-art" viewBox="0 0 32 32" aria-hidden="true">
+    <div class="brand"><b id="brand-name">BYTE</b><span class="version">v1.0.0</span><span class="version mock-only" hidden>mock</span></div>
+    <nav class="nav beam" id="holo-nav" aria-label="Áreas">
+    <span class="pill" aria-hidden="true"></span>
+    <a href="#" data-view="home" aria-current="page"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span>Início</span></a>
+    <a href="#" data-view="apps"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Aplicativos</span><span class="badge" id="fn-badge" hidden></span></a>
+    <a href="#" data-view="devices"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0 0 12 3z"/></svg><span>Casa</span></a>
+    <a href="#" data-view="memory"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5a3 3 0 1 0-6 .1 4 4 0 0 0-2.5 5.8A4 4 0 1 0 12 18zM12 5a3 3 0 1 1 6 .1 4 4 0 0 1 2.5 5.8A4 4 0 1 1 12 18z"/></svg><span>Memória</span></a>
+    <a href="#" data-view="settings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg><span>Ajustes</span></a>
+    </nav>
+    <div class="stat">
+      <a class="st next-alert" id="next-alert" href="#" hidden></a>
+      <button class="st srv-chip" id="srv-chip" type="button" aria-label="Diagnóstico do sistema" hidden></button>
+      <a class="st wx-chip" id="wx-chip" href="#" hidden></a>
+      <span class="st clock-wrap">
+      <svg class="art clock3d" id="clock-art" hidden viewBox="0 0 32 32" aria-hidden="true">
         <circle cx="16" cy="16" r="15" fill="url(#g-brass)"/>
         <circle cx="16" cy="16" r="12.5" fill="#071226"/>
         <path d="M16 5.5v2M26.5 16h-2M16 26.5v-2M5.5 16h2" stroke="#86a4b3" stroke-width="1.3" stroke-linecap="round"/>
@@ -103,35 +108,21 @@
       </svg>
       <time id="clock" class="mono">--:--:--</time>
     </span>
-    <p class="holo-panel holo-online agent-state" role="status" aria-live="polite"><span class="led" aria-hidden="true"></span><span id="agent-state">em espera</span></p>
-  </div>
+      <p class="st agent-state" role="status" aria-live="polite"><span class="dot" aria-hidden="true"></span><span id="agent-state">em espera</span></p>
+    </div>
+  </header>
 
-  <nav class="holo-panel holo-nav" id="holo-nav" aria-label="Seções">
-    <a href="#" data-view="home" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Início</span></a>
-    <a href="#sec-lights" data-view="devices"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/></svg><span>Dispositivos</span></a>
-    <a href="#sec-alerts" data-view="apps"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg><span>Aplicativos</span><span class="badge" id="fn-badge" hidden></span></a>
-    <a href="#sec-agent" data-view="memory"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/><path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4"/></svg><span>Memória</span></a>
-    <a href="#sec-settings" data-view="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg><span>Configurações</span></a>
-  </nav>
-
-  <!-- Live summary of the house; each row opens its section. -->
-  <aside class="holo-panel holo-act" aria-labelledby="h-act">
-    <h3 id="h-act"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>Atividades</h3>
-    <ul>
-      <li><button type="button" id="act-music" data-go="apps" data-sec="#sec-music"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></svg><div>Spotify<small>—</small></div><span class="holo-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span></button></li>
-      <li><button type="button" id="act-home" data-go="devices" data-sec="#sec-lights"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><div>Casa Inteligente<small>—</small></div></button></li>
-      <li><button type="button" id="act-finance" data-go="apps" data-sec="#sec-finance"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg><div>Finanças<small>—</small></div></button></li>
-      <li><button type="button" id="act-today" data-go="apps" data-sec="#sec-today"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><div>Hoje<small>—</small></div></button></li>
-      <li><button type="button" id="act-bills" data-go="apps" data-sec="#fin-bills"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg><div>Contas<small>—</small></div></button></li>
-      <li><button type="button" id="act-weather" data-go="apps" data-sec="#sec-weather"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg><div>Tempo<small>—</small></div></button></li>
-    </ul>
-  </aside>
-
-  <!-- Início: the conversation sits under the core, the mic orb is the talk button. -->
   <section class="dock core" id="pane-core" aria-label="Agente">
     <div class="transcript" id="transcript" aria-live="polite" aria-label="Conversa por texto" hidden></div>
     <div class="transcript lynus-log" id="lynus-log" aria-live="polite" aria-label="Conversa com o Lynus" hidden></div>
-    <div class="holo-panel chatbar">
+    <div class="global-pending" id="global-pending"></div>
+    <div class="chatbar">
+      <div class="voice" id="voice" data-voice="off">
+        <button class="talk" type="button" id="talk" aria-describedby="voice-note">
+          <span class="talk-led" aria-hidden="true"><canvas id="talk-atom"></canvas></span><span id="talk-word">Falar</span><span class="talk-stop" aria-hidden="true">parar</span>
+        </button>
+        <p class="voice-note" id="voice-note" role="status" aria-live="polite"></p>
+      </div>
       <div class="agent-switch" role="group" aria-label="Com quem falar">
         <button type="button" class="seg" id="to-byte" aria-pressed="true">Byte</button>
         <button type="button" class="seg" id="to-lynus" aria-pressed="false" title="Passar uma tarefa de programação ao Lynus">Lynus</button>
@@ -143,255 +134,346 @@
         <input id="chat-input" maxlength="4000" autocomplete="off" placeholder="Escreva para o Byte…">
         <button class="btn primary" type="submit" id="chat-send">Enviar</button>
       </form>
+      <span class="state-dot" aria-hidden="true"></span>
     </div>
-    <div class="voice holo-mic" id="voice" data-voice="off">
-      <button class="talk" type="button" id="talk" aria-describedby="voice-note">
-        <span class="talk-led holo-mic-orb" aria-hidden="true"></span><span id="talk-word">Falar</span><span class="talk-stop" aria-hidden="true">parar</span>
-      </button>
-      <p class="voice-note" id="voice-note" role="status" aria-live="polite"></p>
-    </div>
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden><p class="toast-text"></p><button type="button" class="icon-btn toast-x" aria-label="Fechar resposta"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   </section>
 
-  <div class="holo-foot" aria-hidden="true">∿ Sempre ao seu lado</div>
-  <div class="holo-stripes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <!-- Home launcher: the ring of shortcuts under the atom, with live previews in side columns. -->
+  <div class="orbit-ring" aria-hidden="true"></div>
+  <svg class="beams" aria-hidden="true">
+    <line data-n="0" x1="0" y1="0" x2="-61" y2="-145"/>
+    <line data-n="1" x1="0" y1="0" x2="61" y2="-145"/>
+    <line data-n="2" x1="0" y1="0" x2="-156" y2="-78"/>
+    <line data-n="3" x1="0" y1="0" x2="156" y2="-78"/>
+    <line data-n="4" x1="0" y1="0" x2="-177" y2="27"/>
+    <line data-n="5" x1="0" y1="0" x2="-115" y2="118"/>
+    <line data-n="6" x1="0" y1="0" x2="177" y2="27"/>
+    <line data-n="7" x1="0" y1="0" x2="115" y2="118"/>
+  </svg>
+  <nav class="orbit" id="orbit" aria-label="Atalhos">
+    <button class="opt" type="button" data-n="0" data-screen="today" style="--x:-99px;--y:-234px;--bx:0px;--by:268px;--c:0,221,249"><span class="fl"><i><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><b hidden></b></i><span>Hoje</span><small data-sub></small></span></button>
+    <button class="opt" type="button" data-n="1" data-screen="lights" style="--x:99px;--y:-234px;--bx:0px;--by:268px;--c:255,196,107"><span class="fl"><i><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg><b hidden></b></i><span>Casa</span><small data-sub></small></span></button>
+    <button class="opt" type="button" data-n="2" data-screen="music" style="--x:-251px;--y:-125px;--bx:0px;--by:268px;--c:94,224,160"><span class="fl"><i><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="18" r="3"/><circle cx="18" cy="16" r="3"/><path d="M11 18V5l10-2v13"/></svg><b hidden></b></i><span>Música</span><small data-sub></small></span></button>
+    <button class="opt" type="button" data-n="3" data-screen="agenda" style="--x:251px;--y:-125px;--bx:0px;--by:268px;--c:103,160,255"><span class="fl"><i><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg><b hidden></b></i><span>Agenda</span><small data-sub></small></span></button>
+    <button class="opt" type="button" data-n="4" data-screen="finance" style="--x:-286px;--y:43px;--bx:0px;--by:268px;--c:150,88,255"><span class="fl"><i><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M8 17v-4M13 17V8M18 17v-7"/></svg><b hidden></b></i><span>Finanças</span><small data-sub></small></span></button>
+    <button class="opt" type="button" data-n="5" data-screen="cameras" style="--x:-186px;--y:191px;--bx:0px;--by:268px;--c:255,122,138"><span class="fl"><i><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M23 7l-7 5 7 5zM1 5h15v14H1z"/></svg><b hidden></b></i><span>Câmeras</span><small data-sub></small></span></button>
+    <button class="opt" type="button" data-n="6" data-screen="alerts" style="--x:286px;--y:43px;--bx:0px;--by:268px;--c:255,160,90"><span class="fl"><i><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/></svg><b hidden></b></i><span>Alertas</span><small data-sub></small></span></button>
+    <button class="opt" type="button" data-n="7" data-screen="weather" style="--x:186px;--y:191px;--bx:0px;--by:268px;--c:127,179,213"><span class="fl"><i><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9z"/></svg><b hidden></b></i><span>Tempo</span><small data-sub></small></span></button>
+  </nav>
+  <div class="pops" id="pops">
+    <div class="pop l" data-n="0" data-screen="today" style="--c:0,221,249"><header><b>Hoje</b><small></small><a href="#" data-open>abrir →</a></header><div class="pb"></div></div>
+    <div class="pop r" data-n="1" data-screen="lights" style="--c:255,196,107"><header><b>Casa</b><small></small><a href="#" data-open>abrir →</a></header><div class="pb"></div></div>
+    <div class="pop l" data-n="2" data-screen="music" style="--c:94,224,160"><header><b>Música</b><small></small><a href="#" data-open>abrir →</a></header><div class="pb"></div></div>
+    <div class="pop r" data-n="3" data-screen="agenda" style="--c:103,160,255"><header><b>Agenda</b><small></small><a href="#" data-open>abrir →</a></header><div class="pb"></div></div>
+    <div class="pop l" data-n="4" data-screen="finance" style="--c:150,88,255"><header><b>Finanças</b><small></small><a href="#" data-open>abrir →</a></header><div class="pb"></div></div>
+    <div class="pop l" data-n="5" data-screen="cameras" style="--c:255,122,138"><header><b>Câmeras</b><small></small><a href="#" data-open>abrir →</a></header><div class="pb"></div></div>
+    <div class="pop r" data-n="6" data-screen="alerts" style="--c:255,160,90"><header><b>Alertas</b><small></small><a href="#" data-open>abrir →</a></header><div class="pb"></div></div>
+    <div class="pop r" data-n="7" data-screen="weather" style="--c:127,179,213"><header><b>Tempo</b><small></small><a href="#" data-open>abrir →</a></header><div class="pb"></div></div>
+  </div>
+  <button class="orb-btn beam" type="button" id="orb-btn" aria-label="Abrir atalhos" aria-expanded="false" aria-controls="orbit"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
 
-  <!-- The drawer: every function, filtered by the open nav item (data-view on #app). -->
-  <section class="holo-panel drawer fn" id="pane-fn" aria-labelledby="drawer-title">
-    <header class="drawer-head">
-      <h2 id="drawer-title"></h2>
-      <button class="icon-btn" type="button" id="drawer-close" aria-label="Fechar e voltar ao início"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
-    </header>
-    <nav class="index" aria-label="Nesta seção">
-      <a href="#sec-today" data-in="apps">Hoje</a><a href="#sec-lights" data-in="devices">Luzes</a><a href="#sec-climate" data-in="devices">Clima</a><a href="#sec-alerts" data-in="apps">Alertas</a><a href="#sec-music" data-in="apps">Música</a><a href="#sec-weather" data-in="apps">Tempo</a><a href="#sec-agenda" data-in="apps">Agenda</a><a href="#sec-finance" data-in="apps">Finanças</a><a href="#sec-health" data-in="apps">Saúde</a><a href="#sec-lists" data-in="apps">Listas</a><a href="#sec-docs" data-in="apps">Documentos</a><a href="#sec-memory" data-in="memory">Memória</a><a href="#sec-agent" data-in="memory">Agente</a><a href="#pane-term" data-in="memory">Terminal</a>
-    </nav>
-    <div class="console" id="console" tabindex="-1">
-      <div class="global-pending" id="global-pending"></div>
-
-<section class="sec today" id="sec-today" data-in="apps" aria-labelledby="h-today">
-          <header class="sec-head">
-            <h2 id="h-today">Hoje</h2>
-            <div class="today-cards" role="group" aria-label="Card do dia">
-              <button class="btn ghost small" type="button" data-card="go" aria-label="Card do dia de Go">Card Go</button>
-              <button class="btn ghost small" type="button" data-card="corrida" aria-label="Card do dia de corrida">Card corrida</button>
-              <button class="btn ghost small" type="button" id="today-week" aria-label="Resumo da semana">Semana</button>
-            </div>
-            <button class="icon-btn" type="button" data-refresh="today" aria-label="Atualizar o dia"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button>
-          </header>
-          <p class="note today-card" id="today-card" role="status" hidden></p>
-          <ol class="timeline" id="today-list" aria-label="Linha do tempo de hoje"></ol>
-          <p class="note" role="status" data-note="today"></p>
-        </section>
-
-        <section class="sec alerts" id="sec-alerts" data-in="apps" aria-labelledby="h-alerts">
-          <header class="sec-head">
-            <span class="num">00</span><h2 id="h-alerts">Lembretes e alarmes</h2>
-            <button class="btn ghost small" type="button" id="briefing-btn">Briefing</button>
-            <button class="icon-btn" type="button" data-refresh="alerts" aria-label="Atualizar lembretes"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button>
-          </header>
-          <ul class="rows" id="alerts-list"></ul>
-          <ul class="rows" id="actions-list" aria-label="Ações agendadas"></ul>
-          <details class="add">
-            <summary>Novo lembrete ou alarme</summary>
-            <form id="alert-form" class="form-grid" novalidate>
-              <div class="field span-3"><label for="al-text">O quê</label><input id="al-text" required maxlength="200" placeholder="Tomar o remédio"></div>
-              <div class="field span-2"><label for="al-at">Quando</label><input id="al-at" type="datetime-local" required></div>
-              <div class="field"><label for="al-kind">Tipo</label><select id="al-kind"><option value="lembrete">lembrete</option><option value="alarme">alarme</option></select></div>
-              <div class="field end span-3"><button class="btn primary" type="submit">Criar</button></div>
-              <p class="error span-3" role="alert" data-form-error></p>
-            </form>
-          </details>
-          <p class="note" role="status" data-note="alerts"></p>
-        </section>
-
-        <section class="sec" id="sec-lists" data-in="apps" aria-labelledby="h-lists">
-          <header class="sec-head">
-            <span class="num">09</span><h2 id="h-lists">Listas</h2>
-            <button class="icon-btn" type="button" data-refresh="lists" aria-label="Atualizar listas"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button>
-          </header>
-          <ul class="rows" id="lists-box"></ul>
-          <p class="note" role="status" data-note="lists"></p>
-        </section>
-
-        <section class="sec" id="sec-docs" data-in="apps" aria-labelledby="h-docs">
-          <header class="sec-head">
-            <span class="num">10</span><h2 id="h-docs">Documentos</h2>
-            <button class="icon-btn" type="button" data-refresh="docs" aria-label="Atualizar documentos"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button>
-          </header>
-          <ul class="rows" id="docs-list"></ul>
-          <p class="note" role="status" data-note="docs"></p>
-        </section>
-
-        <section class="sec" id="sec-memory" data-in="memory" aria-labelledby="h-memory">
-          <header class="sec-head">
-            <span class="num">01</span><h2 id="h-memory">Memória</h2>
-            <button class="icon-btn" type="button" data-refresh="memory" aria-label="Atualizar memória"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button>
-          </header>
-          <ul class="rows" id="memory-list"></ul>
-          <p class="note" role="status" data-note="memory"></p>
-        </section>
-
-        <section class="sec" id="sec-agent" data-in="memory" aria-labelledby="h-agent">
-          <header class="sec-head">
-            <span class="num">01</span><h2 id="h-agent">Agente</h2>
-            <button class="btn ghost small" type="button" id="new-conv">Nova conversa</button>
-          </header>
-          <dl class="facts">
-            <div><dt>estado</dt><dd id="ag-state">em espera</dd></div>
-            <div><dt>voz</dt><dd id="ag-voice">desligada</dd></div>
-            <div><dt>escuta ativa</dt><dd id="ag-wake">desligada</dd></div>
-            <div><dt>conversa</dt><dd id="ag-conv" class="mono">nova</dd></div>
-            <div><dt>confirmação</dt><dd id="ag-pending">nenhuma</dd></div>
-            <div><dt>painel aberto há</dt><dd id="ag-uptime" class="mono">00:00</dd></div>
-          </dl>
-        </section>
-
-        <section class="sec" id="sec-lights" data-in="devices" aria-labelledby="h-lights">
-          <header class="sec-head">
-            <span class="num">02</span><h2 id="h-lights">Luzes</h2>
-            <button class="icon-btn" type="button" data-refresh="lights" aria-label="Atualizar luzes"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button>
-          </header>
+  <section class="sheet beam" id="pane-fn" aria-label="Funções">
+    <aside class="rail" id="rail">
+    <button class="back" type="button" id="drawer-close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Início</button>
+    <div data-area="apps" hidden>
+      <h3>Aplicativos</h3>
+      <button class="item" type="button" data-screen="today"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Hoje</span><span class="n" data-count="today"></span></button>
+      <button class="item" type="button" data-screen="agenda"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg><span>Agenda</span><span class="n" data-count="agenda"></span></button>
+      <button class="item" type="button" data-screen="finance"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M8 17v-4M13 17V8M18 17v-7"/></svg><span>Finanças</span><span class="n" data-count="finance"></span></button>
+      <button class="item" type="button" data-screen="alerts"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/></svg><span>Alertas</span><span class="n" data-count="alerts"></span></button>
+      <button class="item" type="button" data-screen="music"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="18" r="3"/><circle cx="18" cy="16" r="3"/><path d="M11 18V5l10-2v13"/></svg><span>Música</span><span class="n" data-count="music"></span></button>
+      <button class="item" type="button" data-screen="weather"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9z"/></svg><span>Tempo</span><span class="n" data-count="weather"></span></button>
+      <button class="item" type="button" data-screen="lists"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg><span>Listas</span><span class="n" data-count="lists"></span></button>
+      <button class="item" type="button" data-screen="docs"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg><span>Documentos</span><span class="n" data-count="docs"></span></button>
+      <button class="item" type="button" data-screen="health"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21.2l8.8-8.8a5.5 5.5 0 0 0 0-7.8z"/></svg><span>Saúde</span><span class="n" data-count="health"></span></button>
+      <button class="item" type="button" data-screen="muse"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg><span>Muse</span><span class="n" data-count="muse"></span></button>
+    </div>
+    <div data-area="devices" hidden>
+      <h3>Casa</h3>
+      <button class="item" type="button" data-screen="lights"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0 0 12 3z"/></svg><span>Luzes</span><span class="n" data-count="lights"></span></button>
+      <button class="item" type="button" data-screen="climate"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"/></svg><span>Clima</span><span class="n" data-count="climate"></span></button>
+      <button class="item" type="button" data-screen="cameras"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M23 7l-7 5 7 5zM1 5h15v14H1z"/></svg><span>Câmeras</span><span class="n" data-count="cameras"></span></button>
+    </div>
+    <div data-area="memory" hidden>
+      <h3>Memória</h3>
+      <button class="item" type="button" data-screen="memory"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5a3 3 0 1 0-6 .1 4 4 0 0 0-2.5 5.8A4 4 0 1 0 12 18zM12 5a3 3 0 1 1 6 .1 4 4 0 0 1 2.5 5.8A4 4 0 1 1 12 18z"/></svg><span>Memória</span><span class="n" data-count="memory"></span></button>
+      <button class="item" type="button" data-screen="agent"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h6v6H9zM9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg><span>Agente</span><span class="n" data-count="agent"></span></button>
+      <button class="item" type="button" data-screen="term"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l6-6-6-6M12 19h8"/></svg><span>Terminal</span><span class="n" data-count="term"></span></button>
+    </div>
+    <div data-area="settings" hidden>
+      <h3>Ajustes</h3>
+      <button class="item" type="button" data-screen="diag"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span>Diagnóstico</span><span class="n" data-count="diag"></span></button>
+      <button class="item" type="button" data-screen="settings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg><span>Configurações</span><span class="n" data-count="settings"></span></button>
+    </div>
+    </aside>
+    <div class="main console" id="console" tabindex="-1">
+<section class="view today" id="sec-today" data-screen="today" aria-labelledby="h-today">
+  <header class="head"><div><h2 id="h-today">Hoje</h2><p id="today-sub">Linha do tempo do dia</p></div><div class="actions">
+    <label for="today-card-pick" class="sr-only">Ver</label>
+    <select id="today-card-pick"><option value="day">Dia</option><option value="go">Card Go</option><option value="corrida">Corrida</option></select>
+    <button class="icon-btn" type="button" data-refresh="today" aria-label="Atualizar o dia"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></header>
+  <div class="vb">
+    <div class="grid">
+      <div class="s8">
+        <p class="note today-card" id="today-card" role="status" hidden></p>
+        <div class="timeline" id="today-list" role="list" aria-label="Linha do tempo de hoje"></div>
+      </div>
+      <div class="s4"><article class="card beam prog-card rise" style="--i:2"><div class="card-h"><span class="eyebrow">Progresso</span><span class="muted" id="today-pct"></span></div>
+        <div class="card-b"><div class="prog-top"><div class="ring" id="today-ring"><div><b id="today-done">–</b></div></div><div><b class="prog-mood" id="today-mood">…</b><p class="sub" id="today-left"></p></div></div>
+        <div class="divider"></div>
+        <div class="week-box"><div class="week-h"><span class="lbl">Semana</span><button class="btn sm" type="button" id="today-week">Atualizar</button></div><p class="sub" id="today-week-text">Lendo a semana…</p></div></div></article></div>
+    </div>
+    <p class="note" role="status" data-note="today"></p>
+  </div>
+</section>
+<section class="view" id="sec-agenda" data-screen="agenda" aria-labelledby="h-agenda">
+  <header class="head"><div><h2 id="h-agenda">Agenda</h2><p id="agenda-sub">Google Calendar</p></div><div class="actions">
+    <div class="daynav">
+      <button class="icon-btn" type="button" id="day-prev" aria-label="Dia anterior"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <label for="agenda-date" class="sr-only">Dia</label><input type="date" id="agenda-date">
+      <button class="icon-btn" type="button" id="day-next" aria-label="Próximo dia"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    </div>
+    <button class="btn" type="button" id="agenda-today">Hoje</button>
+    <button class="btn pri" type="button" id="agenda-new">+ Novo evento</button></div></header>
+  <div class="vb">
+    <div class="grid">
+      <article class="card s8 rise dayc" style="--i:0"><div class="card-b" id="agenda-scroll"><div class="day" id="agenda-list"></div></div></article>
+      <div class="s4 stack">
+        <article class="card rise" style="--i:1"><div class="card-h"><span class="eyebrow" id="cal-title"></span><div class="cal-nav"><button class="icon-btn" type="button" id="cal-prev" aria-label="Mês anterior"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><button class="icon-btn" type="button" id="cal-next" aria-label="Próximo mês"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div></div>
+          <div class="card-b"><div class="cal" id="agenda-cal"></div></div></article>
+        <article class="card fill rise" style="--i:2"><div class="card-h"><span class="eyebrow">Novo evento</span></div><div class="card-b">
+          <form id="event-form" novalidate>
+            <div class="field"><label for="ev-title">Título</label><input class="in" id="ev-title" required maxlength="200" placeholder="Reunião com o síndico"></div>
+            <div class="two"><div class="field"><label for="ev-time">Início</label><input id="ev-time" type="time" required value="09:00"></div><div class="field"><label for="ev-dur">Duração (min)</label><input class="in" id="ev-dur" type="number" min="5" step="5" value="60" required></div></div>
+            <p class="error" role="alert" data-form-error></p>
+            <button class="btn pri block" type="submit">Criar evento</button>
+          </form></div></article>
+      </div>
+    </div>
+    <p class="note" role="status" data-note="agenda"></p>
+  </div>
+</section>
+<section class="view" id="sec-finance" data-screen="finance" aria-labelledby="h-finance">
+  <header class="head"><div><h2 id="h-finance">Finanças</h2><p id="finance-sub">FinFlow</p></div><div class="actions">
+    <label for="fin-month-pick" class="sr-only">Mês</label><select id="fin-month-pick"></select>
+    <label for="finance-month" class="sr-only">Outro mês</label><input type="month" id="finance-month">
+    <button class="btn pri" type="button" id="expense-new" aria-expanded="false" aria-controls="expense-pop">+ Novo gasto</button>
+    <article class="card expense-pop" id="expense-pop" hidden><div class="card-h"><span class="eyebrow">Novo gasto</span><button class="icon-btn" type="button" id="expense-close" aria-label="Fechar"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="card-b">
+      <form id="expense-form" novalidate>
+        <div class="two"><div class="field"><label for="ex-amount">Valor (R$)</label><input class="in mono" id="ex-amount" inputmode="decimal" placeholder="54,30" required></div><div class="field"><label for="ex-date">Data</label><input id="ex-date" type="date" required></div></div>
+        <div class="field"><label for="ex-cat">Categoria</label><input class="in" id="ex-cat" list="ex-cats" required maxlength="60" placeholder="Mercado"><datalist id="ex-cats"></datalist></div>
+        <div class="field"><label for="ex-desc">Descrição</label><input class="in" id="ex-desc" required maxlength="200" placeholder="Compra da semana"></div>
+        <p class="error" role="alert" data-form-error></p>
+        <button class="btn pri block" type="submit">Registrar</button>
+      </form></div></article>
+  </div></header>
+  <div class="vb">
+    <div class="grid">
+      <article class="card kpi beam s4 rise" style="--i:0"><span class="eyebrow">Gasto no mês</span><div class="v mono" id="finance-total">—</div><span class="d" id="kpi-out-sub"></span></article>
+      <div class="fin-summary" id="fin-summary" hidden><div class="box-body">
+        <article class="card kpi s4 rise" style="--i:1"><span class="eyebrow">Entrou</span><div class="v mono" id="kpi-in">—</div><span class="d up" id="kpi-in-sub">no mês</span></article>
+        <article class="card kpi s4 rise" style="--i:2"><span class="eyebrow">Saldo</span><div class="v mono" id="kpi-bal">—</div><span class="d" id="kpi-bal-sub"></span></article>
+      </div></div>
+      <article class="card s8 rise" style="--i:3"><div class="card-h"><span class="eyebrow">Gasto por dia</span><span class="muted" id="fin-avg"></span></div>
+        <div class="card-b"><div class="chart" style="--c:150,88,255" id="fin-chart"></div><div class="axis" id="fin-axis"></div></div></article>
+      <article class="card s4 rise" style="--i:4"><div class="card-h"><span class="eyebrow">Por categoria</span></div><div class="card-b" id="fin-cats"></div></article>
+      <article class="card s5 rise" id="fin-bills" hidden style="--i:5"><div class="card-h"><span class="eyebrow">Contas a pagar</span><span class="chip warn" id="bills-chip" hidden></span></div><div class="card-b box-body" id="bills-list"></div></article>
+      <article class="card s7 rise" id="fin-cards" hidden style="--i:6"><div class="card-h"><span class="eyebrow">Cartões</span></div><div class="card-b box-body cc-grid" id="cards-list"></div></article>
+      <article class="card s12 rise" style="--i:7"><div class="card-h"><span class="eyebrow">Lançamentos</span><span class="muted" id="finance-count"></span></div><div class="card-b" id="finance-list"></div></article>
+    </div>
+    <p class="note" role="status" data-note="finance"></p>
+  </div>
+</section>
+<section class="view alerts" id="sec-alerts" data-screen="alerts" aria-labelledby="h-alerts">
+  <header class="head"><div><h2 id="h-alerts">Alertas</h2><p>Lembretes, alarmes e ações agendadas</p></div><div class="actions"><button class="icon-btn" type="button" data-refresh="alerts" aria-label="Atualizar lembretes"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></header>
+  <div class="vb">
+    <div class="grid">
+      <article class="card s8 rise" style="--i:0"><div class="card-b alerts-b">
+        <div class="sect" id="attention-sect" hidden><span class="lbl">Precisa de atenção</span><div id="attention-list"></div></div>
+        <div class="sect"><span class="lbl">Lembretes e alarmes</span><div id="alerts-list"></div></div>
+        <div class="sect" id="actions-sect" hidden><span class="lbl">Ações agendadas</span><div id="actions-list" aria-label="Ações agendadas"></div></div>
+      </div></article>
+      <div class="s4 stack">
+        <article class="card rise" style="--i:1"><div class="card-h"><span class="eyebrow">Novo lembrete</span></div><div class="card-b">
+          <form id="alert-form" novalidate>
+            <div class="field"><label for="al-text">O quê</label><input class="in" id="al-text" required maxlength="200" placeholder="Tomar o remédio"></div>
+            <div class="field"><label for="al-at">Quando</label><input id="al-at" type="datetime-local" required></div>
+            <div class="field"><label for="al-kind">Tipo</label><select id="al-kind"><option value="lembrete">Lembrete</option><option value="alarme">Alarme</option></select></div>
+            <p class="error" role="alert" data-form-error></p>
+            <button class="btn pri block" type="submit">Criar</button>
+          </form></div></article>
+        <article class="card fill rise" style="--i:2"><div class="card-b brief-b"><div class="row"><div class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg></div><div class="grow"><b>Briefing do dia</b><span class="muted">Byte fala a agenda, o tempo e as contas</span></div><button class="btn sm" type="button" id="briefing-btn">Ouvir</button></div></div></article>
+      </div>
+    </div>
+    <p class="note" role="status" data-note="alerts"></p>
+  </div>
+</section>
+<section class="view" id="sec-music" data-screen="music" aria-labelledby="h-music">
+  <header class="head"><div><h2 id="h-music">Música</h2><p>Spotify</p></div><div class="actions">
+    <div class="dev" id="music-devices" role="group" aria-label="Aparelho"></div>
+    <button class="icon-btn" type="button" id="devices-refresh" aria-label="Atualizar aparelhos do Spotify"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></header>
+  <div class="vb">
+    <div class="grid">
+      <article class="card s7 rise music-card" style="--i:0"><div class="player"><div class="cover" id="music-cover"></div><div class="np" id="music-now"></div></div></article>
+      <article class="card s5 rise" style="--i:1"><div class="card-h"><span class="eyebrow">Buscar</span><button class="btn sm" type="button" id="music-playlists">Minhas playlists</button></div>
+        <div class="card-b">
+          <form class="search" id="music-search">
+            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+            <label for="music-q" class="sr-only">Buscar música</label>
+            <input id="music-q" maxlength="200" placeholder="Faixa, álbum, artista…" autocomplete="off">
+            <button class="sr-only" type="submit">Buscar</button>
+          </form>
+          <div class="kind-seg"><label for="music-kind" class="sr-only">Tipo</label><select id="music-kind"><option value="track">Faixa</option><option value="album">Álbum</option><option value="playlist">Playlist</option><option value="artist">Artista</option></select></div>
+          <div class="results" id="music-results"><div class="empty-state">Busque uma faixa ou abra suas playlists.</div></div>
+        </div></article>
+    </div>
+    <p class="note" role="status" data-note="music"></p>
+  </div>
+</section>
+<section class="view" id="sec-weather" data-screen="weather" aria-labelledby="h-weather">
+  <header class="head"><div><h2 id="h-weather">Tempo</h2><p id="wx-place">Open-Meteo</p></div><div class="actions">
+    <button class="btn" type="button" id="wx-home" hidden></button>
+    <button class="icon-btn" type="button" data-refresh="weather" aria-label="Atualizar tempo"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></header>
+  <div class="vb">
+    <div class="grid" id="wx-body"></div>
+    <p class="note" role="status" data-note="weather"></p>
+  </div>
+</section>
+<section class="view" id="sec-lists" data-screen="lists" aria-labelledby="h-lists">
+  <header class="head"><div><h2 id="h-lists">Listas</h2><p>Google Tasks · editáveis no celular</p></div><div class="actions"><button class="icon-btn" type="button" data-refresh="lists" aria-label="Atualizar listas"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></header>
+  <div class="vb">
+    <div class="grid lists-grid" id="lists-box"></div>
+    <p class="note" role="status" data-note="lists"></p>
+  </div>
+</section>
+<section class="view" id="sec-docs" data-screen="docs" aria-labelledby="h-docs">
+  <header class="head"><div><h2 id="h-docs">Documentos</h2><p>Escritos pelo Claude Code · HTML e PDF</p></div><div class="actions">
+    <label for="docs-filter" class="sr-only">Mostrar</label><select id="docs-filter"><option value="all">Todos</option><option value="ready">Prontos</option><option value="working">Em andamento</option></select>
+    <button class="icon-btn" type="button" data-refresh="docs" aria-label="Atualizar documentos"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></header>
+  <div class="vb">
+    <div class="grid" id="docs-list"></div>
+    <p class="note" role="status" data-note="docs"></p>
+  </div>
+</section>
+<section class="view" id="sec-muse" data-screen="muse" aria-labelledby="h-muse">
+  <header class="head"><div><h2 id="h-muse">Muse</h2><p>Tarefas demoradas entregues ao Muse da Meta · resposta em minutos</p></div><div class="actions"></div></header>
+  <div class="vb">
+    <div class="grid">
+      <article class="card s8 rise" style="--i:0;--c:150,88,255"><div class="card-h"><span class="eyebrow"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>Nova tarefa</span></div>
+        <form class="card-b muse-form" id="muse-form" autocomplete="off">
+          <div class="muse-chips"><button class="chip-btn" type="button" data-muse="Compara o preço de ">Comparar preço</button><button class="chip-btn" type="button" data-muse="Procura passagem aérea de ">Passagem aérea</button><button class="chip-btn" type="button" data-muse="Procura ingressos para ">Ingressos</button><button class="chip-btn" type="button" data-muse="Acompanha o pedido de ">Acompanhar pedido</button></div>
+          <textarea class="in" id="muse-task" rows="4" maxlength="3900" required placeholder="Ex.: compara o preço da geladeira Brastemp 400 L nas lojas parceiras" aria-label="Tarefa para o Muse"></textarea>
+          <div class="muse-foot"><small class="muted">O Byte avisa por voz e no celular quando o Muse responder.</small><button class="btn pri" type="submit" id="muse-send"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg>Enviar ao Muse</button></div>
+        </form></article>
+      <div class="s4 stack">
+        <article class="card rise" style="--i:1;--c:150,88,255"><div class="card-h"><span class="eyebrow">Tarefas</span><button class="btn sm" type="button" id="muse-status-btn">Ver tarefas</button></div>
+          <div class="card-b"><p class="muse-text muted" id="muse-status">Pergunte ao Byte como estão as últimas tarefas.</p></div></article>
+        <article class="card rise" style="--i:2;--c:255,122,138"><div class="card-h"><span class="eyebrow">Não delegue</span></div>
+          <div class="card-b"><ul class="muse-no"><li>Controle da casa</li><li>Coisas urgentes</li><li>Senhas e dados de cartão</li><li>Documentos pessoais</li></ul></div></article>
+      </div>
+      <article class="card s12 rise" style="--i:3" id="muse-last" hidden><div class="card-h"><span class="eyebrow">Resposta do Byte</span></div>
+        <div class="card-b"><p class="muse-text" id="muse-reply"></p></div></article>
+    </div>
+    <p class="note" role="status" data-note="muse"></p>
+  </div>
+</section>
+<section class="view" id="sec-health" data-screen="health" aria-labelledby="h-health" hidden>
+  <header class="head"><div><h2 id="h-health">Saúde</h2><p>Exames · app Saúde · só leitura</p></div><div class="actions"><span class="chip warn" id="health-chip" hidden></span></div></header>
+  <div class="vb">
+    <div class="box-body"><div class="grid" id="health-list" aria-label="Exames fora da referência"></div></div>
+    <p class="note" role="status" data-note="health"></p>
+  </div>
+</section>
+<section class="view" id="sec-lights" data-screen="lights" aria-labelledby="h-lights">
+  <header class="head"><div><h2 id="h-lights">Luzes</h2><p>Lâmpadas da casa</p></div><div class="actions"><button class="btn" type="button" id="lights-off"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18.4 5.6 5.6 18.4M12 2v2M12 20v2M2 12h2M20 12h2"/></svg>Apagar tudo</button><button class="icon-btn" type="button" data-refresh="lights" aria-label="Atualizar luzes"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></header>
+  <div class="vb">
+          
           <div class="scenes" id="scenes-row" role="group" aria-label="Cenas" hidden></div>
-          <ul class="rows" id="lights-list"></ul>
+          <div class="grid" id="lights-list"></div>
           <p class="note" role="status" data-note="lights"></p>
-        </section>
-
-        <section class="sec" id="sec-climate" data-in="devices" aria-labelledby="h-climate">
-          <header class="sec-head">
-            <span class="num">03</span><h2 id="h-climate">Clima</h2>
-            <button class="icon-btn" type="button" data-refresh="climate" aria-label="Atualizar clima"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button>
-          </header>
+  </div>
+</section>
+<section class="view" id="sec-climate" data-screen="climate" aria-labelledby="h-climate">
+  <header class="head"><div><h2 id="h-climate">Ar-condicionado</h2><p>LG ThinQ</p></div><div class="actions"><span class="chip ok" id="climate-chip" hidden></span><button class="icon-btn" type="button" data-refresh="climate" aria-label="Atualizar clima"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></header>
+  <div class="vb">
+          
           <div id="climate-list"></div>
           <p class="note" role="status" data-note="climate"></p>
-        </section>
-
-        <section class="sec wide" id="sec-music" data-in="apps" aria-labelledby="h-music">
-          <header class="sec-head">
-            <span class="num">04</span><h2 id="h-music">Música</h2>
-            <button class="icon-btn" type="button" data-refresh="music" aria-label="Atualizar música"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button>
-          </header>
-          <div class="devices" role="group" aria-labelledby="devices-label">
-            <span class="label" id="devices-label">aparelho</span>
-            <div class="devices-slot" id="music-devices"></div>
-            <button class="btn ghost small" type="button" id="devices-refresh" aria-label="Atualizar aparelhos do Spotify">Atualizar</button>
+  </div>
+</section>
+<section class="view" id="sec-cameras" data-screen="cameras" aria-labelledby="h-cameras">
+  <header class="head"><div><h2 id="h-cameras">Câmeras</h2><p>Fotos e ao vivo</p></div><div class="actions"><button class="btn" type="button" id="cam-shot"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>Foto agora</button><button class="icon-btn" type="button" data-refresh="cameras" aria-label="Atualizar câmeras"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></header>
+  <div class="vb">
+          
+          <div class="cams-grid">
+            <div class="live rise" id="cam-live">
+              <div class="feed"><div class="room"></div><img id="cam-still" alt="" hidden><video id="cam-live-video" autoplay muted playsinline></video></div>
+              <div class="hud">
+                <span class="chip pulse live-chip"><span class="d"></span>AO VIVO</span>
+                <b id="cam-live-name"></b>
+                <span class="ts" id="cam-live-status" role="status"></span>
+                <button class="icon-btn live-x" type="button" id="cam-live-close" aria-label="Fechar ao vivo"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+              </div>
+              <p class="cam-idle" id="cam-idle">Escolha uma câmera e toque em “ao vivo”, ou peça ao Byte.</p>
+              <div class="ptz-pad" id="cam-ptz" aria-label="Mover a câmera">
+                <div class="zoom">
+                  <button type="button" data-move="0,0,-1" aria-label="Afastar">−</button>
+                  <button type="button" data-move="0,0,1" aria-label="Aproximar">+</button>
+                </div>
+                <div class="ptz">
+                  <button type="button" class="u" data-move="0,1,0" aria-label="Para cima"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+                  <button type="button" class="l" data-move="-1,0,0" aria-label="Para a esquerda"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+                  <span class="c" aria-hidden="true">PTZ</span>
+                  <button type="button" class="r" data-move="1,0,0" aria-label="Para a direita"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+                  <button type="button" class="d" data-move="0,-1,0" aria-label="Para baixo"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+                </div>
+              </div>
+            </div>
+            <div class="stack">
+              <article class="card rise" style="--i:1"><div class="card-h"><span class="eyebrow">Câmeras</span></div><div class="card-b" id="cameras-list"></div></article>
+              <article class="card rise" style="--i:2"><div class="card-h"><span class="eyebrow">Fotos recentes</span><span class="muted">última de cada câmera</span></div><div class="card-b shots" id="cam-shots"></div></article>
+            </div>
           </div>
-          <div class="music">
-            <div class="player">
-              <button class="art-btn deck" type="button" id="deck" aria-label="Tocar" hidden></button>
-              <div class="now" id="music-now"></div>
-            </div>
-            <div class="finder">
-              <form class="search" id="music-search">
-                <label for="music-q" class="sr-only">Buscar música</label>
-                <input id="music-q" maxlength="200" placeholder="Buscar no Spotify" autocomplete="off">
-                <label for="music-kind" class="sr-only">Tipo</label>
-                <select id="music-kind">
-                  <option value="track">faixa</option><option value="album">álbum</option>
-                  <option value="playlist">playlist</option><option value="artist">artista</option>
-                </select>
-                <button class="btn" type="submit">Buscar</button>
-              </form>
-              <button class="link" type="button" id="music-playlists">Minhas playlists</button>
-              <ul class="rows results" id="music-results"><li><div class="empty-state">Busque uma faixa ou abra suas playlists.</div></li></ul>
-            </div>
-          </div>
-          <p class="note" role="status" data-note="music"></p>
-        </section>
-
-        <section class="sec" id="sec-weather" data-in="apps" aria-labelledby="h-weather">
-          <header class="sec-head">
-            <span class="num">05</span><h2 id="h-weather">Tempo</h2>
-            <div class="wx-where">
-              <span class="label" id="wx-place"></span>
-              <button class="btn ghost small" type="button" id="wx-home" hidden></button>
-              <button class="icon-btn" type="button" data-refresh="weather" aria-label="Atualizar tempo"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button>
-            </div>
-          </header>
-          <div class="wx" id="wx-body"></div>
-          <p class="note" role="status" data-note="weather"></p>
-        </section>
-
-        <section class="sec" id="sec-agenda" data-in="apps" aria-labelledby="h-agenda">
-          <header class="sec-head">
-            <span class="num">06</span><h2 id="h-agenda">Agenda</h2>
-            <div class="day-nav">
-              <button class="art-btn cal" type="button" id="agenda-cal" aria-label="Voltar para hoje">
-                <svg class="art" viewBox="0 0 36 40" aria-hidden="true">
-                  <rect x="4" y="9" width="30" height="30" rx="5" fill="#0a0907" opacity=".5"/>
-                  <rect x="3" y="7" width="30" height="30" rx="5" fill="#efe8da"/>
-                  <path d="M3 12a5 5 0 0 1 5-5h20a5 5 0 0 1 5 5v4H3z" fill="#c9624a"/>
-                  <rect x="3" y="7" width="30" height="30" rx="5" fill="url(#g-top)"/>
-                  <text class="cal-mon" x="18" y="14.3"></text>
-                  <text class="cal-day" x="18" y="32"></text>
-                  <g class="cal-tear"><path d="M3 16h30v16a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5z" fill="#efe8da"/><text class="cal-day" x="18" y="32"></text></g>
-                  <rect x="10" y="3.5" width="2.6" height="7" rx="1.3" fill="url(#g-brass)"/>
-                  <rect x="23.4" y="3.5" width="2.6" height="7" rx="1.3" fill="url(#g-brass)"/>
-                </svg>
-              </button>
-              <button class="icon-btn" type="button" id="day-prev" aria-label="Dia anterior"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
-              <label for="agenda-date" class="sr-only">Dia</label>
-              <input type="date" id="agenda-date">
-              <button class="icon-btn" type="button" id="day-next" aria-label="Próximo dia"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button>
-            </div>
-          </header>
-          <ul class="rows" id="agenda-list"></ul>
-          <details class="add">
-            <summary>Novo evento</summary>
-            <form id="event-form" class="form-grid" novalidate>
-              <div class="field span-3"><label for="ev-title">Título</label><input id="ev-title" required maxlength="200"></div>
-              <div class="field"><label for="ev-time">Início</label><input id="ev-time" type="time" required value="09:00"></div>
-              <div class="field"><label for="ev-dur">Duração (min)</label><input id="ev-dur" type="number" min="5" step="5" value="60" required></div>
-              <div class="field end"><button class="btn primary" type="submit">Criar</button></div>
-              <p class="error span-3" role="alert" data-form-error></p>
-            </form>
-          </details>
-          <p class="note" role="status" data-note="agenda"></p>
-        </section>
-
-        <section class="sec" id="sec-finance" data-in="apps" aria-labelledby="h-finance">
-          <header class="sec-head">
-            <span class="num">07</span><h2 id="h-finance">Finanças</h2>
-            <div class="day-nav">
-              <label for="finance-month" class="sr-only">Mês</label>
-              <input type="month" id="finance-month">
-            </div>
-          </header>
-          <div class="total">
-            <svg class="art coins" id="coins" viewBox="0 0 44 40" aria-hidden="true">
-              <ellipse cx="22" cy="35.5" rx="17" ry="3.5" fill="#0a0907" opacity=".5"/>
-              <path d="M8 28v4a14 4 0 0 0 28 0v-4z" fill="url(#g-brass)"/><ellipse cx="22" cy="28" rx="14" ry="4" fill="#e3bf78"/>
-              <path d="M8 22.5v4a14 4 0 0 0 28 0v-4z" fill="url(#g-brass)"/><ellipse cx="22" cy="22.5" rx="14" ry="4" fill="#e3bf78"/>
-              <g class="c-drop">
-                <path d="M8 17v4a14 4 0 0 0 28 0v-4z" fill="url(#g-brass)"/><ellipse cx="22" cy="17" rx="14" ry="4" fill="#ecca86"/>
-                <ellipse cx="22" cy="17" rx="9.5" ry="2.6" fill="none" stroke="#b08a4c" stroke-width=".8"/>
-              </g>
-            </svg>
-            <span class="label">Total do mês</span><strong id="finance-total" class="mono">—</strong></div>
-          <div class="fin-box" id="fin-summary" hidden><div class="box-body"></div></div>
-          <ul class="rows" id="finance-list"></ul>
-          <div class="fin-box" id="fin-bills" hidden><h3>Contas a pagar</h3><div class="box-body"><ul class="rows" id="bills-list"></ul></div></div>
-          <div class="fin-box" id="fin-cards" hidden><h3>Cartões</h3><div class="box-body"><ul class="rows" id="cards-list"></ul></div></div>
-          <details class="add">
-            <summary>Novo gasto</summary>
-            <form id="expense-form" class="form-grid" novalidate>
-              <div class="field"><label for="ex-amount">Valor (R$)</label><input id="ex-amount" inputmode="decimal" placeholder="54,30" required></div>
-              <div class="field"><label for="ex-cat">Categoria</label><input id="ex-cat" list="ex-cats" required maxlength="60"><datalist id="ex-cats"></datalist></div>
-              <div class="field"><label for="ex-date">Data</label><input id="ex-date" type="date" required></div>
-              <div class="field span-2"><label for="ex-desc">Descrição</label><input id="ex-desc" required maxlength="200"></div>
-              <div class="field end"><button class="btn primary" type="submit">Registrar</button></div>
-              <p class="error span-3" role="alert" data-form-error></p>
-            </form>
-          </details>
-          <p class="note" role="status" data-note="finance"></p>
-        </section>
-
-        <section class="sec fin-box" id="sec-health" data-in="apps" aria-labelledby="h-health" hidden>
-          <header class="sec-head"><span class="num">08</span><h2 id="h-health">Saúde</h2></header>
-          <div class="box-body"><ul class="rows" id="health-list" aria-label="Exames fora da referência"></ul></div>
-          <p class="note" role="status" data-note="health"></p>
-        </section>
-
-        <!-- Terminal: activity log + local commands, or the open project's claude -->
-        <section class="sec term" id="pane-term" data-in="memory" aria-label="Terminal">
+          <p class="note" role="status" data-note="cameras"></p>
+  </div>
+</section>
+<section class="view" id="sec-memory" data-screen="memory" aria-labelledby="h-memory">
+  <header class="head"><div><h2 id="h-memory">Memória</h2><p>O que o Byte guardou sobre você</p></div><div class="actions"><label class="search mem-search"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><input id="mem-search" type="search" placeholder="Buscar na memória…" aria-label="Buscar na memória"></label><button class="icon-btn" type="button" data-refresh="memory" aria-label="Atualizar memória"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/></svg></button></div></header>
+  <div class="vb">
+    <div class="grid">
+      <article class="card s8 rise" style="--i:0"><div class="card-b" id="memory-list"></div></article>
+      <div class="s4 stack">
+        <article class="card rise" style="--i:1;--c:0,221,249"><div class="card-h"><span class="eyebrow"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5a3 3 0 1 0-6 .1 4 4 0 0 0-2.5 5.8A4 4 0 1 0 12 18zM12 5a3 3 0 1 1 6 .1 4 4 0 0 1 2.5 5.8A4 4 0 1 1 12 18z"/></svg>Resumo</span></div><div class="card-b">
+          <div class="tiles"><div class="tile glass"><small>fatos</small><b id="mem-total">—</b><small>guardados</small></div><div class="tile glass"><small>esta semana</small><b id="mem-week">—</b><small>novos</small></div></div></div></article>
+        <article class="card rise" style="--i:2;--c:150,88,255"><div class="card-h"><span class="eyebrow">Como ensinar</span></div><div class="card-b tips">
+          <p>Fale normalmente — o Byte guarda o que for útil.</p>
+          <q>“Byte, lembra que eu prefiro o ar em 23”</q>
+          <q>“Esquece que eu treino de manhã”</q></div></article>
+      </div>
+    </div>
+    <p class="note" role="status" data-note="memory"></p>
+  </div>
+</section>
+<section class="view" id="sec-agent" data-screen="agent" aria-labelledby="h-agent">
+  <header class="head"><div><h2 id="h-agent">Agente</h2><p>Estado da conversa e da voz</p></div><div class="actions"><button class="btn pri" type="button" id="new-conv">+ Nova conversa</button></div></header>
+  <div class="vb">
+    <div class="grid">
+      <article class="card s12 rise ag-hero" style="--i:0;--c:0,221,249"><div class="ag-atom"><canvas id="ag-atom" aria-hidden="true"></canvas></div>
+        <div class="grow"><span class="eyebrow">estado</span><h3 id="ag-state" data-fact="estado">em espera</h3><p class="muted">Diga “Ei Byte” ou escreva abaixo.</p></div></article>
+      <article class="card s3 rise stat-t" style="--i:1;--c:0,221,249"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg></span><small>voz</small><b id="ag-voice" data-fact="voz">desligada</b></article>
+      <article class="card s3 rise stat-t" style="--i:2;--c:94,224,160"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h3l3-7 4 14 3-7h7"/></svg></span><small>escuta ativa</small><b id="ag-wake" data-fact="escuta ativa">desligada</b></article>
+      <article class="card s3 rise stat-t" style="--i:3;--c:255,196,107"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span><small>confirmação</small><b id="ag-pending" data-fact="confirmação">nenhuma</b></article>
+      <article class="card s3 rise stat-t" style="--i:4;--c:150,88,255"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><small>painel aberto há</small><b id="ag-uptime" class="mono" data-fact="painel aberto há">00:00</b></article>
+      <article class="card s12 rise" style="--i:5"><div class="card-h"><span class="eyebrow">Conversa</span><span class="muted mono" id="ag-conv" data-fact="conversa">nova</span></div>
+        <div class="card-b"><p class="muted">“Nova conversa” começa do zero: o Byte esquece as mensagens anteriores, mas guarda a memória.</p></div></article>
+    </div>
+  </div>
+</section>
+<section class="view term" id="pane-term" data-screen="term" aria-labelledby="h-term">
+  <header class="head"><div><h2 id="h-term">Terminal</h2><p>Atividade do painel e o projeto aberto</p></div><div class="actions"></div></header>
+  <div class="vb">
+          <article class="card term-card rise" style="--i:0">
           <header class="term-head">
             <span class="term-dots" aria-hidden="true"><i></i><i></i><i></i></span>
             <span class="term-title mono" id="term-title">byte@casa: ~</span>
@@ -404,35 +486,29 @@
             <input id="term-input" class="mono" spellcheck="false" maxlength="200" aria-describedby="term-hint">
             <span class="sr-only" id="term-hint">Digite help para ver os comandos.</span>
           </form>
-        </section>
-
-        <section class="sec" id="sec-diag" data-in="settings" aria-labelledby="h-diag">
-          <header class="sec-head"><span class="num">DG</span><h2 id="h-diag">Diagnóstico</h2>
-            <button class="btn ghost small" id="diag-refresh" type="button">Verificar de novo</button>
-          </header>
-          <p class="diag-when mono" id="diag-when" aria-live="polite"></p>
-          <ul class="rows diag-list" id="diag-list"></ul>
-          <details class="diag-off" id="diag-off" hidden><summary id="diag-off-title"></summary><ul class="rows diag-list" id="diag-off-list"></ul></details>
-        </section>
-
-        <section class="sec" id="sec-settings" data-in="settings" aria-labelledby="h-settings">
-          <header class="sec-head"><span class="num">08</span><h2 id="h-settings">Configurações</h2></header>
-          <ul class="rows settings">
-            <li>
-              <div style="min-width:0"><div class="row-title">Escuta ativa</div><div class="row-meta">Fica esperando “Ei Byte” pelo microfone deste aparelho.</div></div>
-              <button class="toggle" type="button" id="wake-toggle" aria-pressed="false" aria-describedby="voice-note">escuta ativa</button>
-            </li>
-            <li>
-              <div style="min-width:0"><div class="row-title">Volume do Byte no servidor</div><div class="row-meta" id="speaker-meta">Alto-falante do notebook do servidor.</div></div>
-              <div class="volume"><input type="range" id="speaker-volume" min="0" max="100" value="0" aria-label="Volume do Byte no servidor" disabled><output class="row-meta" id="speaker-out"></output></div>
-            </li>
-            <li>
-              <div style="min-width:0"><div class="row-title">Sessão deste aparelho</div><div class="row-meta">Sair apaga a sessão; o token da API será pedido de novo.</div></div>
-              <button class="btn ghost small" id="logout" type="button">Sair</button>
-            </li>
-          </ul>
-          <p class="note" role="status" data-note="speaker"></p>
-        </section>
+          </article>
+  </div>
+</section>
+<section class="view" id="sec-diag" data-screen="diag" aria-labelledby="h-diag">
+  <header class="head"><div><h2 id="h-diag">Diagnóstico</h2><p>Integrações do servidor<span id="diag-when"></span></p></div><div class="actions"><button class="btn" id="diag-refresh" type="button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/></svg>Verificar de novo</button></div></header>
+  <div class="vb">
+    <article class="card rise" style="--i:0"><div class="card-h"><span class="eyebrow">Integrações</span><span class="diag-counts" id="diag-counts"></span></div><div class="card-b" id="diag-list"></div></article>
+  </div>
+</section>
+<section class="view" id="sec-settings" data-screen="settings" aria-labelledby="h-settings">
+  <header class="head"><div><h2 id="h-settings">Configurações</h2><p>Este aparelho</p></div><div class="actions"></div></header>
+  <div class="vb">
+    <div class="grid">
+      <article class="card s4 rise cf" style="--i:0;--c:94,224,160"><div class="cf-top"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg></span><button class="sw" type="button" id="wake-toggle" aria-pressed="false" aria-label="Escuta ativa" aria-describedby="voice-note"></button></div>
+        <b>Escuta ativa</b><p class="muted">Fica esperando “Ei Byte” pelo microfone deste aparelho.</p></article>
+      <article class="card s4 rise cf" style="--i:1;--c:0,221,249"><div class="cf-top"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg></span><output class="cf-val" id="speaker-out"></output></div>
+        <b>Volume do Byte no servidor</b><p class="muted" id="speaker-meta">Alto-falante do notebook do servidor.</p><input type="range" class="range" id="speaker-volume" min="0" max="100" value="0" aria-label="Volume do Byte no servidor" disabled></article>
+      <article class="card s4 rise cf" style="--i:2;--c:255,122,138"><div class="cf-top"><span class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg></span></div>
+        <b>Sessão deste aparelho</b><p class="muted">Sair apaga a sessão; o token da API será pedido de novo.</p><button class="btn danger" id="logout" type="button">Sair deste aparelho</button></article>
+    </div>
+    <p class="note" role="status" data-note="speaker"></p>
+  </div>
+</section>
     </div>
   </section>
 </div>
@@ -440,7 +516,7 @@
 <dialog id="doc-viewer" aria-labelledby="doc-viewer-title">
   <header class="doc-viewer-head">
     <h2 id="doc-viewer-title"></h2>
-    <form method="dialog"><button class="btn ghost small" type="submit" aria-label="Fechar documento">Fechar</button></form>
+    <form method="dialog"><button class="icon-btn" type="submit" aria-label="Fechar documento"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></form>
   </header>
   <div id="doc-viewer-frame"></div>
 </dialog>

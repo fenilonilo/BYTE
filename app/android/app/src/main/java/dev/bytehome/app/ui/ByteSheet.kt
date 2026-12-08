@@ -83,7 +83,11 @@ fun ByteSheet() {
     val list = rememberLazyListState()
     val live = remember {
         Live(ui.api, scope,
-            onState = { state = it },
+            onState = {
+                // a spoken turn may have opened or closed the live camera
+                if (it == LiveState.Listening && state != LiveState.Off) ui.syncLive()
+                state = it
+            },
             onTranscript = { role, text -> if (text.isNotBlank()) scope.launch { log.add(ChatLine(role, text)) } },
             onEnd = { reason -> scope.launch { reason?.let { ui.say(it) }; ui.changed() } })
     }
