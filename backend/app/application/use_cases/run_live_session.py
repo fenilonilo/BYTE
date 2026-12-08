@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
-from app.application.prompts import SYSTEM_PROMPT, now_line, projects_line
+from app.application.prompts import SYSTEM_PROMPT, now_line, projects_line, stored_memory_line
 from app.application.tool_runner import CONFIRM_ACTION
 from app.domain.entities import Message
 from app.domain.exceptions import LiveSessionError
@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from app.ports.conversation_store import ConversationStorePort
     from app.ports.live_session import LiveSession, LiveSessionPort
     from app.ports.logger import LoggerPort
+    from app.ports.memory import MemoryStorePort
 
 AUDIO_FORMAT: Mapping[str, object] = {"format": "pcm16", "rate": 24000, "channels": 1}
 AUDIO_BYTES_PER_SECOND = 24000 * 2
@@ -63,7 +64,11 @@ class RunLiveSession:
         limits: LiveLimits | None = None,
         ducker: MusicDucker | None = None,
         projects: Sequence[str] = (),
+        memory: MemoryStorePort | None = None,
+        memory_chars: int = 1500,
     ) -> None:
+        self._memory = memory
+        self._memory_chars = memory_chars
         self._projects_line = projects_line(projects)
         self._clock = clock
         self._ducker = ducker
@@ -85,8 +90,11 @@ class RunLiveSession:
     ) -> None:
         try:
             # sessions last minutes, so the time at the start is close enough
+            known = await stored_memory_line(self._memory, self._memory_chars)
             instructions = " ".join(
-                p for p in (LIVE_INSTRUCTIONS, now_line(self._clock()), self._projects_line) if p
+                p
+                for p in (LIVE_INSTRUCTIONS, now_line(self._clock()), known, self._projects_line)
+                if p
             )
             session = await self._live.open(instructions, self._runner.specs(segment, panel=panel))
         except LiveSessionError:

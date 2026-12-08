@@ -11,6 +11,12 @@ if TYPE_CHECKING:
     from app.domain.world import CalendarEvent
 
 CALENDAR_PREFIX = "cal-"
+BRIEFING_PREFIX = "brief-"
+NUDGE_PREFIX = "nudge-"
+ACTION_PREFIX = "act-"
+BLOCK_PREFIX = "block-"
+SAY_PREFIX = "say-"
+WEEK_PREFIX = "week-"
 
 
 class ReminderKind(StrEnum):
@@ -25,6 +31,7 @@ class Reminder:
     at: datetime
     kind: ReminderKind
     expires_at: datetime | None = None
+    phone_fallback: bool = True  # False: wait for a voice device, never text the phone
 
     def is_due(self, now: datetime) -> bool:
         return self.at <= now
@@ -35,6 +42,21 @@ class Reminder:
     @property
     def is_calendar(self) -> bool:
         return self.id.startswith(CALENDAR_PREFIX)
+
+    @property
+    def is_owned(self) -> bool:
+        """Made by the owner, not derived by code (calendar warnings, the daily briefing)."""
+        return not self.id.startswith(
+            (
+                CALENDAR_PREFIX,
+                BRIEFING_PREFIX,
+                ACTION_PREFIX,
+                NUDGE_PREFIX,
+                BLOCK_PREFIX,
+                SAY_PREFIX,
+                WEEK_PREFIX,
+            )
+        )
 
 
 def spoken_time(at: datetime) -> str:

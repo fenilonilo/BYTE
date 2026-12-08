@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
 
 import pytest
 
 from app.adapters.files.json_reminder_store import JsonReminderStore
 from app.domain.exceptions import ConfigError
-from tests.contracts.reminder_store_contract import ReminderStoreContract, reminder
+from app.domain.reminders import Reminder, ReminderKind
+from tests.contracts.reminder_store_contract import AT, ReminderStoreContract, reminder
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -29,3 +31,14 @@ class TestJsonReminderStore(ReminderStoreContract):
         self.path.write_text("{not json", encoding="utf-8")
         with pytest.raises(ConfigError, match="reminders"):
             self.make()
+
+    async def test_round_trips_phone_fallback_off(self) -> None:
+        r = Reminder("d", "documento", AT, ReminderKind.REMINDER, phone_fallback=False)
+        await self.make().put(r)
+        assert await self.make().all() == (r,)
+
+    async def test_old_file_without_phone_fallback_keeps_it_on(self) -> None:
+        self.path.parent.mkdir(parents=True)
+        old = {"id": "a", "text": "t", "at": AT.isoformat(), "kind": "lembrete", "expires_at": None}
+        self.path.write_text(json.dumps([old]), encoding="utf-8")
+        assert [r.phone_fallback for r in await self.make().all()] == [True]

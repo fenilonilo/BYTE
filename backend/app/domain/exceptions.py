@@ -77,12 +77,36 @@ class CalendarError(DomainError):
     """Raised when the calendar service fails or refuses a request."""
 
 
+class FinanceError(DomainError):
+    """Raised when FinFlow fails, is unreachable or refuses a request."""
+
+
+class ListError(DomainError):
+    """Raised when a task list service fails or a list or item does not exist."""
+
+
 class ReminderNotFoundError(DomainError):
     """Raised when a reminder id does not exist."""
 
 
+class ActionNotFoundError(DomainError):
+    """Raised when a scheduled action id does not exist."""
+
+
+class MemoryNotFoundError(DomainError):
+    """Raised when a memory fact id does not exist."""
+
+
+class SceneError(DomainError):
+    """Raised when a scene is invalid or does not exist."""
+
+
 class SpeechError(DomainError):
     """Raised when text-to-speech fails."""
+
+
+class PushError(DomainError):
+    """Raised when a phone notification was not delivered."""
 
 
 class KnowledgeError(DomainError):
@@ -121,6 +145,18 @@ class WeatherUnavailableError(WeatherError):
     """Raised when the weather service fails or returns something unreadable."""
 
 
+class HealthError(DomainError):
+    """Raised when the exam source fails or has no such exam."""
+
+
+class UnknownExamError(HealthError):
+    """Raised when the name matches no analyte, or several; the message says which."""
+
+
+class HealthUnavailableError(HealthError):
+    """Raised when the exam service fails or returns something unreadable."""
+
+
 def failure_reason(exc: BaseException) -> str:
     """Short, content-free category for logs: guard, offline, validation or upstream."""
     # ponytail: domain validators raise plain LightError/MusicError, so those read as upstream
@@ -134,10 +170,39 @@ def failure_reason(exc: BaseException) -> str:
         | RegistryKeyError
         | EventNotFoundError
         | ReminderNotFoundError
+        | ListError
+        | ActionNotFoundError
+        | MemoryNotFoundError
+        | SceneError
         | UnknownLightDeviceError
         | UnknownClimateDeviceError
         | UnknownMusicDeviceError
-        | UnknownProjectError,
+        | UnknownProjectError
+        | UnknownExamError,
     ):
         return "validation"
     return "upstream"
+
+
+class PlanError(DomainError):
+    """Raised when a day-by-day plan file is missing, unreadable or not writable."""
+
+
+class HostStatusUnavailableError(DomainError):
+    """Raised when the host status snapshot is missing or unreadable."""
+
+
+class ModelUnavailableError(DomainError):
+    """Raised when chat or live has no usable model (missing key); the rest keeps working."""
+
+
+class DocumentError(DomainError):
+    """Raised when the documents folder is missing, unreadable or not writable."""
+
+
+class DocumentNotFoundError(DocumentError):
+    """Raised when a document id is invalid, unknown or has no such file yet."""
+
+
+class DocumentBusyError(DocumentError):
+    """Raised when a document is being written and cannot be deleted."""

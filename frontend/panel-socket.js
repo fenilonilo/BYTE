@@ -7,7 +7,7 @@ const NO_RETRY = new Set([4000, 1008]); // replaced by another panel, or the tok
 
 /** `open()` returns a WebSocket-like object. Returns `{close()}`. */
 export function panelSocket({
-  open, onWeather, onLynus = () => {}, onCamera = () => {}, onCameraLive = () => {}, onOpen, setTimer = setTimeout, clearTimer = clearTimeout,
+  open, onWeather, onLynus = () => {}, onCamera = () => {}, onCameraLive = () => {}, onDocuments = () => {}, onOpen, setTimer = setTimeout, clearTimer = clearTimeout,
 }) {
   let socket = null;
   let timer = null;
@@ -31,6 +31,7 @@ export function panelSocket({
       else if (message?.type === 'lynus') onLynus();
       else if (message?.type === 'camera') onCamera();
       else if (message?.type === 'camera_live') onCameraLive();
+      else if (message?.type === 'documents') onDocuments();
     };
     socket.onclose = (e) => {
       if (stopped || NO_RETRY.has(e.code)) return;

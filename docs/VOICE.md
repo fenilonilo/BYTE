@@ -2,6 +2,9 @@
 
 ## What it is
 
+Runs on the **server** and is changed only there, except `voice/training/` and
+`voice/models/`: the wake word is trained on the owner's Windows PC (GPU). See CLAUDE.md, Ambientes.
+
 `voice/` is a small daemon that runs on the machine with the microphone and speaker (an Ubuntu
 Server laptop). It listens for the wake word "Ei Byte" locally with openWakeWord; nothing leaves the
 machine while idle. After the wake word it opens `WS /live` on the Byte API, streams microphone
@@ -33,9 +36,9 @@ sudo useradd --system --create-home --shell /usr/sbin/nologin byte
 sudo usermod -aG audio byte
 sudo git clone <your repository URL> /opt/byte
 sudo chown -R byte:byte /opt/byte
-cd /opt/byte/backend
+cd /opt/byte/voice
 sudo -u byte python3.12 -m venv .venv
-sudo -u byte .venv/bin/pip install -e ".[voice]"
+sudo -u byte .venv/bin/pip install -e ../backend -e .   # voice/ reuses the backend's app.* logger and config
 sudo -u byte .venv/bin/pip install --no-deps openwakeword
 sudo -u byte .venv/bin/pip install onnxruntime tqdm scikit-learn requests
 sudo -u byte .venv/bin/python -c "import openwakeword; openwakeword.utils.download_models()"
@@ -46,14 +49,14 @@ for Python 3.12/3.13 and is not needed with the onnx framework.
 
 Put the settings in `/opt/byte/.env` (copy `.env.example`; at minimum `BYTE_API_TOKEN` and
 `BYTE_VOICE_WAKE_MODEL`). The daemon reads this file itself from its working directory; the unit
-does not inject it into the environment. It runs from `/opt/byte/backend` and reads the
+does not inject it into the environment. It runs from `/opt/byte/voice` and reads the
 root `.env` (`../.env`), the same file docker compose uses. Lock it down (it holds the API token; only its owner
 should read it, and the `byte` user must own it), then install the service:
 
 ```bash
 sudo chown byte:byte /opt/byte/.env
 sudo chmod 600 /opt/byte/.env   # holds the API token: readable only by its owner
-sudo cp ../deploy/byte-voice.service /etc/systemd/system/
+sudo cp byte-voice.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now byte-voice
 journalctl -u byte-voice -f
@@ -77,7 +80,7 @@ talks. A USB speakerphone or headset with hardware echo cancellation is the plan
 ## Training the "Ei Byte" wake word (local)
 
 The wake word is **"Ei Byte"** (two words fire far less on TV and conversation than "Byte"
-alone). The trained model, `models/ei_byte.onnx`, is committed; this section is how it was made
+alone). The trained model, `voice/models/ei_byte.onnx`, is committed; this section is how it was made
 and how to redo it.
 
 **Why not the Colab notebook.** openWakeWord's notebook generates its clips with Piper TTS, whose
@@ -92,9 +95,11 @@ for Git Bash; `<T>` is a training directory outside the repository, for example
 
 ### 1. Clips
 
+Run from `voice/training/` on the PC.
+
 ```bash
 pip install edge-tts soundfile sounddevice scipy numpy
-python scripts/wakeword_clips.py          # ~900 synthetic pt-BR clips -> wakeword_data/ (30-60 min)
+python wakeword_clips.py          # ~900 synthetic pt-BR clips -> data/ (30-60 min)
 ```
 
 `wakeword_clips.py` uses Microsoft Edge TTS (online; only the phrases leave the machine) with the
@@ -106,11 +111,11 @@ command plays three low beeps, then a high beep before every take. Say the phras
 Takes with no clear speech are dropped and repeated.
 
 ```bash
-python scripts/wakeword_record.py pos s1_normal 20     # normal voice, close to the mic
-python scripts/wakeword_record.py pos s2_other 20      # the other pronunciation
-python scripts/wakeword_record.py pos s3_far 20        # far from the mic, quieter
-python scripts/wakeword_record.py pos s4_loud 20       # fast, louder, calling out
-python scripts/wakeword_record.py neg s5_speech 90     # talk freely, TV on; never say the phrase
+python wakeword_record.py pos s1_normal 20     # normal voice, close to the mic
+python wakeword_record.py pos s2_other 20      # the other pronunciation
+python wakeword_record.py pos s3_far 20        # far from the mic, quieter
+python wakeword_record.py pos s4_loud 20       # fast, louder, calling out
+python wakeword_record.py neg s5_speech 90     # talk freely, TV on; never say the phrase
 ```
 
 ### 2. Training environment and data
@@ -138,10 +143,10 @@ Python 3.12 and torch 2.5 are what openWakeWord's training code was written agai
 ### 3. Prepare and train
 
 ```bash
-cd <repo>/backend
-$T/venv/Scripts/python.exe scripts/wakeword_train.py prepare $T
-$T/venv/Scripts/python.exe scripts/wakeword_train.py train $T      # about 25 minutes
-cp $T/ei_byte.onnx models/ei_byte.onnx
+cd <repo>/voice/training
+$T/venv/Scripts/python.exe wakeword_train.py prepare $T
+$T/venv/Scripts/python.exe wakeword_train.py train $T      # about 25 minutes
+cp $T/ei_byte.onnx ../models/ei_byte.onnx   # and frontend/models/ for the panel's wake word
 ```
 
 `prepare` splits the clips 85/15, removes identical TTS renders before the split, peak-normalises
@@ -152,7 +157,7 @@ alone does nothing. `train` runs a patched copy of openWakeWord's `train.py` (wr
 lambdas under `spawn`), a `trim_mmap` that does not rewrite a file still memory-mapped, and no
 tflite export (it needs tensorflow). The script stops if upstream `train.py` changed.
 
-Set `BYTE_VOICE_WAKE_MODEL=models/ei_byte.onnx` (relative to `backend/`; on the laptop: `/opt/byte/backend/models/ei_byte.onnx`).
+Set `BYTE_VOICE_WAKE_MODEL=models/ei_byte.onnx` (relative to `voice/`; on the server: `/opt/byte/voice/models/ei_byte.onnx`).
 
 ### 4. Check the model
 

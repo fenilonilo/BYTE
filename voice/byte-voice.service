@@ -1,0 +1,22 @@
+[Unit]
+Description=Byte voice client (wake word + live conversation)
+After=network-online.target docker.service sound.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=byte
+SupplementaryGroups=audio
+WorkingDirectory=/opt/byte/voice
+ExecStart=/opt/byte/voice/.venv/bin/python -m voice.main
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+# /var/lib/byte-voice: the audio heard before each wake (voice/clips.py)
+StateDirectory=byte-voice
+
+[Install]
+WantedBy=multi-user.target

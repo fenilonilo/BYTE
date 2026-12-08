@@ -6,7 +6,7 @@ from fastapi import status
 from fastapi.responses import JSONResponse
 
 from app.api.deps import get_logger
-from app.domain.exceptions import AgentError, DomainError
+from app.domain.exceptions import AgentError, DomainError, ModelUnavailableError
 
 if TYPE_CHECKING:
     from fastapi import FastAPI, Request
@@ -25,6 +25,12 @@ async def _agent_error(_: Request, exc: Exception) -> JSONResponse:
     )
 
 
+async def _model_unavailable(_: Request, exc: Exception) -> JSONResponse:
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE, content={"detail": str(exc)}
+    )
+
+
 async def _domain_error(_: Request, exc: Exception) -> JSONResponse:
     _log_failure("domain.failed", exc)
     return JSONResponse(
@@ -35,4 +41,5 @@ async def _domain_error(_: Request, exc: Exception) -> JSONResponse:
 def install_error_handlers(app: FastAPI) -> None:
     """Map domain errors to HTTP. Logs the error type and cause type, never any content."""
     app.add_exception_handler(AgentError, _agent_error)
+    app.add_exception_handler(ModelUnavailableError, _model_unavailable)
     app.add_exception_handler(DomainError, _domain_error)

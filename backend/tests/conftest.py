@@ -21,6 +21,7 @@ _CACHED = (
     deps.get_expenses,
     deps.get_known_uris,
     deps.get_ducker,
+    deps.get_scenes,
     deps.get_tools,
     deps.get_embedder,
     deps.get_knowledge,
@@ -37,7 +38,21 @@ _CACHED = (
     deps.routine_indexed,
     deps.get_routine_sync,
     deps.get_notion,
+    deps.get_runtime_issues,
+    deps.get_diagnostics,
+    deps.get_push,
+    deps.get_health,
+    deps.get_host_status,
+    deps.get_plans,
+    deps.get_speech,
+    deps.get_wall_clock,
 )
+
+
+@pytest.fixture(autouse=True)
+def no_conversation_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests that boot the app must not write `data/conversations.json`."""
+    monkeypatch.setenv("BYTE_CONVERSATIONS_PATH", "memory")
 
 
 @pytest.fixture(autouse=True)

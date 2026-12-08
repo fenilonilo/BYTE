@@ -14,13 +14,14 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-def _encode(r: Reminder) -> dict[str, str | None]:
+def _encode(r: Reminder) -> dict[str, str | bool | None]:
     return {
         "id": r.id,
         "text": r.text,
         "at": r.at.isoformat(),
         "kind": r.kind.value,
         "expires_at": None if r.expires_at is None else r.expires_at.isoformat(),
+        "phone_fallback": r.phone_fallback,
     }
 
 
@@ -32,6 +33,7 @@ def _decode(raw: dict[str, Any]) -> Reminder:
         at=datetime.fromisoformat(raw["at"]),
         kind=ReminderKind(raw["kind"]),
         expires_at=None if expires is None else datetime.fromisoformat(expires),
+        phone_fallback=bool(raw.get("phone_fallback", True)),  # absent in older files
     )
 
 

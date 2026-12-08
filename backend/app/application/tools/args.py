@@ -100,13 +100,18 @@ def opt_enum[E: StrEnum](args: Mapping[str, object], name: str, enum_type: type[
         raise ToolArgumentError(f"argumento {name!r} deve ser um de: {allowed}") from exc
 
 
-def _plain(text: str) -> str:
+def plain(text: str) -> str:
     return "".join(
         c for c in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(c)
     ).strip()
 
 
+def same(a: str, b: str) -> bool:
+    """Equal once case and accents are gone: strict, unlike `matches`."""
+    return plain(a) == plain(b)
+
+
 def matches(query: str, name: str) -> bool:
     """The model says "o dentista" for an event titled "Dentista - Dr. Paulo": loose on purpose."""
-    q, n = _plain(query), _plain(name)
+    q, n = plain(query), plain(name)
     return bool(q and n) and (q in n or n in q)  # an empty name matches nothing

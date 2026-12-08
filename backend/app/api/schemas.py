@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.domain.actions import Repeat as ActionRepeat
 from app.domain.climate import ClimateMode, FanSpeed
 from app.domain.light import LightMode
 from app.domain.music import MediaKind, Repeat, Skip
@@ -166,6 +167,55 @@ class ExpensesSchema(BaseModel):
     total_cents: int
 
 
+class CategoryTotalSchema(BaseModel):
+    category: str
+    cents: int
+
+
+class FinanceSummarySchema(BaseModel):
+    income_cents: int
+    expense_cents: int
+    balance_cents: int
+    pending_count: int
+    top: list[CategoryTotalSchema]
+
+
+class BillSchema(BaseModel):
+    id: str
+    description: str
+    amount_cents: int
+    due: dt.date
+
+
+class BillsSchema(BaseModel):
+    bills: list[BillSchema]
+
+
+class CardSchema(BaseModel):
+    name: str
+    invoice_cents: int
+    due: dt.date | None
+    used_pct: float | None
+
+
+class CardsSchema(BaseModel):
+    cards: list[CardSchema]
+
+
+class ExamAlertSchema(BaseModel):
+    name: str
+    value: float
+    unit: str
+    ref_min: float | None
+    ref_max: float | None
+    day: dt.date
+    flag: str
+
+
+class ExamAlertsSchema(BaseModel):
+    items: list[ExamAlertSchema]
+
+
 class ReminderSchema(_View):
     id: str
     text: str
@@ -173,8 +223,92 @@ class ReminderSchema(_View):
     kind: ReminderKind
 
 
+class ScheduledActionSchema(_View):
+    id: str
+    tool: str
+    label: str
+    at: dt.datetime
+    repeat: ActionRepeat
+
+
+class ScheduledActionsSchema(BaseModel):
+    actions: list[ScheduledActionSchema]
+
+
+class BriefingSchema(BaseModel):
+    text: str
+
+
+class ServerSchema(BaseModel):
+    ok: bool
+    summary: str
+    problems: list[str]
+
+
+class SpeakerSchema(BaseModel):
+    linked: bool  # the voice client on the server is connected and can set its speaker
+    volume: int | None
+
+
+class SpeakerVolumeSchema(_Body):
+    volume: int = Field(ge=0, le=100)
+
+
+class PhoneTokenSchema(_Body):
+    token: str = Field(min_length=1, max_length=4096, pattern=r"^[A-Za-z0-9:_\-]+$")
+
+
+class PhoneLocationSchema(_Body):
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    name: str = Field("", max_length=80)
+    region: str = Field("", max_length=80)
+    country: str = Field("", max_length=80)
+    address: str = Field("", max_length=200)
+
+
+class NoticeSchema(BaseModel):
+    id: str
+    title: str
+    body: str
+    priority: str
+    link: str | None
+
+
 class RemindersSchema(BaseModel):
     reminders: list[ReminderSchema]
+
+
+class MemorySchema(_View):
+    id: str
+    text: str
+    created_at: dt.datetime
+
+
+class MemoriesSchema(BaseModel):
+    memories: list[MemorySchema]
+
+
+class ScenesSchema(BaseModel):
+    scenes: list[str]
+
+
+class ListItemSchema(_View):
+    id: str
+    title: str
+
+
+class TaskListSchema(BaseModel):
+    title: str
+    items: list[ListItemSchema]
+
+
+class ListsSchema(BaseModel):
+    lists: list[TaskListSchema]
+
+
+class ListItemsCreateSchema(_Body):
+    items: str = Field(min_length=1, max_length=500)
 
 
 class StateSchema(BaseModel):
@@ -329,3 +463,43 @@ class LynusViewSchema(_View):
 
 class LynusPhaseSchema(BaseModel):
     phase: Literal["off", "briefing", "working", "done", "stopped", "failed"]
+
+
+TaskStatus = Literal["Feita", "Mínima", "Furou", "Planejada"]
+
+
+class TodayItemSchema(_View):
+    time: str | None
+    kind: str
+    title: str
+    detail: str | None
+    status: str | None
+    id: str | None
+
+
+class TodaySchema(BaseModel):
+    date: dt.date
+    items: list[TodayItemSchema]
+    unavailable: list[str]
+
+
+class TaskStatusSchema(_Body):
+    status: TaskStatus
+
+
+class DayCardSchema(BaseModel):
+    front: str
+    text: str
+
+
+class DocumentSchema(BaseModel):
+    id: str
+    title: str
+    status: str
+    created: dt.datetime
+    reason: str
+    has_pdf: bool
+
+
+class DocumentsSchema(BaseModel):
+    documents: list[DocumentSchema]

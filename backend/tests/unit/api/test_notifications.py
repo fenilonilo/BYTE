@@ -13,10 +13,22 @@ from starlette.websockets import WebSocketDisconnect
 from app.adapters.files.json_reminder_store import JsonReminderStore
 from app.adapters.memory.in_memory_calendar import InMemoryCalendar
 from app.adapters.memory.silent_speech import SilentSpeech
-from app.api.deps import get_notify_slot, get_reminder_hub, get_settings, get_wall_clock
+from app.api.deps import (
+    get_notify_slot,
+    get_reminder_hub,
+    get_server_speaker,
+    get_settings,
+    get_wall_clock,
+)
 from app.api.live_slot import LiveSlot
-from app.api.notifications import SYNC_EVERY_TICKS, router, run_reminders
+from app.api.notifications import (
+    SYNC_EVERY_TICKS,
+    reported_volume,
+    router,
+    run_reminders,
+)
 from app.application.reminder_hub import ReminderHub
+from app.application.server_speaker import ServerSpeaker
 from app.domain.reminders import Reminder, ReminderKind
 from tests.fakes.logger import RecordingLogger
 from tests.fakes.world import TOKEN, make_settings
@@ -34,12 +46,14 @@ class Env:
         self.store = JsonReminderStore(tmp_path / "r.json")
         self.log = RecordingLogger()
         self.hub = ReminderHub(self.store, SilentSpeech(), InMemoryCalendar(), self.log)
+        self.speaker = ServerSpeaker()
         app = FastAPI()
         app.include_router(router, prefix="/api/v1")
         app.dependency_overrides[get_settings] = make_settings
         app.dependency_overrides[get_reminder_hub] = lambda: self.hub
         app.dependency_overrides[get_notify_slot] = LiveSlot
         app.dependency_overrides[get_wall_clock] = lambda: lambda: NOW
+        app.dependency_overrides[get_server_speaker] = lambda: self.speaker
         self.client = TestClient(app)
 
 
@@ -78,6 +92,24 @@ def test_unacked_reminder_comes_back_on_reconnect(env: Env) -> None:
         with env.client.websocket_connect(URL, headers=AUTH) as ws:
             assert ws.receive_json()["id"] == "r1"
             ws.receive_bytes()
+
+
+@pytest.mark.unit
+def test_the_speaker_volume_goes_to_the_linked_client_and_unlinks_on_close(env: Env) -> None:
+    with env.client.websocket_connect(URL, headers=AUTH) as ws:
+        assert ws.portal.call(env.speaker.set, 30)
+        assert ws.receive_json() == {"type": "volume", "level": 30}
+        assert env.speaker.linked
+    assert not env.speaker.linked
+
+
+@pytest.mark.unit
+def test_only_an_integer_volume_report_counts() -> None:
+    assert reported_volume(json.dumps({"type": "volume", "level": 42})) == 42
+    assert reported_volume(json.dumps({"type": "volume", "level": True})) is None
+    assert reported_volume(json.dumps({"type": "volume", "level": "42"})) is None
+    assert reported_volume(json.dumps({"type": "ack", "level": 42})) is None
+    assert reported_volume("[1]") is None
 
 
 class StopLoopError(Exception):

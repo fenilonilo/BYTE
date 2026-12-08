@@ -15,16 +15,22 @@ from app.adapters.memory.in_memory_calendar import InMemoryCalendar
 from app.adapters.memory.in_memory_climate import InMemoryClimate
 from app.adapters.memory.in_memory_expenses import InMemoryExpenses
 from app.adapters.memory.in_memory_light import InMemoryLight
+from app.adapters.memory.in_memory_lists import InMemoryLists
+from app.adapters.memory.in_memory_memory_store import InMemoryMemoryStore
 from app.adapters.memory.in_memory_music import InMemoryMusic
+from app.adapters.memory.in_memory_scenes import InMemoryScenes
 from app.api import deps
 from app.api.control import router
 from app.api.errors import install_error_handlers
 from app.application.pending_actions import PendingActionStore
+from app.application.server_speaker import ServerSpeaker
 from app.application.tool_runner import ToolRunner
 from app.application.tools.catalog import build_tool_registry
 from app.application.tools.music import KnownUris
 from app.domain.exceptions import LightError, MusicError, MusicOfflineError
+from app.domain.memory import MemoryFact
 from app.domain.reminders import calendar_warnings
+from app.domain.scenes import Scene, SceneStep
 from app.domain.world import CalendarEvent
 from tests.fakes.clock import FakeClock
 from tests.fakes.logger import RecordingLogger
@@ -86,9 +92,14 @@ class Panel:
         self.pending = PendingActionStore(self.clock)
         known = KnownUris()
         climate, calendar, expenses = InMemoryClimate(), InMemoryCalendar(), InMemoryExpenses()
+        self.expenses = expenses
         music = music or InMemoryMusic()
         light = light or InMemoryLight()
         self.reminders = JsonReminderStore(Path(tempfile.mkdtemp()) / "r.json")
+        self.memories = InMemoryMemoryStore()
+        self.scenes = InMemoryScenes()
+        self.lists = InMemoryLists()
+        self.speaker = ServerSpeaker()
         registry = build_tool_registry(
             light,
             climate,
@@ -97,6 +108,8 @@ class Panel:
             expenses,
             known=known,
             reminders=(self.reminders, lambda: NOW),
+            scenes=(self.scenes, self.log, 1.0),
+            lists=self.lists,
         )
         runner = ToolRunner(registry, self.pending, self.log, tool_timeout=tool_timeout)
         app = FastAPI()
@@ -111,8 +124,13 @@ class Panel:
             deps.get_music: music,
             deps.get_calendar: calendar,
             deps.get_expenses: expenses,
+            deps.get_wall_clock: lambda: NOW,
             deps.get_known_uris: known,
             deps.get_reminder_store: self.reminders,
+            deps.get_memory_store: self.memories,
+            deps.get_scenes: self.scenes,
+            deps.get_lists: self.lists,
+            deps.get_server_speaker: self.speaker,
         }
         for dep, value in overrides.items():
             app.dependency_overrides[dep] = _provide(value)
@@ -146,12 +164,44 @@ NOW = datetime(2026, 10, 6, 12, 0, tzinfo=timezone(timedelta(hours=-3)))
         ("GET", "/music/search?q=a"),
         ("DELETE", "/agenda/evt-1"),
         ("GET", "/reminders"),
+        ("GET", "/scenes"),
+        ("GET", "/lists"),
+        ("POST", "/lists/compras/items"),
+        ("POST", "/lists/compras/items/i1/done"),
+        ("POST", "/scenes/x/run"),
         ("DELETE", "/reminders/abc"),
+        ("GET", "/memories"),
+        ("DELETE", "/memories/abc"),
         ("POST", "/confirm"),
+        ("GET", "/speaker"),
+        ("POST", "/speaker"),
     ],
 )
 def test_every_route_needs_the_token(method: str, url: str) -> None:
     assert Panel().client.request(method, P + url).status_code == 401
+
+
+@pytest.mark.unit
+def test_server_speaker_volume_needs_the_voice_client() -> None:
+    panel = Panel()
+    assert panel.get("/speaker").json() == {"linked": False, "volume": None}
+    assert panel.send("POST", "/speaker", {"volume": 80}).status_code == 503
+    sent: list[int] = []
+
+    async def link(volume: int) -> None:
+        sent.append(volume)
+
+    panel.speaker.attach(link)
+    done = panel.send("POST", "/speaker", {"volume": 80})
+    assert done.json() == {
+        "status": "done",
+        "message": "Volume do servidor em 80%.",
+        "pending_confirmation": None,
+    }
+    assert sent == [80]
+    assert panel.get("/speaker").json() == {"linked": True, "volume": 80}
+    for bad in ({"volume": 101}, {"volume": -1}, {}, {"volume": 50, "card": 1}):
+        assert panel.send("POST", "/speaker", bad).status_code == 422
 
 
 @pytest.mark.unit
@@ -449,3 +499,37 @@ def test_offline_device_is_a_clear_422_for_play_and_select() -> None:
         res = panel.send(method, url, body)
         assert res.status_code == 422
         assert "offline no Spotify" in res.json()["detail"]
+
+
+@pytest.mark.unit
+def test_memories_list_newest_first_and_delete() -> None:
+    panel = Panel()
+    asyncio.run(panel.memories.put(MemoryFact("a", "velho", NOW)))
+    asyncio.run(panel.memories.put(MemoryFact("b", "novo", NOW + timedelta(hours=1))))
+    listed = panel.get("/memories").json()["memories"]
+    assert [m["text"] for m in listed] == ["novo", "velho"]
+    assert set(listed[0]) == {"id", "text", "created_at"}
+    assert panel.send("DELETE", "/memories/b").status_code == 204
+    assert [m["id"] for m in panel.get("/memories").json()["memories"]] == ["a"]
+
+
+@pytest.mark.unit
+def test_deleting_an_unknown_memory_is_404() -> None:
+    assert Panel().send("DELETE", "/memories/nada").status_code == 404
+
+
+@pytest.mark.unit
+def test_scenes_list_and_run() -> None:
+    panel = Panel()
+    assert panel.get("/scenes").json() == {"scenes": []}
+    step = SceneStep("set_light", {"name": "x", "power": True})
+    asyncio.run(panel.scenes.put(Scene("cinema", (step,))))
+    assert panel.get("/scenes").json() == {"scenes": ["cinema"]}
+    body = panel.send("POST", "/scenes/Cinema/run").json()
+    assert body["message"] == "cena cinema: 1 ok"
+    assert panel.get("/lights").json()["lights"][0]["power"] is True
+
+
+@pytest.mark.unit
+def test_running_an_unknown_scene_is_422() -> None:
+    assert Panel().send("POST", "/scenes/nada/run").status_code == 422

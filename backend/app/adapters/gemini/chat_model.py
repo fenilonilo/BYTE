@@ -89,7 +89,7 @@ class GeminiChatModel(ChatModelPort):
         system = "\n\n".join(m.content for m in messages if m.role == "system")
         config = types.GenerateContentConfig(
             system_instruction=system or None,
-            tools=to_gemini_tools(tools),
+            tools=[*to_gemini_tools(tools)],  # genai widens the list type when mcp is installed
             thinking_config=self._thinking,
             # Required to mix Google Search with function calling.
             tool_config=types.ToolConfig(include_server_side_tool_invocations=True),

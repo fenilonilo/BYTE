@@ -25,6 +25,7 @@ from app.ports.documents import DocumentSourcePort
 from tests.fakes.chat_model import ScriptedChatModel
 from tests.fakes.clock import wall
 from tests.fakes.logger import RecordingLogger
+from tests.fakes.push import RecordingPush
 from tests.fakes.terminal import FakeTerminal
 
 if TYPE_CHECKING:
@@ -401,4 +402,27 @@ async def test_trusted_or_unknown_trust_starts(state: str | None) -> None:
     w = with_trust(state)
     await w.lynus.start("Byte", "t")
     assert w.lynus.view().phase is LynusPhase.BRIEFING
+    await w.close()
+
+
+@pytest.mark.unit
+async def test_finish_and_failure_push_a_one_line_status_to_the_phone() -> None:
+    w = World([tool("begin_work", brief="b"), tool("finish", summary="Feito,\ntestes verdes.")])
+    phone = RecordingPush()
+    w.lynus._phone = phone  # pyright: ignore[reportPrivateUsage]
+    await working(w)
+    await w.stop_hook("ok")
+    await until(lambda: w.lynus.view().phase is LynusPhase.DONE)
+    assert phone.sent == [("Lynus: Byte", "Feito, testes verdes.", "default")]
+    await w.close()
+
+
+@pytest.mark.unit
+async def test_stopped_by_the_owner_does_not_push() -> None:
+    w = World([tool("begin_work", brief="b")])
+    phone = RecordingPush()
+    w.lynus._phone = phone  # pyright: ignore[reportPrivateUsage]
+    await working(w)
+    await w.lynus.stop()
+    assert phone.sent == []
     await w.close()

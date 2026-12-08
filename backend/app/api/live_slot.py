@@ -3,6 +3,8 @@ from __future__ import annotations
 import contextlib
 from typing import TYPE_CHECKING
 
+from starlette.websockets import WebSocketDisconnect
+
 if TYPE_CHECKING:
     from fastapi import WebSocket
 
@@ -21,7 +23,9 @@ class LiveSlot:
     async def claim(self, websocket: WebSocket) -> None:
         previous, self._current = self._current, websocket
         if previous is not None:
-            with contextlib.suppress(RuntimeError):
+            # a client that vanished raises 1006 here; letting it escape kills the new
+            # connection before release, leaving a dead socket in the slot for good
+            with contextlib.suppress(RuntimeError, WebSocketDisconnect):
                 await previous.close(code=REPLACED_CLOSE_CODE)
 
     def release(self, websocket: WebSocket) -> None:

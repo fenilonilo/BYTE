@@ -9,7 +9,13 @@ from typing import TYPE_CHECKING
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 
 from app.api.auth import accept_authorized
-from app.api.deps import get_notify_slot, get_reminder_hub, get_settings, get_wall_clock
+from app.api.deps import (
+    get_notify_slot,
+    get_reminder_hub,
+    get_server_speaker,
+    get_settings,
+    get_wall_clock,
+)
 from app.application.reminder_hub import ReminderListener
 
 if TYPE_CHECKING:
@@ -18,6 +24,7 @@ if TYPE_CHECKING:
 
     from app.api.live_slot import LiveSlot
     from app.application.reminder_hub import ReminderHub
+    from app.application.server_speaker import ServerSpeaker
     from app.config import Settings
     from app.domain.reminders import Reminder
     from app.ports.logger import LoggerPort
@@ -40,39 +47,62 @@ class WebSocketListener(ReminderListener):
             await self._ws.send_bytes(audio)
 
 
-def _acked_id(text: str) -> str | None:
+def _field(text: str, kind: str, key: str) -> object:
+    """`key` of a JSON message whose type is `kind`; None for anything else."""
     try:
         message = json.loads(text)
     except ValueError:
         return None
-    if not isinstance(message, dict) or message.get("type") != "ack":  # pyright: ignore[reportUnknownMemberType]
+    if not isinstance(message, dict) or message.get("type") != kind:  # pyright: ignore[reportUnknownMemberType]
         return None
-    rid = message.get("id")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    return message.get(key)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+
+
+def _acked_id(text: str) -> str | None:
+    rid = _field(text, "ack", "id")
     return rid if isinstance(rid, str) and REMINDER_ID.match(rid) else None
+
+
+def reported_volume(text: str) -> int | None:
+    level = _field(text, "volume", "level")
+    return level if isinstance(level, int) and not isinstance(level, bool) else None
 
 
 @router.websocket("/ws/notifications")
 async def notifications(
     websocket: WebSocket,
+    *,
     settings: Settings = Depends(get_settings),
     hub: ReminderHub = Depends(get_reminder_hub),
     slot: LiveSlot = Depends(get_notify_slot),
     clock: Callable[[], datetime] = Depends(get_wall_clock),
+    speaker: ServerSpeaker = Depends(get_server_speaker),
 ) -> None:
     if not await accept_authorized(websocket, settings.api_token):
         return
     await slot.claim(websocket)
     listener = WebSocketListener(websocket)
     hub.attach(listener)
+
+    async def set_volume(level: int) -> None:
+        # a dead link drops it; the next client reports what the card holds
+        with contextlib.suppress(Exception):
+            await websocket.send_json({"type": "volume", "level": level})
+
+    speaker.attach(set_volume)
     try:
         await hub.tick(clock())  # the backlog goes out on connect, not 5 s later
         async for text in websocket.iter_text():
             rid = _acked_id(text)
             if rid is not None:
                 await hub.ack(rid)
+            level = reported_volume(text)
+            if level is not None:
+                speaker.reported(level)
     except WebSocketDisconnect:
         pass
     finally:
+        speaker.detach(set_volume)
         hub.detach(listener)
         slot.release(websocket)
 

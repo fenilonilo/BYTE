@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
 
+from app.adapters.memory.in_memory_memory_store import InMemoryMemoryStore
 from app.application.use_cases.process_chat_message import ProcessChatMessage
 from app.domain.entities import Message
-from app.domain.exceptions import AgentError
+from app.domain.exceptions import AgentError, MemoryNotFoundError
+from app.domain.memory import MemoryFact
 from app.domain.model import ModelMessage, ModelTurn
 from app.ports.chat_model import ChatModelPort
 from tests.fakes.clock import wall
@@ -194,3 +196,93 @@ async def test_system_prompt_names_the_projects() -> None:
     world = World([text_turn("oi")], projects=("FinFlow",))
     await world.chat.execute(CID, "oi", None)
     assert "Projetos: FinFlow." in world.model.calls[0][0][0].content
+
+
+class DownMemory(InMemoryMemoryStore):
+    async def all(self) -> tuple[MemoryFact, ...]:
+        raise MemoryNotFoundError("fora do ar")
+
+
+@pytest.mark.unit
+async def test_system_prompt_carries_the_memory_line_newest_first() -> None:
+    memory = InMemoryMemoryStore()
+    await memory.put(MemoryFact("a", "mãe se chama Ana", wall()))
+    await memory.put(MemoryFact("b", "prefere o ar em 23", wall() + timedelta(hours=1)))
+    world = World([text_turn("oi")], memory=memory)
+    await world.chat.execute(CID, "oi", None)
+    assert "Memória do dono: prefere o ar em 23; mãe se chama Ana" in (
+        world.model.calls[0][0][0].content
+    )
+
+
+@pytest.mark.unit
+async def test_system_prompt_has_no_memory_line_without_facts() -> None:
+    world = World([text_turn("oi")], memory=InMemoryMemoryStore())
+    await world.chat.execute(CID, "oi", None)
+    assert "Memória do dono" not in world.model.calls[0][0][0].content
+
+
+@pytest.mark.unit
+async def test_a_failing_memory_store_does_not_stop_the_chat() -> None:
+    world = World([text_turn("oi")], memory=DownMemory())
+    reply = await world.chat.execute(CID, "oi", None)
+    assert reply.message.content == "oi"
+    assert "Memória do dono" not in world.model.calls[0][0][0].content
+
+
+@pytest.mark.unit
+async def test_fast_path_runs_the_tool_without_the_model() -> None:
+    world = World([], fast_path=True)  # an empty script: any model call would raise
+
+    reply = await world.chat.execute(CID, "apaga a luz", None)
+
+    assert reply.message.content == "Pronto, luz apagada."
+    assert world.model.calls == []
+    assert "chat.fast_path" in world.log.names()
+    stored = await world.store.recent(CID, 20)
+    assert [(m.role, m.content) for m in stored] == [
+        ("user", "apaga a luz"),
+        ("assistant", "Pronto, luz apagada."),
+    ]
+
+
+@pytest.mark.unit
+async def test_fast_path_reports_a_tool_failure() -> None:
+    world = World([], fast_path=True)
+
+    reply = await world.chat.execute(CID, "volume 30", "music")
+
+    assert world.model.calls == []
+    assert reply.message.content.startswith(("Pronto", "Não consegui"))
+
+
+@pytest.mark.unit
+async def test_fast_path_off_by_default_falls_back_to_the_model() -> None:
+    world = World([text_turn("ok")])
+    await world.chat.execute(CID, "apaga a luz", None)
+    assert len(world.model.calls) == 1
+
+
+@pytest.mark.unit
+async def test_fast_path_skips_unregistered_tool() -> None:
+    world = World([text_turn("Bom dia!")], fast_path=True)  # no briefing registered
+    reply = await world.chat.execute(CID, "bom dia", None)
+    assert reply.message.content == "Bom dia!"
+    assert len(world.model.calls) == 1
+
+
+@pytest.mark.unit
+async def test_fast_path_respects_the_segment() -> None:
+    world = World([text_turn("ok")], fast_path=True)
+    await world.chat.execute(CID, "apaga a luz", "finance")
+    assert len(world.model.calls) == 1
+
+
+@pytest.mark.unit
+async def test_pending_confirmation_disables_the_fast_path() -> None:
+    world = World([text_turn("Confirma?")], fast_path=True)
+    world.pending.create(CID, "delete_event", "{}", "Apagar X", "k")
+
+    await world.chat.execute(CID, "apaga a luz", None)
+
+    assert len(world.model.calls) == 1

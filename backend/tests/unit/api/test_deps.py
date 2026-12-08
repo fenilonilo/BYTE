@@ -1,21 +1,26 @@
 from __future__ import annotations
 
 import sys
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import pytest
 
+from app.adapters.finflow.finflow_finance import FinFlowFinance
 from app.adapters.gemini.chat_model import GeminiChatModel
 from app.adapters.gemini.live_session import GeminiLiveSessionAdapter
 from app.adapters.memory.in_memory_climate import InMemoryClimate
+from app.adapters.memory.in_memory_expenses import InMemoryExpenses
 from app.adapters.memory.in_memory_knowledge import InMemoryKnowledge
 from app.adapters.memory.in_memory_light import InMemoryLight
 from app.adapters.memory.in_memory_music import InMemoryMusic
+from app.adapters.memory.unavailable import UnavailableChatModel, UnavailableLive
 from app.adapters.openai.live_session import OpenAILiveSessionAdapter
 from app.adapters.spotify.spotify_music import SpotifyMusic
 from app.adapters.thinq.thinq_climate import ThinQClimate
 from app.adapters.tuya.tuya_light import TuyaLight
 from app.api import deps
+from app.domain.finance import Bill
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -83,6 +88,40 @@ def test_the_tool_registry_uses_whatever_adapters_were_selected(
 
 
 @pytest.mark.unit
+def test_money_goes_through_finflow_only_when_url_and_token_are_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("BYTE_FINFLOW_MCP_URL", "http://mcp:8001/mcp")
+    assert isinstance(deps.get_expenses(), InMemoryExpenses)
+    deps.get_settings.cache_clear()
+    deps.get_expenses.cache_clear()
+    monkeypatch.setenv("BYTE_FINFLOW_MCP_TOKEN", "f" * 32)
+    assert isinstance(deps.get_expenses(), FinFlowFinance)
+
+
+@pytest.mark.unit
+def test_a_missing_mcp_extra_falls_back_to_memory_instead_of_failing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("BYTE_FINFLOW_MCP_URL", "http://mcp:8001/mcp")
+    monkeypatch.setenv("BYTE_FINFLOW_MCP_TOKEN", "f" * 32)
+    monkeypatch.setitem(sys.modules, "app.adapters.finflow.client", None)
+    assert isinstance(deps.get_expenses(), InMemoryExpenses)
+
+
+@pytest.mark.unit
+async def test_the_briefing_names_bills_due_in_the_next_three_days() -> None:
+    today = deps.get_wall_clock()().date()
+    ledger = deps.get_expenses()
+    assert isinstance(ledger, InMemoryExpenses)
+    ledger.add_bill(Bill("1", "Unimed", 38000, today + timedelta(days=2)))
+    ledger.add_bill(Bill("2", "Longe", 100, today + timedelta(days=9)))
+    text = await deps.get_briefing().compose()
+    assert "Contas a vencer: Unimed, 380 reais" in text
+    assert "Longe" not in text
+
+
+@pytest.mark.unit
 def test_live_provider_picks_the_adapter(monkeypatch: pytest.MonkeyPatch) -> None:
     assert isinstance(deps.get_live_port(), OpenAILiveSessionAdapter)
     deps.get_settings.cache_clear()
@@ -132,10 +171,7 @@ def test_the_routine_is_indexed_and_searchable_without_projects() -> None:
 
 @pytest.mark.unit
 def test_no_embedder_means_no_routine(monkeypatch: pytest.MonkeyPatch) -> None:
-    def missing() -> None:
-        raise deps.ConfigError("no fastembed")
-
-    monkeypatch.setattr(deps, "get_embedder", missing)
+    monkeypatch.setattr(deps, "get_embedder", lambda: None)
     assert deps.routine_indexed() is False
     assert "search_routine" not in {t.spec.name for t in deps.get_tools().values()}
 
@@ -198,3 +234,49 @@ def test_notion_copy_is_written_whole(tmp_path: Path) -> None:
     deps._save_atomically(target)("# Notion\n")
     assert target.read_text(encoding="utf-8") == "# Notion\n"
     assert not target.with_suffix(".tmp").exists()
+
+
+@pytest.mark.unit
+def test_health_tools_need_the_url_and_the_password(monkeypatch: pytest.MonkeyPatch) -> None:
+    def names() -> set[str]:
+        for cached in (deps.get_settings, deps.get_health, deps.get_tools):
+            cached.cache_clear()
+        return {t.spec.name for t in deps.get_tools().values()}
+
+    assert deps.get_health() is None
+    assert "health_exam" not in names()
+    monkeypatch.setenv("BYTE_SAUDE_URL", "http://saude:8100")
+    assert "health_exam" not in names()  # no password yet
+    monkeypatch.setenv("BYTE_SAUDE_PASSWORD", "pw")
+    assert {"health_exam", "health_alerts"} <= names()
+
+
+@pytest.mark.unit
+def test_a_missing_extra_degrades_the_device_and_is_recorded(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("BYTE_TUYA_LIGHTS", LAMP)
+    monkeypatch.setitem(sys.modules, "app.adapters.tuya.tuya_light", None)  # import fails
+    assert isinstance(deps.get_light(), InMemoryLight)
+    assert [(i.feature, i.reason) for i in deps.get_runtime_issues()] == [
+        ("lights", "indisponível (ModuleNotFoundError)")
+    ]
+
+
+@pytest.mark.unit
+def test_a_missing_embed_extra_means_no_embedder_not_a_crash(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(sys.modules, "app.adapters.fastembed.embedder", None)
+    assert deps.get_embedder() is None
+    assert deps.get_indexer() is None
+    assert [i.feature for i in deps.get_runtime_issues()] == ["embeddings"]
+
+
+@pytest.mark.unit
+def test_missing_provider_key_gives_models_that_fail_politely(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("BYTE_OPENAI_API_KEY")
+    assert isinstance(deps.get_chat_model(), UnavailableChatModel)
+    assert isinstance(deps.get_live_port(), UnavailableLive)

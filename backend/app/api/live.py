@@ -18,6 +18,7 @@ from app.api.deps import (
 )
 from app.api.live_transport import WebSocketTransport
 from app.api.schemas import LiveStartSchema
+from app.config import provider_problem
 from app.domain.exceptions import LiveSessionError
 
 if TYPE_CHECKING:
@@ -67,6 +68,10 @@ async def live(
     log: LoggerPort = Depends(get_logger),
 ) -> None:
     if not await accept_authorized(websocket, settings.api_token):
+        return
+    if (problem := provider_problem(settings, settings.live_provider)) is not None:
+        await websocket.send_json({"type": "error", "code": "model_unavailable", "detail": problem})
+        await websocket.close(code=status.WS_1011_INTERNAL_ERROR, reason=problem)
         return
     start = await _read_start(websocket, runner)
     if start is None:

@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import datetime as dt  # noqa: TC003 - FastAPI reads the query annotation at runtime
 import json
+from collections.abc import Awaitable, Callable  # noqa: TC003 - FastAPI resolves the annotation
 from typing import TYPE_CHECKING, Annotated
 from uuid import uuid4
 
@@ -10,21 +11,36 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 
 from app.api.auth import require_token
 from app.api.deps import (
+    get_action_store,
+    get_briefing,
     get_calendar,
     get_climate,
     get_expenses,
+    get_health,
+    get_host_status,
     get_known_uris,
     get_light,
+    get_lists,
+    get_memory_store,
     get_music,
     get_pending,
     get_reminder_store,
     get_runner,
+    get_scenes,
+    get_server_speaker,
     get_settings,
+    get_wall_clock,
     get_weather,
     get_weather_display,
+    get_weekly_report,
 )
 from app.api.schemas import (
     ActionSchema,
+    BillSchema,
+    BillsSchema,
+    BriefingSchema,
+    CardSchema,
+    CardsSchema,
     ClimatePatchSchema,
     ClimateSchema,
     ClimatesSchema,
@@ -32,12 +48,18 @@ from app.api.schemas import (
     ConfirmSchema,
     EventCreateSchema,
     EventsSchema,
+    ExamAlertSchema,
+    ExamAlertsSchema,
     ExpenseCreateSchema,
     ExpenseSchema,
     ExpensesSchema,
+    FinanceSummarySchema,
     LightPatchSchema,
     LightSchema,
     LightsSchema,
+    ListItemsCreateSchema,
+    ListsSchema,
+    MemoriesSchema,
     MusicControlSchema,
     MusicDeviceSelectSchema,
     MusicDevicesSchema,
@@ -48,33 +70,51 @@ from app.api.schemas import (
     PlaceSchema,
     ReminderCreateSchema,
     RemindersSchema,
+    ScenesSchema,
+    ScheduledActionsSchema,
+    ServerSchema,
+    SpeakerSchema,
+    SpeakerVolumeSchema,
     StateSchema,
     WeatherForecastSchema,
     WeatherSchema,
 )
+from app.application.briefing import Briefing  # noqa: TC001
 from app.application.pending_actions import NOTHING_PENDING, PendingActionStore
+from app.application.server_speaker import ServerSpeaker
+from app.application.server_status import server_report
 from app.application.tool_runner import CONFIRM_ACTION, UNKNOWN_STATE, ToolRunner
+from app.application.tools.lists import resolve_list
 
 # FastAPI resolves these annotations at runtime, so they are real imports.
 from app.application.tools.music import KnownUris  # noqa: TC001
 from app.application.weather_display import WeatherDisplay
+from app.application.weekly_report import WeeklyReport  # noqa: TC001
 from app.config import Settings  # noqa: TC001
 from app.domain.climate import ClimateMode, FanSpeed
 from app.domain.exceptions import (
     DomainError,
     EventNotFoundError,
+    MemoryNotFoundError,
     MusicOfflineError,
+    ToolArgumentError,
     UnknownMusicDeviceError,
 )
 from app.domain.light import LightMode
 from app.domain.music import MediaKind
 from app.domain.tools import ToolCall
+from app.ports.actions import ActionStorePort  # noqa: TC001
 from app.ports.calendar import CalendarPort  # noqa: TC001
 from app.ports.climate import ClimatePort  # noqa: TC001
-from app.ports.expenses import ExpensesPort  # noqa: TC001
+from app.ports.expenses import ExpensesPort
+from app.ports.health import HealthPort  # noqa: TC001
+from app.ports.host_status import HostStatusPort  # noqa: TC001
 from app.ports.light import LightPort  # noqa: TC001
+from app.ports.lists import TaskListsPort  # noqa: TC001
+from app.ports.memory import MemoryStorePort  # noqa: TC001
 from app.ports.music import MusicPort  # noqa: TC001
 from app.ports.reminders import ReminderStorePort  # noqa: TC001
+from app.ports.scenes import ScenesPort  # noqa: TC001
 from app.ports.weather import WeatherPort
 
 if TYPE_CHECKING:
@@ -358,12 +398,87 @@ async def add_expense(body: ExpenseCreateSchema, runner: Runner, pending: Pendin
     return await _act(runner, pending, "add_expense", _args(body))
 
 
+Expenses = Annotated[ExpensesPort, Depends(get_expenses)]
+Year = Annotated[int, Query(ge=2000, le=2100)]
+Month = Annotated[int, Query(ge=1, le=12)]
+
+
+async def _finance[T](work: Awaitable[T]) -> T:
+    try:
+        return await work
+    except DomainError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail="Finanças indisponíveis") from exc
+
+
+@router.get("/finance/summary", response_model=FinanceSummarySchema)
+async def finance_summary(expenses: Expenses, year: Year, month: Month) -> FinanceSummarySchema:
+    found = await _finance(expenses.summary(year, month))
+    return FinanceSummarySchema.model_validate(found, from_attributes=True)
+
+
+@router.get("/finance/bills", response_model=BillsSchema)
+async def finance_bills(expenses: Expenses, year: Year, month: Month) -> BillsSchema:
+    found = await _finance(expenses.bills(year, month))
+    return BillsSchema(bills=[BillSchema.model_validate(b, from_attributes=True) for b in found])
+
+
+@router.post("/finance/bills/{bill_id}/pay", response_model=ActionSchema)
+async def pay_bill(
+    bill_id: Name,
+    runner: Runner,
+    pending: Pending,
+    expenses: Expenses,
+    clock: Annotated[Callable[[], dt.datetime], Depends(get_wall_clock)],
+) -> ActionSchema:
+    today = clock().date()
+    unpaid = await _finance(expenses.bills(today.year, today.month))
+    bill = next((b for b in unpaid if b.id == bill_id), None)
+    if bill is None:
+        pending.drop(PANEL)
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Conta não está pendente")
+    args: dict[str, object] = {"bill_id": bill.id, "description": bill.description}
+    return await _act(runner, pending, "pay_bill", args)
+
+
+@router.get("/finance/cards", response_model=CardsSchema)
+async def finance_cards(expenses: Expenses, year: Year, month: Month) -> CardsSchema:
+    found = await _finance(expenses.cards(year, month))
+    return CardsSchema(cards=[CardSchema.model_validate(c, from_attributes=True) for c in found])
+
+
+@router.get("/health-exams/alerts", response_model=ExamAlertsSchema)
+async def exam_alerts(
+    health: Annotated[HealthPort | None, Depends(get_health)],
+) -> ExamAlertsSchema:
+    if health is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Saúde não configurada")
+    try:
+        results = await health.summary()
+    except DomainError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail="Saúde indisponível") from exc
+    return ExamAlertsSchema(
+        items=[
+            ExamAlertSchema(
+                name=r.name,
+                value=r.value,
+                unit=r.unit,
+                ref_min=r.ref_min,
+                ref_max=r.ref_max,
+                day=r.day,
+                flag=r.flag.value,
+            )
+            for r in results
+            if r.out_of_range
+        ]
+    )
+
+
 @router.get("/reminders", response_model=RemindersSchema)
 async def list_reminders(
     store: Annotated[ReminderStorePort, Depends(get_reminder_store)],
 ) -> RemindersSchema:
-    # calendar warnings are derived from the agenda, which the panel already shows
-    reminders = [r for r in await store.all() if not r.is_calendar]
+    # calendar warnings and the briefing are derived by code; the panel shows the agenda
+    reminders = [r for r in await store.all() if r.is_owned]
     return RemindersSchema.model_validate({"reminders": reminders})
 
 
@@ -377,6 +492,120 @@ async def create_reminder(
 @router.delete("/reminders/{reminder_id}", response_model=ActionSchema)
 async def cancel_reminder(reminder_id: Name, runner: Runner, pending: Pending) -> ActionSchema:
     return await _act(runner, pending, "cancel_reminder", {"id": reminder_id})
+
+
+@router.get("/actions", response_model=ScheduledActionsSchema)
+async def list_actions(
+    store: Annotated[ActionStorePort, Depends(get_action_store)],
+) -> ScheduledActionsSchema:
+    return ScheduledActionsSchema.model_validate({"actions": await store.all()})
+
+
+@router.delete("/actions/{action_id}", response_model=ActionSchema)
+async def cancel_action(action_id: Name, runner: Runner, pending: Pending) -> ActionSchema:
+    return await _act(runner, pending, "cancel_scheduled_action", {"id": action_id})
+
+
+@router.get("/weekly-report", response_model=BriefingSchema)
+async def weekly_report(
+    report: Annotated[WeeklyReport, Depends(get_weekly_report)],
+) -> BriefingSchema:
+    return BriefingSchema(text=await report.compose())
+
+
+@router.get("/briefing", response_model=BriefingSchema)
+async def daily_briefing(
+    briefing: Annotated[Briefing, Depends(get_briefing)],
+) -> BriefingSchema:
+    return BriefingSchema(text=await briefing.compose())
+
+
+@router.get("/server", response_model=ServerSchema)
+async def server_status(
+    port: Annotated[HostStatusPort | None, Depends(get_host_status)],
+    clock: Annotated[Callable[[], dt.datetime], Depends(get_wall_clock)],
+) -> ServerSchema:
+    if port is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Server status is not configured")
+    report = await server_report(port, clock())
+    return ServerSchema(ok=report.ok, summary=report.summary, problems=list(report.problems))
+
+
+Speaker = Annotated[ServerSpeaker, Depends(get_server_speaker)]
+
+
+@router.get("/speaker", response_model=SpeakerSchema)
+async def speaker_volume(speaker: Speaker) -> SpeakerSchema:
+    return SpeakerSchema(linked=speaker.linked, volume=speaker.volume)
+
+
+@router.post("/speaker", response_model=ActionSchema)
+async def set_speaker_volume(body: SpeakerVolumeSchema, speaker: Speaker) -> ActionSchema:
+    if not await speaker.set(body.volume):
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "O cliente de voz do servidor está desligado."
+        )
+    return ActionSchema(status="done", message=f"Volume do servidor em {body.volume}%.")
+
+
+@router.get("/lists", response_model=ListsSchema)
+async def list_lists(lists: Annotated[TaskListsPort, Depends(get_lists)]) -> ListsSchema:
+    titles = await lists.lists()
+    rows = await asyncio.gather(*(lists.items(t) for t in titles))
+    return ListsSchema.model_validate(
+        {"lists": [{"title": t, "items": items} for t, items in zip(titles, rows, strict=True)]}
+    )
+
+
+@router.post("/lists/{title}/items", response_model=ActionSchema)
+async def add_list_items(
+    title: Name, body: ListItemsCreateSchema, runner: Runner, pending: Pending
+) -> ActionSchema:
+    return await _act(runner, pending, "add_to_list", {"list": title, "items": body.items})
+
+
+@router.post("/lists/{title}/items/{item_id}/done", response_model=ActionSchema)
+async def check_list_item(
+    title: Name, item_id: str, lists: Annotated[TaskListsPort, Depends(get_lists)]
+) -> ActionSchema:
+    try:
+        exact = await resolve_list(lists, title)
+    except ToolArgumentError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    if all(i.id != item_id for i in await lists.items(exact)):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="item desconhecido")
+    await lists.complete(exact, item_id)
+    return ActionSchema(status="done", message=f"{exact}: riscado")
+
+
+@router.get("/memories", response_model=MemoriesSchema)
+async def list_memories(
+    store: Annotated[MemoryStorePort, Depends(get_memory_store)],
+) -> MemoriesSchema:
+    facts = sorted(await store.all(), key=lambda f: f.created_at, reverse=True)
+    return MemoriesSchema.model_validate({"memories": facts})
+
+
+@router.delete("/memories/{memory_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_memory(
+    memory_id: Name, store: Annotated[MemoryStorePort, Depends(get_memory_store)]
+) -> None:
+    try:
+        await store.remove(memory_id)
+    except MemoryNotFoundError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown memory") from exc
+
+
+@router.get("/scenes", response_model=ScenesSchema)
+async def list_scenes(
+    scenes: Annotated[ScenesPort, Depends(get_scenes)],
+) -> ScenesSchema:
+    return ScenesSchema(scenes=[s.name for s in await scenes.all()])
+
+
+@router.post("/scenes/{name}/run", response_model=ActionSchema)
+async def run_scene(name: Name, runner: Runner, pending: Pending) -> ActionSchema:
+    return await _act(runner, pending, "run_scene", {"name": name})
 
 
 @router.post("/confirm", response_model=ActionSchema)

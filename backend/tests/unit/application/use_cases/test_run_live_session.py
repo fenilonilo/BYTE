@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from app.adapters.memory.in_memory_memory_store import InMemoryMemoryStore
 from app.application.tool import Tool
 from app.application.tools.args import object_schema
 from app.application.use_cases.run_live_session import LiveLimits
@@ -19,7 +20,9 @@ from app.domain.live import (
     UserSpeechStarted,
     UserTranscript,
 )
+from app.domain.memory import MemoryFact
 from app.domain.tools import ToolCall, ToolSpec
+from tests.fakes.clock import wall
 from tests.fakes.events import events_on_day, seed_event
 from tests.fakes.live import LiveWorld, eventually
 
@@ -423,4 +426,15 @@ async def test_speech_after_the_reply_played_does_not_interrupt() -> None:
     user_says(world, "e amanhã?")
     await eventually(lambda: bool(world.transport.sent("transcript")))
     assert not world.transport.sent("interrupt")
+    await finish(world, task)
+
+
+@pytest.mark.unit
+async def test_instructions_carry_the_memory_line() -> None:
+    memory = InMemoryMemoryStore()
+    await memory.put(MemoryFact("a", "prefere o ar em 23", wall()))
+    world = LiveWorld(memory=memory)
+    task = await start_and_wait_ready(world)
+    assert world.adapter.opened_with is not None
+    assert "Memória do dono: prefere o ar em 23" in world.adapter.opened_with[0]
     await finish(world, task)

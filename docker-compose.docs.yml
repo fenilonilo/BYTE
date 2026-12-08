@@ -1,0 +1,14 @@
+# Opt-in: lets Byte queue documents for Claude Code on the host (Spec 9, deploy/docs-worker).
+# Install the worker first (sudo bash deploy/docs-worker/install-docs-worker.sh), then in .env:
+#   BYTE_DOCS_GID=<gid of the byte-docs group, printed by the installer>
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.docs.yml
+# Only /srv/byte-docs is mounted; the Claude login and the worker stay on the host.
+services:
+  api:
+    # the container user joins byte-docs: the shared folder is 2770, group byte-docs
+    group_add:
+      - "${BYTE_DOCS_GID:?}"
+    volumes:
+      - /srv/byte-docs:/docs
+    environment:
+      BYTE_DOCS_DIR: /docs

@@ -1,0 +1,15 @@
+# Byte panel on this PC (never on the server). Once, from this folder:
+#   docker compose up -d --build
+# It then starts with Docker (Docker Desktop: Settings > General > "Start when you sign in").
+# Open http://localhost:5500 — localhost keeps the microphone allowed.
+services:
+  panel:
+    build: .
+    image: byte-panel
+    ports:
+      - "127.0.0.1:5500:80"  # this PC only
+    environment:
+      # The API: Tailscale (public certificate, works away from home). At home without
+      # Tailscale use https://192.168.0.44 (needs Caddy's root certificate trusted).
+      BYTE_SERVER: ${BYTE_SERVER:-https://server.tail000a86.ts.net}
+    restart: unless-stopped

@@ -48,6 +48,27 @@ async function request(method, path, body) {
   return res.json;
 }
 
+// Raw bytes (HTML or PDF) with the bearer; renews once on 401 like `request`.
+async function fetchBlob(path) {
+  if (MOCK) {
+    const res = await mockRoute('GET', path);
+    if (res.status >= 400) throw new ApiError(res.status, `Erro ${res.status}`);
+    return new Blob([res.json.body], { type: res.json.type });
+  }
+  if (!session.access() && session.signedIn()) await session.renew();
+  const get = async () => {
+    try {
+      return await fetch(apiUrl(path), { headers: { Authorization: `Bearer ${session.access() || ''}` } });
+    } catch {
+      throw new ApiError(0, 'Sem conexão com o servidor.');
+    }
+  };
+  let res = await get();
+  if (res.status === 401 && await session.renew()) res = await get();
+  if (!res.ok) throw new ApiError(res.status, `Erro ${res.status}`);
+  return res.blob();
+}
+
 async function send(method, path, body, bearer = session.access()) {
   const headers = { Authorization: `Bearer ${bearer || ''}` };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -88,6 +109,8 @@ export const api = {
   state: () => request('GET', '/state'),
   lights: () => request('GET', '/lights'),
   setLight: (name, change) => request('PATCH', `/lights/${seg(name)}`, change),
+  scenes: () => request('GET', '/scenes'),
+  runScene: (name) => request('POST', `/scenes/${seg(name)}/run`),
   climates: () => request('GET', '/climate'),
   setClimate: (name, change) => request('PATCH', `/climate/${seg(name)}`, change),
   music: () => request('GET', '/music/state'),
@@ -101,9 +124,23 @@ export const api = {
   createEvent: (event) => request('POST', '/agenda', event),
   deleteEvent: (id) => request('DELETE', `/agenda/${seg(id)}`),
   expenses: (year, month) => request('GET', '/finance/expenses' + q({ year, month })),
+  financeSummary: (year, month) => request('GET', '/finance/summary' + q({ year, month })),
+  bills: (year, month) => request('GET', '/finance/bills' + q({ year, month })),
+  payBill: (id) => request('POST', `/finance/bills/${seg(id)}/pay`),
+  cards: (year, month) => request('GET', '/finance/cards' + q({ year, month })),
+  examAlerts: () => request('GET', '/health-exams/alerts'),
+  weeklyReport: () => request('GET', '/weekly-report'),
   addExpense: (expense) => request('POST', '/finance/expenses', expense),
   weather: () => request('GET', '/weather'),
   weatherHome: () => request('DELETE', '/weather/display'),
+  briefing: () => request('GET', '/briefing'),
+  server: () => request('GET', '/server'),
+  speaker: () => request('GET', '/speaker'),
+  setSpeaker: (volume) => request('POST', '/speaker', { volume }),
+  diagnostics: (refresh = false) => request('GET', '/diagnostics' + (refresh ? '?refresh=1' : '')),
+  today: () => request('GET', '/today'),
+  setTaskStatus: (id, status) => request('POST', `/today/tasks/${seg(id)}/status`, { status }),
+  dayCard: (front) => request('GET', '/today/card' + q({ front })),
   reminders: () => request('GET', '/reminders'),
   createReminder: (reminder) => request('POST', '/reminders', reminder),
   cancelReminder: (id) => request('DELETE', `/reminders/${seg(id)}`),
@@ -115,6 +152,24 @@ export const api = {
   moveCamera: (name, move) => request('POST', `/cameras/${seg(name)}/move`, move),
   stopCamera: (name) => request('POST', `/cameras/${seg(name)}/stop`),
   snapshotCamera: (name) => request('POST', `/cameras/${seg(name)}/snapshot`),
+  lists: () => request('GET', '/lists'),
+  addToList: (title, items) => request('POST', `/lists/${seg(title)}/items`, { items }),
+  checkItem: (title, id) => request('POST', `/lists/${seg(title)}/items/${seg(id)}/done`),
+  actions: () => request('GET', '/actions'),
+  cancelAction: (id) => request('DELETE', `/actions/${seg(id)}`),
+  memories: () => request('GET', '/memories'),
+  // 204 has no body: runAction wants an Action
+  forgetMemory: async (id) => {
+    await request('DELETE', `/memories/${seg(id)}`);
+    return { status: 'done', message: 'Esquecido.', pending_confirmation: null };
+  },
+  documents: () => request('GET', '/documents'),
+  // 204 has no body: runAction wants an Action
+  deleteDocument: async (id) => {
+    await request('DELETE', `/documents/${seg(id)}`);
+    return { status: 'done', message: 'Documento apagado.', pending_confirmation: null };
+  },
+  documentFile: (id, kind) => fetchBlob(`/documents/${seg(id)}/${kind === 'pdf' ? 'pdf' : 'html'}`),
   confirm: (approve) => request('POST', '/confirm', { approve }),
   lynus: () => request('GET', '/lynus'),
   lynusSay: (content) => request('POST', '/lynus/messages', { content }),
@@ -148,6 +203,7 @@ const tz = () => {
 const inMinutes = (m) => new Date(Date.now() + m * 60_000).toISOString();
 
 const db = {
+  lists: [{ title: 'compras', items: [{ id: 'i1', title: 'leite' }] }, { title: 'tarefas', items: [] }],
   lights: [
     { name: 'Sala', power: true, mode: 'white', brightness: 72, color_temperature: 28,
       color: { hue: 0, saturation: 0, brightness: 72 }, timer_seconds: 0, do_not_disturb: false },
@@ -192,6 +248,10 @@ const db = {
     { id: 'evt_c904', title: 'Futsal com o pessoal', start: `${today()}T19:15:00${tz()}`, duration_minutes: 90 },
     { id: 'evt_d55e', title: 'Pagar IPVA', start: `${ymd(1)}T10:00:00${tz()}`, duration_minutes: 15 },
   ],
+  bills: [
+    { id: 'bill-unimed', description: 'Unimed', amount_cents: 38000, due: ymd(5) },
+    { id: 'bill-net', description: 'Internet fibra', amount_cents: 11999, due: ymd(2) },
+  ],
   expenses: [
     { amount_cents: 31247, category: 'mercado', description: 'Compra do mês, Pão de Açúcar', date: monthDay(1) },
     { amount_cents: 18690, category: 'contas', description: 'Conta de luz', date: monthDay(2) },
@@ -204,6 +264,24 @@ const db = {
     { id: 'a1b2c3', text: 'Tomar o remédio', at: inMinutes(1.5), kind: 'lembrete' },
     { id: '9f8e7d', text: 'Tirar a roupa da máquina', at: inMinutes(38), kind: 'lembrete' },
     { id: 'd4e5f6', text: 'Acordar', at: `${ymd(1)}T07:00:00${tz()}`, kind: 'alarme' },
+  ],
+  tasks: [
+    { id: 'page-1', time: '07:30', title: 'Corrida C1', detail: '10 min caminhando', status: 'Planejada' },
+    { id: 'page-2', time: '19:00', title: 'Go: Dia 7, contapalavras', detail: '1 teste passando', status: 'Planejada' },
+    { id: 'page-3', time: null, title: 'Ler 10 páginas', detail: null, status: 'Mínima' },
+  ],
+  actions: [
+    { id: 'c7d8e9', tool: 'set_light', label: 'desligar luz da sala', at: inMinutes(25), repeat: 'none' },
+    { id: 'f0a1b2', tool: 'set_light', label: 'ligar luz do quarto', at: `${ymd(1)}T06:50:00${tz()}`, repeat: 'weekdays' },
+  ],
+  memories: [
+    { id: 'm1a2b3', text: 'prefere o ar em 23', created_at: new Date().toISOString() },
+    { id: 'm4c5d6', text: 'academia é segunda, quarta e sexta', created_at: new Date(Date.now() - 864e5).toISOString() },
+  ],
+  documents: [
+    { id: 'a1b2c3d4e5f6', title: 'História do Brasil', status: 'ready', created: new Date().toISOString(), reason: '', has_pdf: true },
+    { id: '0123456789ab', title: 'Comparativo de roteadores', status: 'working', created: new Date(Date.now() - 6e4).toISOString(), reason: '', has_pdf: false },
+    { id: 'fedcba987654', title: 'Resumo do artigo', status: 'failed', created: new Date(Date.now() - 36e5).toISOString(), reason: 'tempo esgotado', has_pdf: false },
   ],
   // `?mock=1&wx=away` previews another city on the panel; `wx=rain` makes it rain at home.
   wxAway: new URLSearchParams(location.search).get('wx') === 'away',
@@ -299,6 +377,50 @@ async function mockRoute(method, path, body) {
   if (head === 'cameras' && sub === 'live') return method === 'GET' ? ok({ live: null }) : ok(null);
   if (method === 'POST' && head === 'cameras') return ok({ message: `Foto pedida: ${sub}.` });
   if (method === 'GET' && head === 'cameras') return ok({ cameras: MOCK_CAMERAS });
+  if (head === 'diagnostics') {
+    const items = [
+      ['model', 'Modelo (chat e voz)', 'Núcleo', 'ok', 'chat openai, voz openai', ''],
+      ['lights', 'Luzes (Tuya)', 'Casa', 'degraded', '1 de 2 lâmpada(s) sem resposta', 'BYTE_TUYA_LIGHTS'],
+      ['notion', 'Notion', 'Agenda', 'error', 'credencial recusada (401)', 'BYTE_NOTION_TOKEN, BYTE_NOTION_ROUTINE_PAGE, BYTE_NOTION_TASKS_DB'],
+      ['health', 'Saúde', 'Dados', 'error', 'falta BYTE_SAUDE_PASSWORD', 'docs/jarvis/saude.md; BYTE_SAUDE_URL, BYTE_SAUDE_PASSWORD'],
+      ['weather', 'Clima (Open-Meteo)', 'Dados', 'ok', '', ''],
+      ['finance', 'FinFlow', 'Dados', 'off', 'não configurado', 'docs/jarvis/finflow.md'],
+      ['push', 'Notificação no celular (ntfy)', 'Núcleo', 'off', 'não configurado', 'docs/jarvis/ntfy.md; BYTE_NTFY_URL'],
+    ].map(([key, label, area, status, reason, hint]) => ({ key, label, area, status, reason, hint }));
+    return ok({ checked_at: new Date().toISOString(), ok: false, items });
+  }
+  if (head === 'speaker') {
+    if (method === 'POST') db.speaker = body.volume;
+    return method === 'POST'
+      ? ok({ status: 'done', message: `Volume do servidor em ${body.volume}%.` })
+      : ok({ linked: true, volume: db.speaker ?? 70 });
+  }
+  if (head === 'server') return ok({ ok: true, summary: 'Servidor ok: 12 containers rodando, disco 41%, memória 63%, backup de hoje 03:30.', problems: [] });
+  if (head === 'today') {
+    if (sub === 'card') {
+      const front = params.get('front');
+      if (!['go', 'corrida'].includes(front)) return fail(422, 'front inválido');
+      return ok({ front, text: front === 'go' ? 'Dia 7. Contapalavras. Mínimo: um teste passando.' : 'Semana 2. Trote de 1 minuto, caminhada de 2, repita 6 vezes.' });
+    }
+    if (method === 'POST') {
+      const task = db.tasks.find((t) => t.id === parts[2]);
+      if (!task) return fail(502, 'Notion indisponível');
+      task.status = body.status;
+      return { status: 204, json: null };
+    }
+    const at = (iso) => new Date(iso).toTimeString().slice(0, 5);
+    const day = (iso) => iso.startsWith(today());
+    const items = [
+      ...db.events.filter((e) => day(e.start)).map((e) => ({ time: at(e.start), kind: 'event', title: e.title, detail: `${e.duration_minutes} min`, status: null, id: e.id })),
+      ...db.tasks.map((t) => ({ ...t, kind: 'task' })),
+      ...db.reminders.filter((r) => day(r.at)).map((r) => ({ time: at(r.at), kind: r.kind === 'alarme' ? 'alarm' : 'reminder', title: r.text, detail: null, status: null, id: r.id })),
+      ...db.actions.filter((a) => day(a.at)).map((a) => ({ time: at(a.at), kind: 'action', title: a.label, detail: null, status: null, id: a.id })),
+      { time: '18:55', kind: 'alert', title: 'Bloco de Go', detail: null, status: null, id: 'go' },
+      { time: null, kind: 'bill', title: 'Conta de luz', detail: 'R$ 186,90', status: 'A pagar', id: 'bill-1' },
+    ];
+    return ok({ date: today(), items: items.sort((a, b) => (a.time ? 1 : 0) - (b.time ? 1 : 0) || (a.time || '').localeCompare(b.time || '')), unavailable: [] });
+  }
+  if (head === 'briefing') return ok({ text: 'Bom dia. Hoje é quinta-feira, 4 de dezembro. Nenhum compromisso na agenda.' });
   if (head === 'weather') {
     if (method === 'DELETE') db.wxAway = false;
     return mockWeather();
@@ -408,6 +530,36 @@ async function mockRoute(method, path, body) {
       });
     }
   }
+  if (head === 'finance' && sub === 'summary') {
+    const paid = db.expenses.reduce((t, e) => t + e.amount_cents, 0);
+    const owed = db.bills.reduce((t, b) => t + b.amount_cents, 0);
+    return ok({ income_cents: 850000, expense_cents: paid + owed, balance_cents: 850000 - paid - owed, pending_count: db.bills.length,
+      top: [{ category: 'mercado', cents: 31247 }, { category: 'transporte', cents: 21864 }, { category: 'contas', cents: 30689 }] });
+  }
+  if (head === 'finance' && sub === 'bills') {
+    if (method === 'POST') {
+      const bill = db.bills.find((b) => b.id === parts[2]);
+      if (!bill) return fail(404, 'Conta não está pendente');
+      return ask(`Marcar como paga a conta ${bill.description}`, () => {
+        db.bills = db.bills.filter((b) => b.id !== bill.id);
+        return `Conta paga: ${bill.description}`;
+      });
+    }
+    return ok({ bills: clone([...db.bills].sort((a, b) => a.due.localeCompare(b.due))) });
+  }
+  if (head === 'finance' && sub === 'cards') {
+    return ok({ cards: [
+      { name: 'Nubank', invoice_cents: 120000, due: ymd(6), used_pct: 45.4 },
+      { name: 'Itaú', invoice_cents: 0, due: null, used_pct: null },
+    ] });
+  }
+  if (head === 'health-exams') {
+    return ok({ items: [
+      { name: 'Colesterol LDL', value: 142, unit: 'mg/dL', ref_min: null, ref_max: 130, day: ymd(-20), flag: 'alto' },
+      { name: 'Vitamina D', value: 24, unit: 'ng/mL', ref_min: 30, ref_max: 100, day: ymd(-20), flag: 'baixo' },
+    ] });
+  }
+  if (head === 'weekly-report') return ok({ text: 'Semana: 5 de 7 tarefas feitas, sequência de 3 dias em Go, 2 corridas, gastos em R$ 842. Segunda: dentista às 9h30.' });
   if (head === 'finance') {
     if (method === 'GET') {
       const prefix = `${params.get('year')}-${String(params.get('month')).padStart(2, '0')}`;
@@ -437,6 +589,47 @@ async function mockRoute(method, path, body) {
     const r = { id: (db.seq++ * 0x9e3779b1 >>> 0).toString(16).slice(0, 6), ...body };
     db.reminders.push(r);
     return done(`${r.kind} ${r.id} ${new Date(r.at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}`);
+  }
+  if (head === 'lists') {
+    if (method === 'GET') return ok({ lists: clone(db.lists) });
+    const list = db.lists.find((l) => l.title === sub);
+    if (!list) return fail(422, 'lista desconhecida');
+    if (route.endsWith('/done')) {
+      list.items = list.items.filter((i) => i.id !== parts[3]);
+      return done(`${list.title}: riscado`);
+    }
+    for (const t of String(body.items || '').split(/\s*,\s*|\s+e\s+/).filter(Boolean)) {
+      list.items.push({ id: `i${db.seq++}`, title: t });
+    }
+    return done(`${list.title}: +${body.items}`);
+  }
+  if (head === 'actions') {
+    if (method === 'GET') return ok({ actions: clone(db.actions) });
+    if (!db.actions.some((a) => a.id === sub)) return fail(422, `Unknown action: '${sub}'`);
+    db.actions = db.actions.filter((a) => a.id !== sub);
+    return done(`${sub} cancelado`);
+  }
+  if (head === 'documents') {
+    if (method === 'GET' && !sub) return ok({ documents: clone(db.documents) });
+    const doc = db.documents.find((d) => d.id === sub);
+    if (!doc) return fail(404, 'Unknown document');
+    if (method === 'DELETE') {
+      if (doc.status === 'working') return fail(409, 'Document is being written');
+      db.documents = db.documents.filter((d) => d.id !== sub);
+      return ok(null);
+    }
+    if (parts[2] === 'pdf') return ok({ body: '%PDF-1.4 mock', type: 'application/pdf' });
+    return ok({ body: `<html><head><title>${doc.title}</title></head><body><h1>${doc.title}</h1><p>Documento de exemplo.</p></body></html>`, type: 'text/html' });
+  }
+  if (head === 'memories') {
+    if (method === 'GET') return ok({ memories: clone(db.memories) });
+    if (!db.memories.some((m) => m.id === sub)) return fail(404, 'Unknown memory');
+    db.memories = db.memories.filter((m) => m.id !== sub);
+    return ok(null);
+  }
+  if (head === 'scenes') {
+    if (method === 'GET') return ok({ scenes: ['boa noite', 'modo cinema'] });
+    return done(`cena ${sub} executada`);
   }
   if (head === 'confirm') {
     const p = livePending();

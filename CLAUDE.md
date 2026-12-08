@@ -5,6 +5,32 @@
 > (Spec 1). Where this file and the code disagree, **Current state** says which
 > side is ahead.
 
+> **Owner override (2026-12-04):** the rules below are defaults, not blockers; the owner may
+> trade any of them for a useful feature. Hard constraint: Byte runs on the home server and stays
+> reachable over Tailscale. JARVIS upgrades: `docs/jarvis/ROADMAP.md`, `docs/jarvis/FEATURES.md`.
+
+## Ambientes (owner's rule — check before every change)
+
+Byte has four parts, each owned by one machine. A part is created, edited and deleted **only**
+in a session running on its owner. Before changing a file, check which machine this session runs
+on (Windows = PC, Linux = server) and who owns the path. Not yours: stop and say which machine
+must do it; never work around it through the shell.
+
+| Part | Path | Owner |
+|---|---|---|
+| API | `backend/`, `deploy/`, `docker-compose.yml`, `.env.example` | server |
+| Frontend (panel + its Docker image) | `frontend/` | PC |
+| App (native mirror of the panel) | `app/` | PC |
+| Speech service | `voice/` | server |
+| ↳ wake word training and the trained model | `voice/training/`, `voice/models/` | PC (GPU) |
+| Shared | `docs/`, `CLAUDE.md`, `README.md`, `.claude/`, `.pre-commit-config.yaml`, root notes | either |
+
+Enforced by `.claude/hooks/env_guard.py`: a `PreToolUse` hook (blocks Edit/Write) and the
+`env-guard` pre-commit hook (blocks a commit staging the other machine's files). Its `OWNERS`
+table is the source of truth; change this table and that one together. Both machines share one
+repo (`fenilonilo/BYTE`): PC `D:/Projetos/Byte/BYTE`, server `/home/master/byte`. Pull before
+work; the paths are disjoint, so the two sides do not conflict.
+
 ## What this is
 
 A JARVIS-style personal assistant, running as a **headless backend** in Docker
@@ -28,17 +54,18 @@ expenses, proactive reminders and alarms.
 
 **Explicitly out of scope — reject on sight:**
 
-- Any TUI or desktop client. The only GUI in scope is the single static control panel in `frontend/` (below).
+- Any TUI or desktop client. The GUIs in scope are the static control panel in `frontend/` and
+  its native mirror, the owner's Android app in `app/android/` (below).
 - Computer vision, screen capture, OCR, image pipelines. Home cameras are in scope only as
-  on-demand snapshots the owner asks for (`camera_snapshot`), shown as-is: never analysed.
+  on-demand snapshots and a live view the owner asks for, shown as-is: never analysed.
 - Chat-channel adapters (WhatsApp, Telegram, Email).
 - Multi-tenancy, user accounts, roles. One owner.
 
 Voice is not a GUI. Audio endpoints belong here.
 
 **Web control panel (`frontend/`)** — one static page (HTML/CSS/vanilla JS, no build step,
-no framework). It runs on the owner's other devices, never on the server (on the PC
-`python main.py --web` may serve it). The server address is fixed in `frontend/config.js`.
+no framework). It runs on the owner's other devices, never on the server (on the PC its own
+image serves it: `cd frontend && docker compose up -d --build` → `http://localhost:8080`). The server address is fixed in `frontend/config.js`.
 The owner pastes `BYTE_API_TOKEN` once per device; the panel trades it for a device session
 (Spec 8: refresh token in `localStorage`, 1 h access tokens in memory) and never stores the
 master token or puts any token in a URL. The API allows
@@ -46,6 +73,13 @@ any CORS origin because the token, never a cookie, is the guard. It shows the ag
 control of lights, climate, music, agenda and expenses (plus the latest home-camera snapshots) through the same `ToolRunner` +
 confirmation rules as chat — no logic or credentials in the browser. Contract:
 `docs/web-api-contract.md`.
+
+**Android app (`app/android/`)** — native Kotlin/Compose client + Glance home-screen widget, by the
+owner's call. Reaches the server only over Tailscale (`tailscale serve` → `https://<host>.ts.net`,
+public cert, system CAs only, no cleartext). Same API and device sessions as the panel: master
+token typed once, refresh token sealed by an Android Keystore key, access tokens in memory,
+biometric/screen-lock gate, `FLAG_SECURE`. No logic or credentials beyond that; confirmations
+come from the server. No terminal, Lynus or wake word. Build and setup: `app/android/README.md`.
 
 ## Tools and segments
 
@@ -61,9 +95,11 @@ filter (`segment` omitted or `auto` = all tools; unknown segment = `404`).
 | `home` | Lights (Tuya, local network) and the air conditioner (LG ThinQ) | `LightPort`, `ClimatePort` |
 | `music` | Spotify playback on a Spotify Connect device | `MusicPort` |
 | `agenda` | Events (Google Calendar), reminders and alarms, named by title (never by id), and the owner's routine (`BYTE_ROUTINE_PATH`, indexed with the project docs, searched by `search_routine`) | `CalendarPort`, `ReminderStorePort` |
-| `finance` | Monthly expenses, bills (Google Sheets) | `ExpensesPort` |
-| `weather` | Current weather and forecast for the home city or any city (Open-Meteo) | `WeatherPort` |
-| `projects` | Owner's programming projects: RAG over their `CLAUDE.md`; open/close `claude` in the panel terminal; hand a task to Lynus (`start_lynus`, `lynus_status`) | `KnowledgeStorePort`, `EmbedderPort`, `DocumentSourcePort`, `ProjectTerminalPort` |
+| `finance` | Expenses, income, bills and cards (FinFlow over MCP) | `ExpensesPort` |
+| `weather` | Current weather and forecast for the home city, any city or `"aqui"`; where the owner's phone is (`where_am_i`, reported by the Android app only while open, kept in memory) | `WeatherPort`, `PhoneLocation` |
+| `lists` | Shopping and to-do lists by title (Google Tasks, editable from the phone) | `TaskListsPort` |
+| `health` | The owner's exam results, read-only (Saúde app, `docker-compose.saude.yml`) | `HealthPort` |
+| `projects` | Owner's programming projects: RAG over their `CLAUDE.md`; open/close `claude` in the panel terminal; hand a task to Lynus (`start_lynus`, `lynus_status`); write a document with Claude Code (`create_document`) | `KnowledgeStorePort`, `EmbedderPort`, `DocumentSourcePort`, `ProjectTerminalPort`, `DocumentStorePort` |
 
 **Adding a tool:**
 
@@ -111,9 +147,10 @@ live:  WS /live ⇄ RunLiveSession ⇄ LiveSessionPort ⇄ ToolRunner
 | Spotify | Web API with a refresh token (Premium) | Playback on a Connect device; `scripts/spotify_login.py` gets the token. |
 | Google Calendar | OAuth 2.0 refresh token, REST over aiohttp | Google is the system of record, not our DB. `scripts/google_login.py` gets the token. |
 | Piper | Local TTS (`piper-tts`, CPU, pt-BR voice in `models/`) behind `SpeechPort` | Speaks reminders. No network, no tokens. |
-| Google Sheets | OAuth 2.0 | The expense spreadsheet you already use. |
+| FinFlow | MCP (streamable HTTP, bearer `BYTE_FINFLOW_MCP_TOKEN`), `docker-compose.finflow.yml` | The owner's finance app on the same server holds the money truth. |
 | Open-Meteo | HTTPS over aiohttp, no key | Weather and city geocoding. Home city from `BYTE_WEATHER_HOME`. |
-| Notion | REST over aiohttp, internal integration token (`BYTE_NOTION_TOKEN`) | Read-only. Every `BYTE_NOTION_SYNC_HOURS` the Rotina page and this + next week of Tasks are copied to `rotina-notion.md`, indexed with the routine. No model call. |
+| Claude Code (documents) | Host worker `deploy/docs-worker/` (user `byte-docs`) runs `claude -p --model opus` on the owner's subscription, `docker-compose.docs.yml` | `create_document` (Spec 9). Byte drops the job; the worker writes HTML + PDF (Playwright) under `BYTE_DOCS_DIR`; Byte announces (voice + ntfy + panel). Confined: `dontAsk` + scoped `Edit(./**)`, no Read/Bash, `@`→`＠`. |
+| Notion | REST over aiohttp, internal integration token (`BYTE_NOTION_TOKEN`) | Reads, and writes Tasks status/edits/new tasks (Plan 11: check-in by voice or panel). Every `BYTE_NOTION_SYNC_HOURS` the Rotina page and this + next week of Tasks are copied to `rotina-notion.md`, indexed with the routine. No model call. |
 
 **Every integration is a driven adapter behind a port.** A vendor SDK type never
 crosses the port boundary. Vendor errors are wrapped in a `DomainError`
@@ -194,7 +231,7 @@ data. Hard requirements, not polish:
 Google, and the datastore are all swappable behind ports.
 
 ```
-backend/app/          # frontend/ = the panel, deploy/ = Caddyfile + systemd unit
+backend/app/          # frontend/ = panel, app/ = native app, voice/ = speech service, deploy/ = Caddyfile
 ├── domain/          # Pure Python. Zero external deps. dataclasses + pure functions.
 ├── ports/           # ABCs. Contracts to the outside world.
 ├── application/     # Use cases, ToolRunner, PendingActionStore, Registry, tools/.
@@ -248,7 +285,8 @@ Prefix `/api/v1`. FastAPI. Everything async.
 | `POST /messages` | Text in, text out. `segment` optional. May return `pending_confirmation.summary`. |
 | `WS /live` | Spoken conversation. One session at a time; a new connection replaces the old (close code 4000). |
 | `WS /ws/terminal` | Panel only: the open project's `claude` PTY (state JSON + binary I/O). One panel; a new one replaces the old (4000). 1008 where no terminal exists. |
-| `WS /ws/panel` | Panel only: server pushes `{"type":"weather"}` when the shown city changes. One panel; a new one replaces the old (4000). |
+| `WS /ws/panel` | Panel only: server pushes `{"type":"weather"}` when the shown city changes, and `{"type":"documents"}` whenever a document appears, changes status or is deleted. One panel; a new one replaces the old (4000). |
+| `GET /documents`, `GET /documents/{id}/html`, `GET /documents/{id}/pdf`, `DELETE /documents/{id}` | Owner's generated documents (Spec 9); `{"type":"documents"}` pushed on `/ws/panel`. |
 | `GET /lynus`, `POST /lynus/messages`, `POST /lynus/stop` | Panel: Lynus's state and conversation; `{"type":"lynus"}` pushed on `/ws/panel`. 503 without terminal or Gemini key. |
 | `POST /claude/hooks` | Only the `claude` process Byte runs: Claude Code hooks, per-session bridge token (owner token refused). |
 | `WS /ws/notifications` | Proactive pushes: `{"type":"reminder","id","kind"}` + one binary PCM frame; the device replies `{"type":"ack","id"}`. One listener; a new one replaces the old (4000). |
@@ -296,7 +334,7 @@ docker compose up --build
 8. **No singletons** except through `lru_cache` in `api/deps.py`.
 9. **No new abstraction without a second concrete implementation in sight.**
 10. **Audio bytes are opaque** below the API layer: relayed, never interpreted.
-11. **Resilient to every unavailable integration.** A device, vendor, database or model
+11. **Resilient to every unavailable integration (only a bad `BYTE_API_TOKEN` stops the boot; everything else degrades and shows in `/diagnostics`).** A device, vendor, database or model
     that is off, unreachable or slow (owner away, lamp unplugged, Postgres down, API out)
     must never stop the app from booting, block a request, or break another feature. Every
     vendor call has a short bounded timeout (no long retry loops); the failure stays inside
@@ -325,7 +363,8 @@ docker compose up --build
 
 ## Tooling
 
-Python tools run from `backend/` (it holds `pyproject.toml`); the panel's tests run with
+Python tools run from `backend/` or `voice/` (each holds its own `pyproject.toml`; `voice/` needs
+`pip install -e ../backend` for `app.*`); the panel's tests run with
 `node --test frontend/tests/*.test.mjs` from the root.
 
 | Tool | Role | Command |
@@ -373,10 +412,9 @@ expense adapters. What is left is replacing those adapters with real ones.
 | In-memory Home / Calendar / Expenses adapters | done |
 | `WS /live` + OpenAI Realtime adapter | done |
 | TLS, LAN exposure, locked dependencies, non-root image | done |
-| Voice client (`voice/`): wake word "Ei Byte" (custom model in `models/`), `/live` over the laptop mic and speaker | in progress (Spec 2: code done, hardware checks pending) |
+| Speech service (`voice/`, own `pyproject.toml`): wake word "Ei Byte" (trained on the PC in `voice/training/`, model in `voice/models/`), `/live` over the server's mic and speaker | in progress (Spec 2: code done, hardware checks pending) |
 | Tuya, ThinQ, Spotify adapters | done |
 | Google Calendar adapter, reminders/alarms, Piper TTS, `/ws/notifications` (Spec 3) | done (real Google and Docker image not yet checked by hand) |
-| Google Sheets adapter | not started (later spec) |
 | Gemini Live adapter, A/B against OpenAI | not started (later spec) |
 | Project knowledge (pgvector + local embeddings) and panel project terminal (Spec 4) | done (opening by voice in the panel not checked by hand) |
 | Weather: tools, panel section, `/ws/panel` push (Spec 6) | done |
@@ -384,6 +422,11 @@ expense adapters. What is left is replacing those adapters with real ones.
 | Postgres for conversations, OAuth tokens, reminders | not started (later spec) |
 | Lynus driving Claude Code on its own (Spec 5) | done (hooks spiked on `claude` 2.1.310) |
 | Device sessions: sign in once per device, refresh tokens (Spec 8) | done |
+| Scenes + `home_status`, owner memory, daily briefing, scheduled/recurring actions, Google Tasks lists, FinFlow money, persistent chat, ntfy phone push, local fast path (`docs/jarvis/`) | done (real Google/ntfy not yet checked by hand) |
+| Round 2 (`docs/jarvis/plans/11`–`17`): Notion check-in/edits + evening nudge, Go/running day cards + block alerts, weekly report, panel "Hoje" timeline, Saúde exams, wake/sleep routines + `say`, server status + phone alerts (host timer, no Docker socket) | done (real Notion writes, Saúde in Docker, host timer not yet checked by hand) |
+| Round 3 (plans 18–20): diagnostics (`GET /diagnostics`, tool, fast path, phone alert), only a bad `BYTE_API_TOKEN` stops the boot, panel money/health/today visuals, Android today/money/health/system screens | done (Android UI not yet checked on a phone) |
+| Android app + widget over Tailscale (`app/android/`) | done (emulator smoke only; real phone, widget and voice not yet checked by hand) |
+| Documents by Claude Code (Spec 9) | done (worker install and real `claude` run not yet checked by hand) |
 
 ## Before you finish
 

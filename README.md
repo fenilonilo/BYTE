@@ -16,10 +16,13 @@ No GUI beyond the `frontend/` control panel, no computer vision, no chat-channel
 ## Layout
 
 ```
-frontend/   the web panel: static HTML/CSS/JS, no build step (tests: node --test frontend/tests/*.test.mjs)
-backend/    the API (FastAPI), voice/ client, tests, migrations, scripts, Dockerfile
-deploy/     Caddyfile, systemd unit for the voice client
-docker-compose.yml, .env   at the root
+frontend/        PC      the web panel: static HTML/CSS/JS + its Docker image (tests: node --test frontend/tests/*.test.mjs)
+app/             PC      the native app, mirror of the panel (not started)
+backend/         server  the API (FastAPI), tests, migrations, scripts, Dockerfile
+voice/           server  the speech service (wake word + /live), own pyproject, systemd unit
+voice/training/  PC      wake word training (GPU); the trained model goes to voice/models/ (PC)
+deploy/          server  Caddyfile
+docker-compose.yml, .env   at the root (server)
 ```
 
 Python commands below (`python scripts/...`, `pytest`) run from `backend/`.
@@ -38,11 +41,17 @@ The server runs only the back end: `caddy` (HTTPS in front of the API, WebSocket
 ### The panel, on any other device
 
 `frontend/` is static. Serve it from the device that opens it (the mic needs `localhost` or
-HTTPS): `cd frontend && python -m http.server 5500` and open `http://localhost:5500/`. The
+HTTPS). On the Windows PC it has its own image: `cd frontend && docker compose up -d --build`
+and open `http://localhost:8080/`; elsewhere `python -m http.server 5500` works too. The
 server address is fixed in `frontend/config.js`. Paste `BYTE_API_TOKEN` once per device: the
 panel trades it for a device session (refresh token in `localStorage`, renewed on use, valid
 180 days idle; access tokens of 1 h in memory) and never stores the master token. Sign-out
 revokes that device. The API accepts any origin: the guard is the bearer token.
+
+Or as a container that starts with Docker on that device (never on the server):
+`cd frontend && docker compose up -d --build`, then `http://localhost:5500/`. It talks to
+`BYTE_SERVER` (default: the Tailscale address; set it in the shell or a `frontend/.env`), only
+listens on `127.0.0.1`, and restarts with Docker (`restart: unless-stopped`).
 
 ### Open it to the house (phones, ESP32)
 
@@ -147,22 +156,30 @@ python scripts/live_probe.py question.wav reply.wav --token "$BYTE_API_TOKEN"
 
 ```bash
 cd backend
-pip install -e ".[api,openai,thinq,tuya,spotify,voice,dev]"
-# openWakeWord: --no-deps because its tflite-runtime dependency has no Python 3.12+ wheel
-# and is not needed with onnx
-pip install --no-deps openwakeword
-pip install onnxruntime tqdm scikit-learn requests
-python -c "import openwakeword; openwakeword.utils.download_models()"
+pip install -e ".[api,openai,thinq,tuya,spotify,dev]"
 ruff check . && pyright && pytest
 node --test ../frontend/tests/*.test.mjs
 pytest -m integration        # hits the real OpenAI API (needs BYTE_OPENAI_API_KEY)
+```
+
+The speech service has its own package (server; see `docs/VOICE.md`):
+
+```bash
+cd voice
+pip install -e ../backend -e ".[dev]"
+# openWakeWord: --no-deps because its tflite-runtime dependency has no Python 3.12+ wheel
+# and is not needed with onnx
+pip install --no-deps openwakeword
+pip install tqdm scikit-learn requests
+python -c "import openwakeword; openwakeword.utils.download_models()"
+ruff check . && pyright && pytest
 ```
 
 Regenerate the locked dependencies used by the Docker image:
 
 ```bash
 uv pip compile pyproject.toml --extra api --extra gemini --extra openai --extra thinq \
-  --extra tuya --extra spotify --extra google --extra weather --extra tts --extra db --extra embed \
+  --extra tuya --extra spotify --extra google --extra weather --extra tts --extra db --extra embed --extra finflow \
   --python-version 3.12 --python-platform x86_64-manylinux_2_28 -o requirements.lock
 ```
 
@@ -219,10 +236,9 @@ missed while the device was off is spoken when it reconnects.
 ## Status
 
 Chat and live are built end to end. Lights (Tuya), the air conditioner (ThinQ), music
-(Spotify) and the calendar (Google) have real adapters; the expenses are still **in memory**,
-so the whole flow (tools, confirmation, barge-in) also runs with no device at all. Not built
-yet: the Google Sheets adapter, Postgres persistence (history is in memory and lost on
-restart) and the Gemini Live adapter.
+(Spotify), the calendar (Google) and money (FinFlow, `docs/jarvis/finflow.md`) have real
+adapters; without them everything falls back to memory, so the whole flow (tools,
+confirmation, barge-in) also runs with no device at all. JARVIS features: `docs/jarvis/`.
 
 See `CLAUDE.md` for the rules, `docs/ARCHITECTURE.md` for the decisions and
 `docs/superpowers/specs/` for the design.

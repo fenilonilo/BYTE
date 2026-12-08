@@ -1,5 +1,6 @@
 import { api, MOCK, signIn as signInDevice, signedIn, token } from './api.js';
 import * as art from './art.js';
+import { STATUS_WORD, chipView, reasons, split, withReason } from './diagnostics.js';
 import { IDLE_WARN_SECONDS, createVoice } from './live.js';
 import { createAtom } from './atom.js';
 import { connectProjectTerm, paneView } from './project-term.js';
@@ -7,8 +8,10 @@ import { HANDOFF, coreState, isActive, noteLook, phaseText, placeholder, route }
 import { createLynusCore } from './lynus-core.js';
 import { panelSocket } from './panel-socket.js';
 import { wsUrl } from './server.js';
+import { STATUS_WORD as DOC_STATUS, VIEWER_SANDBOX, createdText, wrapForViewer } from './documents.js';
 import { createTerminal } from './terminal.js';
 import { countdown, elapsed, urgency } from './time.js';
+import { KIND, TASK_STATUSES, billsLine, billsSoon, clockText, isPast, markerIndex, nextLine } from './today.js';
 import { CONDITION_WORD, chart, dayLabel, hourLabel, rangeBar } from './weather.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -38,6 +41,14 @@ const ICON = {
   shuffle: 'M2 4.5h2.5c3 0 4 7 7 7H14M2 11.5h2.5c1.2 0 2-1 2.7-2.3M9 6.6C9.6 5.4 10.3 4.5 11.5 4.5H14M12.5 3 14 4.5 12.5 6M12.5 10 14 11.5 12.5 13',
   trash: 'M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5',
   minus: 'M3.5 8h9', plus: 'M3.5 8h9M8 3.5v9',
+  calendar: 'M3 3.5h10v9.5H3zM3 6.5h10M5.5 2v2.5M10.5 2v2.5',
+  check: 'M3.5 8.5l3 3 6-6.5',
+  bell: 'M4 11V7a4 4 0 0 1 8 0v4l1 1H3zM6.5 13.5a1.5 1.5 0 0 0 3 0',
+  clock: 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM8 5v3.2l2 1.3',
+  gear: 'M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM8 1.8v1.7M8 12.5v1.7M1.8 8h1.7M12.5 8h1.7M3.6 3.6l1.2 1.2M11.2 11.2l1.2 1.2M3.6 12.4l1.2-1.2M11.2 4.8l1.2-1.2',
+  target: 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM8 5.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6zM8 7.4v1.2',
+  card: 'M2 4h12v8H2zM2 6.8h12M4 10h2.5',
+  dot: 'M7 8h2',
 };
 
 // One-shot motion (a chain tug, a coin landing); looping motion lives in style.css.
@@ -60,7 +71,7 @@ const FANS = { auto: 'auto', low: 'baixa', mid: 'média', high: 'alta', nature: 
 const KINDS = { track: 'faixa', album: 'álbum', playlist: 'playlist', artist: 'artista' };
 const AGENT_LABEL = { idle: 'em espera', listening: 'ouvindo', thinking: 'pensando', speaking: 'falando' };
 const VOICE_LABEL = { off: 'desligada', wake: 'esperando “Ei Byte”', connecting: 'conectando', listening: 'ouvindo', thinking: 'pensando', speaking: 'falando' };
-const SECTION_TAG = { lights: 'luzes', climate: 'clima', music: 'música', agenda: 'agenda', finance: 'finanças', alerts: 'alertas', weather: 'tempo', cameras: 'câmeras' };
+const SECTION_TAG = { health: 'saúde', lights: 'luzes', climate: 'clima', music: 'música', today: 'hoje', agenda: 'agenda', finance: 'finanças', alerts: 'alertas', weather: 'tempo', memory: 'memória', docs: 'documentos', lists: 'listas', cameras: 'câmeras' };
 
 const brl = (cents) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const localDate = (d = new Date()) => d.toLocaleDateString('sv-SE');
@@ -75,7 +86,7 @@ const tzOffset = () => {
 };
 const temp = (t) => t.toLocaleString('pt-BR', { minimumFractionDigits: t % 1 ? 1 : 0, maximumFractionDigits: 1 });
 
-const state = { lights: null, climates: null, music: null, devices: null, reminders: null, conversationId: null, since: 0 };
+const state = { diag: {}, lights: null, climates: null, music: null, devices: null, reminders: null, conversationId: null, since: 0 };
 // ---------------------------------------------------------------- terminal
 
 const hm = (d) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -259,6 +270,22 @@ async function runAction(section, call, onDone) {
   await refreshAll(section);
 }
 
+// ---------------------------------------------------------------- scenes
+
+async function loadScenes() {
+  const row = $('#scenes-row');
+  try {
+    const { scenes } = await api.scenes();
+    row.hidden = !scenes.length;
+    row.replaceChildren(...scenes.map((name) => h('button', {
+      class: 'btn small', type: 'button',
+      onclick: () => runAction('lights', () => api.runScene(name)),
+    }, name)));
+  } catch {
+    row.hidden = true; // no scenes row is better than a broken one
+  }
+}
+
 // ---------------------------------------------------------------- lights
 
 function glowColor(l) {
@@ -335,7 +362,7 @@ function lightRow(l) {
 
 function renderLights() {
   const list = $('#lights-list');
-  if (state.lights === null) return list.replaceChildren(sectionError('Luzes indisponíveis agora.', () => refreshAll('lights')));
+  if (state.lights === null) return list.replaceChildren(sectionError(withReason('Luzes indisponíveis agora.', state.diag.lights), () => refreshAll('lights')));
   if (!state.lights.length) return list.replaceChildren(empty('Nenhuma luz configurada.', 'Adicione as lâmpadas na configuração do servidor.'));
   const was = looks(list, '.lamp', 'on');
   const focused = list.contains(document.activeElement) && document.activeElement.dataset.key;
@@ -420,7 +447,7 @@ function climateBlock(c) {
 
 function renderClimate() {
   const box = $('#climate-list');
-  if (state.climates === null) return box.replaceChildren(sectionError('Ar-condicionado indisponível agora.', () => refreshAll('climate')));
+  if (state.climates === null) return box.replaceChildren(sectionError(withReason('Ar-condicionado indisponível agora.', state.diag.climate), () => refreshAll('climate')));
   if (!state.climates.length) return box.replaceChildren(empty('Nenhum ar-condicionado configurado.', 'Configure o LG ThinQ no servidor.'));
   const was = looks(box, '.ac', 'on');
   box.replaceChildren(...state.climates.map(climateBlock));
@@ -434,7 +461,7 @@ function renderMusic() {
   const m = state.music;
   const deck = $('#deck');
   deck.hidden = m === null;
-  if (m === null) return box.replaceChildren(sectionError('Spotify indisponível agora.', () => refreshAll('music')));
+  if (m === null) return box.replaceChildren(sectionError(withReason('Spotify indisponível agora.', state.diag.music), () => refreshAll('music')));
   // The deck is never rebuilt, so the record keeps its angle between state reads.
   deck.classList.toggle('playing', m.playing);
   deck.setAttribute('aria-label', m.playing ? 'Pausar' : 'Tocar');
@@ -551,6 +578,99 @@ async function loadResults(fetcher, emptyText) {
   }
 }
 
+// ---------------------------------------------------------------- today
+
+const SOURCE_WORD = { calendar: 'agenda', reminders: 'lembretes', actions: 'ações', bills: 'contas', notion: 'tarefas do Notion' };
+
+function taskButtons(item) {
+  return h('span', { class: 'task-status', role: 'group', 'aria-label': `Status de ${item.title}` },
+    ...TASK_STATUSES.map((st) => h('button', {
+      class: 'btn small seg', type: 'button', 'aria-pressed': String(item.status === st),
+      'aria-label': `Marcar ${item.title} como ${st}`,
+      onclick: async () => {
+        try {
+          await withAgent(api.setTaskStatus(item.id, st));
+          note('today', `${item.title}: ${st}.`);
+        } catch (err) {
+          handleError('today', err);
+        }
+        loadToday();
+      },
+    }, st)));
+}
+
+function todayRow(item, past) {
+  const kind = KIND[item.kind] || { icon: 'dot', word: item.kind };
+  const done = item.status === 'Feita' || item.status === 'Mínima';
+  return h('li', { class: `today-item k-${item.kind}${past ? ' past' : ''}${done ? ' done' : ''}` },
+    h('span', { class: 'when mono' }, item.time || 'dia todo'),
+    h('div', { class: 'card' },
+      h('span', { class: 'icon', 'aria-hidden': 'true' }, svg(ICON[kind.icon])),
+      h('div', { style: 'min-width:0' },
+        h('div', { class: 'row-title' }, h('span', { class: 'sr-only' }, `${kind.word}: `), item.title),
+        item.detail || (item.status && item.kind !== 'task')
+          ? h('div', { class: 'row-meta' }, [item.detail, item.kind === 'task' ? null : item.status].filter(Boolean).join(' · '))
+          : null),
+      item.kind === 'task' && item.id
+        ? taskButtons(item)
+        : (item.status ? h('span', { class: 'chip' }, item.status) : null),
+      item.kind === 'task' && item.status && !item.id ? h('span', { class: 'chip' }, item.status) : null));
+}
+
+function renderToday(data) {
+  const list = $('#today-list');
+  const focused = list.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') : null;
+  const now = clockText(new Date());
+  const at = markerIndex(data.items, now);
+  const rows = data.items.map((i) => todayRow(i, isPast(i, now)));
+  const marker = h('li', { class: 'now-marker', 'aria-label': `Agora, ${now}` }, h('span', { class: 'mono' }, now), h('hr'));
+  if (!data.items.length) rows.push(h('li', {}, empty('Dia livre.', 'Nada marcado para hoje. Aproveite, ou peça ao Byte para planejar algo.')));
+  else rows.splice(at, 0, marker);
+  if (data.unavailable.length) {
+    rows.push(h('li', { class: 'row-meta', role: 'status' },
+      `Indisponível agora: ${data.unavailable.map((s) => SOURCE_WORD[s] || s).join(', ')}.`));
+  }
+  list.replaceChildren(...rows);
+  state.todayItems = data.items;
+  renderActivity();
+  // A re-render drops focus; give it back to the same control so the keyboard keeps its place.
+  if (focused) [...list.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === focused)?.focus();
+}
+
+async function loadToday(quiet = false) {
+  const list = $('#today-list');
+  if (quiet && inUse(list)) return;
+  if (!quiet && !list.children.length) list.replaceChildren(h('li', {}, skeleton()));
+  try {
+    renderToday(await api.today());
+  } catch (err) {
+    if (err.status === 401) return handleError('today', err);
+    if (!quiet) list.replaceChildren(h('li', {}, sectionError('Não consegui ler o dia.', () => loadToday())));
+  }
+}
+
+async function showWeek() {
+  const box = $('#today-card');
+  box.hidden = false;
+  box.textContent = 'Lendo a semana…';
+  try {
+    box.textContent = `Semana: ${(await api.weeklyReport()).text}`;
+  } catch {
+    box.textContent = 'Não consegui ler a semana agora.';
+  }
+}
+
+async function showDayCard(front) {
+  const box = $('#today-card');
+  box.hidden = false;
+  box.textContent = 'Lendo o card…';
+  try {
+    box.textContent = `${front === 'go' ? 'Go' : 'Corrida'}: ${(await api.dayCard(front)).text}`;
+  } catch (err) {
+    box.textContent = err.status === 503 ? 'Planos não configurados no servidor.' : 'Não consegui ler o card agora.';
+  }
+}
+
 // ---------------------------------------------------------------- agenda
 
 function eventRow(e) {
@@ -645,7 +765,83 @@ async function loadFinance(quiet = false) {
     $('#finance-total').textContent = '—';
     list.replaceChildren(h('li', {}, sectionError('Não consegui ler a planilha.', () => loadFinance())));
   }
+  loadMoney(year, month);
 }
+
+// A box hides on 404 (integration off) and shows its own error on any other failure.
+async function loadBox(box, fetcher, render, errorText, retry) {
+  try {
+    render(await fetcher());
+    box.hidden = false;
+  } catch (err) {
+    if (err.status === 401) return handleError('finance', err);
+    if (err.status === 404) { box.hidden = true; return; }
+    box.hidden = false;
+    box.querySelector('.box-body').replaceChildren(sectionError(errorText, retry));
+  }
+}
+
+const dueText = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+
+function renderSummary({ income_cents: inc, expense_cents: out, balance_cents: bal, pending_count: pend, top }) {
+  const cell = (label, cents, cls = '') => h('div', { class: `fin-cell ${cls}` }, h('span', { class: 'label' }, label), h('strong', { class: 'mono' }, brl(cents)));
+  const meta = [pend ? `${pend} conta${pend > 1 ? 's' : ''} pendente${pend > 1 ? 's' : ''}` : null,
+    top.length ? `Maiores: ${top.slice(0, 3).map((t) => `${t.category} ${brl(t.cents)}`).join(', ')}` : null].filter(Boolean).join(' · ');
+  $('#fin-summary .box-body').replaceChildren(
+    h('div', { class: 'fin-strip' }, cell('Entrou', inc), cell('Saiu', out), cell('Saldo', bal, bal < 0 ? 'neg' : '')),
+    h('p', { class: 'row-meta' }, meta || 'Sem movimento no mês.'));
+}
+
+function renderBills({ bills }) {
+  state.bills = bills;
+  renderActivity();
+  const sorted = [...bills].sort((a, b) => a.due.localeCompare(b.due));
+  $('#bills-list').replaceChildren(...(sorted.length ? sorted.map((b) => h('li', { class: 'expense' },
+    h('span', { class: 'day' }, dueText(b.due)),
+    h('div', { style: 'min-width:0' }, h('div', { class: 'row-title' }, b.description), h('div', { class: 'row-meta' }, `vence ${dueText(b.due)} · ${brl(b.amount_cents)}`)),
+    h('button', {
+      class: 'btn small', type: 'button', 'aria-label': `Pagar ${b.description}`,
+      onclick: () => runAction('finance', () => api.payBill(b.id)),
+    }, 'Pagar')))
+    : [h('li', {}, empty('Nenhuma conta a pagar.', 'Tudo pago neste mês.'))]));
+}
+
+function renderCards({ cards }) {
+  $('#cards-list').replaceChildren(...(cards.length ? cards.map((c) => {
+    const pct = c.used_pct == null ? null : Math.min(100, Math.round(c.used_pct));
+    return h('li', { class: 'card-row' },
+      h('div', { style: 'min-width:0' }, h('div', { class: 'row-title' }, c.name),
+        h('div', { class: 'row-meta' }, `fatura ${brl(c.invoice_cents)}${c.due ? ` · vence ${dueText(c.due)}` : ''}`),
+        pct == null ? null : h('div', { class: 'meter', role: 'img', 'aria-label': `${pct}% do limite usado` }, h('i', { style: `width:${pct}%` }))),
+      h('span', { class: 'amount' }, pct == null ? 'sem limite' : `${pct}% do limite`));
+  }) : [h('li', {}, empty('Nenhum cartão.', 'Cadastre os cartões no FinFlow.'))]));
+}
+
+function loadMoney(year, month) {
+  const retry = () => loadMoney(year, month);
+  loadBox($('#fin-summary'), () => api.financeSummary(year, month), renderSummary, 'Não consegui ler o resumo.', retry);
+  loadBox($('#fin-bills'), () => api.bills(year, month), renderBills, 'Não consegui ler as contas.', retry);
+  loadBox($('#fin-cards'), () => api.cards(year, month), renderCards, 'Não consegui ler os cartões.', retry);
+}
+
+// ---------------------------------------------------------------- health
+
+const refText = (e) => {
+  if (e.ref_min != null && e.ref_max != null) return `${e.ref_min}–${e.ref_max}`;
+  if (e.ref_max != null) return `até ${e.ref_max}`;
+  return e.ref_min != null ? `a partir de ${e.ref_min}` : 'sem referência';
+};
+
+function renderHealth({ items }) {
+  $('#health-list').replaceChildren(...(items.length ? items.map((e) => h('li', { class: 'exam' },
+    h('div', { style: 'min-width:0' }, h('div', { class: 'row-title' }, e.name),
+      h('div', { class: 'row-meta' }, `referência ${refText(e)} ${e.unit} · ${e.day.slice(8, 10)}/${e.day.slice(5, 7)}/${e.day.slice(0, 4)}`)),
+    h('span', { class: 'amount' }, `${e.value.toLocaleString('pt-BR')} ${e.unit}`),
+    h('span', { class: 'chip' }, e.flag)))
+    : [h('li', {}, empty('Nenhum exame fora da referência.', ''))]));
+}
+
+const loadHealth = () => loadBox($('#sec-health'), () => api.examAlerts(), renderHealth, 'Não consegui ler os exames.', loadHealth);
 
 // ---------------------------------------------------------------- reminders and alarms
 
@@ -684,7 +880,10 @@ async function loadReminders(quiet = false) {
     // An unchanged list is left alone: re-rendering would restart a bell mid-swing.
     const same = JSON.stringify(sorted) === JSON.stringify(state.reminders);
     state.reminders = sorted;
-    if (quiet && (same || inUse(list))) return tickAlerts();
+    if (quiet && (same || inUse(list))) {
+      loadActions();
+      return tickAlerts();
+    }
     list.classList.toggle('settled', Boolean(list.querySelector('.reminder')));
     list.replaceChildren(...(reminders.length ? state.reminders.map(reminderRow)
       : [h('li', {}, empty('Nenhum lembrete ou alarme.', 'Crie um abaixo ou peça ao Byte: “me lembra às 18h de ligar pro João”.'))]));
@@ -693,6 +892,148 @@ async function loadReminders(quiet = false) {
     if (!quiet || !state.reminders) list.replaceChildren(h('li', {}, sectionError('Não consegui ler os lembretes.', () => loadReminders())));
   }
   tickAlerts();
+  loadActions();
+}
+
+const REPEAT_TEXT = { daily: 'todo dia', weekdays: 'dias úteis', weekends: 'fins de semana' };
+
+// Scheduled device actions ("desliga a luz em 30 minutos"), listed under the reminders.
+async function loadActions() {
+  const list = $('#actions-list');
+  try {
+    const { actions } = await api.actions();
+    if (!token.get() || inUse(list)) return;
+    list.replaceChildren(...actions.sort((a, b) => new Date(a.at) - new Date(b.at)).map((a) => h('li', { 'data-id': a.id },
+      h('div', { style: 'min-width:0' },
+        h('div', { class: 'row-title' }, a.label),
+        h('div', { class: 'row-meta' }, `ação · ${whenText(new Date(a.at))}${REPEAT_TEXT[a.repeat] ? ` · ${REPEAT_TEXT[a.repeat]}` : ''}`)),
+      h('button', {
+        class: 'icon-btn', type: 'button', 'aria-label': `Cancelar ação ${a.label}`,
+        onclick: () => runAction('alerts', () => api.cancelAction(a.id)),
+      }, svg(ICON.trash)))));
+  } catch {
+    // the reminders above already report an unreachable server; this list just stays as it was
+  }
+}
+
+async function loadLists(quiet = false) {
+  const box = $('#lists-box');
+  if (!quiet) box.replaceChildren(h('li', {}, skeleton()));
+  try {
+    const { lists } = await api.lists();
+    if (!token.get()) return;
+    if (quiet && inUse(box)) return;
+    box.replaceChildren(...lists.map((l) => h('li', { 'data-list': l.title, style: 'display:block' },
+      h('div', { class: 'row-title' }, l.title),
+      h('div', { class: 'scenes', role: 'group', 'aria-label': `Itens de ${l.title}` }, ...(l.items.length
+        ? l.items.map((i) => h('button', {
+          class: 'btn small', type: 'button', title: 'Riscar',
+          onclick: () => runAction('lists', () => api.checkItem(l.title, i.id)),
+        }, i.title))
+        : [h('span', { class: 'note' }, 'Vazia.')])),
+      h('form', {
+        class: 'scenes',
+        onsubmit: (ev) => {
+          ev.preventDefault();
+          const input = ev.target.elements.item;
+          const text = input.value.trim();
+          if (!text) return;
+          input.value = '';
+          runAction('lists', () => api.addToList(l.title, text));
+        },
+      }, h('input', { name: 'item', maxlength: 200, placeholder: 'leite, café…', 'aria-label': `Adicionar a ${l.title}` }),
+      h('button', { class: 'btn small', type: 'submit' }, 'Adicionar')))));
+  } catch (err) {
+    if (err.status === 401) return handleError('lists', err);
+    if (!quiet) box.replaceChildren(h('li', {}, sectionError('Não consegui ler as listas.', () => loadLists())));
+  }
+}
+
+async function loadMemories(quiet = false) {
+  const list = $('#memory-list');
+  if (!quiet) list.replaceChildren(h('li', {}, skeleton()));
+  try {
+    const { memories } = await api.memories();
+    if (!token.get()) return;
+    if (quiet && inUse(list)) return;
+    list.replaceChildren(...(memories.length ? memories.map((m) => h('li', { 'data-id': m.id },
+      h('div', { style: 'min-width:0' }, h('div', { class: 'row-title' }, m.text)),
+      h('button', {
+        class: 'icon-btn', type: 'button', 'aria-label': `Esquecer ${m.text}`,
+        onclick: () => runAction('memory', () => api.forgetMemory(m.id)),
+      }, svg(ICON.trash))))
+      : [h('li', {}, empty('Nada guardado ainda.', 'Diga ao Byte: “prefiro o ar em 23”, e ele lembra.'))]));
+  } catch (err) {
+    if (err.status === 401) return handleError('memory', err);
+    if (!quiet) list.replaceChildren(h('li', {}, sectionError('Não consegui ler a memória.', () => loadMemories())));
+  }
+}
+
+async function openDocument(doc, opener) {
+  try {
+    const html = await (await api.documentFile(doc.id, 'html')).text();
+    if (!token.get()) return;
+    const frame = h('iframe', { title: doc.title, sandbox: VIEWER_SANDBOX });
+    frame.srcdoc = wrapForViewer(html);
+    const dialog = $('#doc-viewer');
+    $('#doc-viewer-title').textContent = doc.title;
+    $('#doc-viewer-frame').replaceChildren(frame);
+    dialog.addEventListener('close', () => {
+      $('#doc-viewer-frame').replaceChildren();
+      opener?.focus();
+    }, { once: true });
+    dialog.showModal();
+  } catch (err) {
+    if (err.status === 401) return handleError('docs', err);
+    note('docs', 'Não consegui abrir o documento.', true);
+  }
+}
+
+async function downloadDocument(doc) {
+  try {
+    const url = URL.createObjectURL(await api.documentFile(doc.id, 'pdf'));
+    const a = h('a', { href: url, download: `${doc.title}.pdf` });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  } catch (err) {
+    if (err.status === 401) return handleError('docs', err);
+    note('docs', 'Não consegui baixar o PDF.', true);
+  }
+}
+
+async function loadDocuments(quiet = false) {
+  const list = $('#docs-list');
+  if (!quiet) list.replaceChildren(h('li', {}, skeleton()));
+  try {
+    const { documents } = await api.documents();
+    if (!token.get()) return;
+    if (quiet && inUse(list)) return;
+    list.replaceChildren(...(documents.length ? documents.map((d) => {
+      const meta = [DOC_STATUS[d.status] || d.status, d.status === 'failed' && d.reason, createdText(d.created)]
+        .filter(Boolean).join(' · ');
+      const ready = d.status === 'ready';
+      const open = h('button', { class: 'btn ghost small', type: 'button', 'aria-label': `Abrir ${d.title}` }, 'Abrir');
+      open.onclick = () => openDocument(d, open);
+      return h('li', { 'data-id': d.id },
+        h('div', { style: 'min-width:0' }, h('div', { class: 'row-title' }, d.title), h('div', { class: 'row-meta' }, meta)),
+        ready ? open : null,
+        ready && d.has_pdf ? h('button', {
+          class: 'btn ghost small', type: 'button', 'aria-label': `Baixar PDF de ${d.title}`,
+          onclick: () => downloadDocument(d),
+        }, 'PDF') : null,
+        h('button', {
+          class: 'icon-btn', type: 'button', 'aria-label': `Apagar ${d.title}`,
+          onclick: () => { if (confirm('Apagar o documento?')) runAction('docs', () => api.deleteDocument(d.id), () => loadDocuments(true)); },
+        }, svg(ICON.trash)));
+    }) : [h('li', {}, empty('Nenhum documento ainda.', 'Diga ao Byte: “cria um PDF sobre a história do Brasil”.'))]));
+  } catch (err) {
+    if (err.status === 401) return handleError('docs', err);
+    if (!quiet) list.replaceChildren(h('li', {}, err.status === 503
+      ? empty('Documentos não configurados no servidor.')
+      : sectionError('Não consegui ler os documentos.', () => loadDocuments())));
+  }
 }
 
 // Runs every second: countdowns, urgency, the bar's "next" chip and the Funções badge.
@@ -759,13 +1100,19 @@ const BOX = { lights: '#lights-list', climate: '#climate-list', music: '#music-n
 
 async function refreshAll(section, quiet = false) {
   if (section === 'alerts') return loadReminders(quiet);
+  if (section === 'lists') return loadLists(quiet);
+  if (section === 'memory') return loadMemories(quiet);
+  if (section === 'docs') return loadDocuments(quiet);
+  if (section === 'today') return loadToday(quiet);
   if (section === 'agenda') return loadAgenda(quiet);
   if (section === 'finance') return loadFinance(quiet);
   if (section === 'weather') return loadWeather(quiet);
   if (section === 'cameras') return loadCameras(quiet);
+  if (section === 'speaker') return loadSpeaker();
   try {
     const s = await api.state();
     applyState(s, quiet);
+    if (!section || section === 'lights') loadScenes(); // the owner may edit scenes.json
   } catch (err) {
     if (err.status === 401) return handleError(section || 'lights', err);
     if (!quiet) note(section || 'lights', 'Não consegui ler o estado da casa.', true);
@@ -805,7 +1152,70 @@ async function loadWeather(quiet = false) {
   } catch (err) {
     if (err.status === 401) return handleError('weather', err);
     if (!quiet) note('weather', 'Não consegui ler o tempo.', true);
-    if (!state.weather) $('#wx-body').replaceChildren(sectionError('Previsão indisponível agora.', () => loadWeather()));
+    if (!state.weather) $('#wx-body').replaceChildren(sectionError(withReason('Previsão indisponível agora.', state.diag.weather), () => loadWeather()));
+  }
+}
+
+// Diagnóstico: what works, what is partial, what is broken or off. Feeds the header chip, the
+// Configurações section and the reason shown by a section that is unavailable.
+const DIAG_ICON = {
+  ok: 'M3 8.5l3.2 3.2L13 4.8', off: 'M3.5 8h9',
+  degraded: 'M8 2.5 14 13H2zM8 6.5v3M8 11.2v.1', error: 'M4 4l8 8M12 4l-8 8',
+};
+const diagRow = (item) => h('li', { class: `diag-row ${item.status}` },
+  h('span', { class: 'diag-status' }, svg(DIAG_ICON[item.status]), STATUS_WORD[item.status]),
+  h('div', { style: 'min-width:0' },
+    h('div', { class: 'row-title' }, item.label),
+    item.reason ? h('div', { class: 'row-meta' }, item.reason) : null,
+    item.hint && item.status !== 'ok' ? h('code', { class: 'diag-hint' }, item.hint) : null));
+
+function renderDiagnostics(report) {
+  const { shown, off } = split(report.items);
+  $('#diag-list').replaceChildren(...shown.map(diagRow));
+  $('#diag-off').hidden = !off.length;
+  $('#diag-off-title').textContent = `Desligados (${off.length})`;
+  $('#diag-off-list').replaceChildren(...off.map(diagRow));
+  const at = new Date(report.checked_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  $('#diag-when').textContent = `Verificado às ${at}`;
+}
+
+// The server's own speaker: the voice client on the server sets the sound card and reports it.
+async function loadSpeaker() {
+  const input = $('#speaker-volume');
+  let meta = 'Alto-falante do notebook do servidor.';
+  try {
+    const s = await api.speaker();
+    input.disabled = !s.linked;
+    if (s.volume != null) input.value = s.volume;
+    if (!s.linked) meta = 'O cliente de voz do servidor está desligado.';
+  } catch {
+    input.disabled = true;
+    meta = 'Não consegui ler o volume do servidor.';
+  }
+  $('#speaker-meta').textContent = meta;
+  rangeFill(input, $('#speaker-out'));
+}
+
+async function loadDiagnostics(refresh = false) {
+  const chip = $('#srv-chip');
+  const button = $('#diag-refresh');
+  button.disabled = true;
+  try {
+    const report = await api.diagnostics(refresh);
+    state.diag = reasons(report.items);
+    renderDiagnostics(report);
+    const view = chipView(report.items);
+    chip.hidden = false;
+    chip.classList.toggle('bad', !view.ok);
+    chip.textContent = view.text;
+    chip.title = view.title;
+  } catch {
+    chip.hidden = true;
+    if (!$('#diag-list').children.length) {
+      $('#diag-list').replaceChildren(h('li', {}, sectionError('Não consegui ler o diagnóstico.', () => loadDiagnostics(true))));
+    }
+  } finally {
+    button.disabled = false;
   }
 }
 
@@ -873,7 +1283,7 @@ function renderWeather(quiet = false) {
   back.hidden = w.is_home;
   back.textContent = `voltar para ${homeCity || 'casa'}`;
   const box = $('#wx-body');
-  if (!f) return box.replaceChildren(sectionError('Previsão indisponível agora.', () => loadWeather()));
+  if (!f) return box.replaceChildren(sectionError(withReason('Previsão indisponível agora.', state.diag.weather), () => loadWeather()));
   box.replaceChildren(weatherNow(f.current), weatherHours(f.hours), weatherDays(f.days, quiet));
 }
 
@@ -1087,7 +1497,8 @@ function startPanelLink() {
     onLynus: loadLynus,
     onCamera: () => loadCameras(true),
     onCameraLive: syncLive,
-    onOpen: () => { loadWeather(true); loadLynus(); loadCameras(true); syncLive(); },
+    onDocuments: () => loadDocuments(true),
+    onOpen: () => { loadWeather(true); loadLynus(); loadDocuments(true); loadCameras(true); syncLive(); },
   });
 }
 
@@ -1399,6 +1810,11 @@ function wipePanel() {
   $('#next-alert').hidden = true;
   state.weather = null;
   $('#wx-chip').hidden = true;
+  $('#srv-chip').hidden = true;
+  state.diag = {};
+  $('#diag-list').replaceChildren();
+  $('#diag-off').hidden = true;
+  $('#diag-when').textContent = '';
   $('#wx-body').replaceChildren();
   $('#wx-place').textContent = '';
   $('#wx-home').hidden = true;
@@ -1500,11 +1916,19 @@ function enter(initial) {
   setAgent('idle');
   applyState(initial, false);
   if (initial.pending_confirmation) showPanelPending(initial.pending_confirmation.summary, null);
+  loadScenes();
   loadReminders();
+  loadMemories();
+  loadDocuments();
+  loadLists();
+  loadToday();
   loadAgenda();
   loadFinance();
+  loadHealth();
   loadWeather();
   loadCameras();
+  loadDiagnostics();
+  loadSpeaker();
   armStoredWake();
   startProjectTerm();
   startPanelLink();
@@ -1527,7 +1951,9 @@ function enter(initial) {
     // ponytail: polling; /ws/notifications has one listener and it belongs to the device.
     setInterval(() => { if (!document.hidden && busy === 0) refreshAll(null, true); }, 20_000),
     setInterval(() => { if (!document.hidden) loadReminders(true); }, 10_000),
+    setInterval(() => { if (!document.hidden) loadToday(true); }, 60_000),
     setInterval(() => { if (!document.hidden) loadWeather(true); }, 10 * 60_000),
+    setInterval(() => { if (!document.hidden) { loadDiagnostics(); loadSpeaker(); } }, 60_000),
   );
 }
 
@@ -1581,6 +2007,8 @@ function renderActivity() {
     away && `${away} indisponível`,
   ].filter(Boolean).join(' · ');
   set('act-home', state.lights || state.climates ? home || 'nenhum aparelho' : '—');
+  set('act-today', state.todayItems ? nextLine(state.todayItems, clockText(new Date())) || 'nada mais hoje' : '—');
+  set('act-bills', state.bills ? billsLine(billsSoon(state.bills, localDate()).length) : '—');
   const total = $('#finance-total').textContent;
   set('act-finance', total === '—' ? '—' : `Total do mês ${total}`);
   const now = state.weather?.home_now;
@@ -1600,9 +2028,15 @@ function wire() {
   watchMusicSection();
   wireLive();
   $('#devices-refresh').addEventListener('click', loadDevices);
+  $('#briefing-btn').addEventListener('click', async () => {
+    try { note('alerts', (await api.briefing()).text); } catch (err) { handleError('alerts', err); }
+  });
   $('#wx-home').addEventListener('click', weatherHome);
   $('#gate-form').addEventListener('submit', signIn);
   $('#logout').addEventListener('click', () => signOut());
+  const speaker = $('#speaker-volume');
+  speaker.addEventListener('input', () => rangeFill(speaker, $('#speaker-out')));
+  speaker.addEventListener('change', () => runAction('speaker', () => api.setSpeaker(Number(speaker.value))));
 
   document.querySelectorAll('#holo-nav a').forEach((a) => a.addEventListener('click', (e) => {
     e.preventDefault();
@@ -1612,6 +2046,8 @@ function wire() {
   document.querySelectorAll('.holo-act [data-go]').forEach((b) => b.addEventListener('click', () => showView(b.dataset.go, b.dataset.sec)));
   $('#next-alert').addEventListener('click', () => showView('apps'));
   $('#wx-chip').addEventListener('click', () => showView('apps'));
+  $('#srv-chip').addEventListener('click', () => showView('settings', '#sec-diag'));
+  $('#diag-refresh').addEventListener('click', () => loadDiagnostics(true));
   $('#drawer-close').addEventListener('click', () => showView('home'));
   addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && $('#app').dataset.view !== 'home' && !e.target.closest('.term-xterm')) showView('home');
@@ -1619,11 +2055,17 @@ function wire() {
   $('#term-clear').addEventListener('click', () => term.clear());
   $('#new-conv').addEventListener('click', newConversation);
   $('#alert-form').addEventListener('submit', submitAlert);
+  $('#today-week').addEventListener('click', showWeek);
+  document.querySelectorAll('[data-card]').forEach((b) => b.addEventListener('click', () => showDayCard(b.dataset.card)));
   $('#al-at').value = localInput(new Date(Date.now() + 10 * 60_000));
 
   document.querySelectorAll('[data-refresh]').forEach((b) => b.addEventListener('click', () => {
     const key = b.dataset.refresh;
     if (key === 'alerts') return loadReminders();
+    if (key === 'today') return loadToday();
+    if (key === 'lists') return loadLists();
+    if (key === 'memory') return loadMemories();
+    if (key === 'docs') return loadDocuments();
     if (!BOX[key]) return refreshAll(key); // sections with their own loader and skeleton
     const box = $(BOX[key]);
     box.replaceChildren(box.tagName === 'UL' ? h('li', {}, skeleton()) : skeleton());
