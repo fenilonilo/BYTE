@@ -14,6 +14,7 @@ import { countdown, elapsed, urgency } from './time.js';
 import { KIND, TASK_STATUSES, billsLine, billsSoon, clockText, isPast, markerIndex, nextLine } from './today.js';
 import { CONDITION_WORD, chart, dayLabel, hourLabel, rangeBar } from './weather.js';
 import { SCREEN_EL, areaOf, screenOf } from './nav.js';
+import { mountSeg } from './controls.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -238,7 +239,7 @@ function showPending(summary, host, { onConfirm, onCancel, before = null }) {
 }
 
 function showPanelPending(summary, section, onDone) {
-  const sec = section ? $(`#sec-${section}`) : $('#global-pending');
+  const sec = section ? $(`#sec-${section} .vb`) : $('#global-pending');
   const node = showPending(summary, sec, {
     before: section ? $('.note', sec) : null,
     onConfirm: async () => {
@@ -284,15 +285,27 @@ async function runAction(section, call, onDone) {
 
 // ---------------------------------------------------------------- scenes
 
+// Scene names come from the server; a keyword picks the card's icon and colour.
+const SCENE_LOOK = [
+  [/noite|dormir|sono/i, '103,160,255', '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/>'],
+  [/cinema|filme|tv/i, '150,88,255', '<rect x="2" y="5" width="20" height="13" rx="2"/><path d="M8 21h8"/>'],
+  [/leitura|ler|estudo/i, '0,221,249', '<path d="M2 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H2zM22 4h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8z"/>'],
+  [/dia|manh|acord/i, '255,196,107', '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'],
+  [/./, '94,224,160', '<path d="M12 3l1.9 5.8L20 10l-5 3.7L16.9 20 12 16.3 7.1 20 9 13.7 4 10l6.1-1.2z"/>'],
+];
+
 async function loadScenes() {
   const row = $('#scenes-row');
   try {
     const { scenes } = await api.scenes();
     row.hidden = !scenes.length;
-    row.replaceChildren(...scenes.map((name) => h('button', {
-      class: 'btn small', type: 'button',
-      onclick: () => runAction('lights', () => api.runScene(name)),
-    }, name)));
+    row.replaceChildren(...scenes.map((name, i) => {
+      const [, c, path] = SCENE_LOOK.find(([re]) => re.test(name));
+      return h('button', {
+        class: 'scene rise', type: 'button', style: `--i:${i};--c:${c}`,
+        onclick: () => runAction('lights', () => api.runScene(name)),
+      }, h('i', {}, icon(path)), name);
+    }));
   } catch {
     row.hidden = true; // no scenes row is better than a broken one
   }
@@ -300,90 +313,115 @@ async function loadScenes() {
 
 // ---------------------------------------------------------------- lights
 
-function glowColor(l) {
-  if (l.mode === 'colour') return `hsl(${l.color.hue} ${Math.max(35, l.color.saturation)}% 58%)`;
-  return `color-mix(in oklab, #dfe7ff ${l.color_temperature}%, #ffc27a)`;
+const hsl = (hue, sat, light) => {
+  const a = sat * Math.min(light, 1 - light);
+  const f = (n) => { const k = (n + hue / 30) % 12; return Math.round(255 * (light - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); };
+  return `${f(0)},${f(8)},${f(4)}`;
+};
+// The card glows in the lamp's own colour (an r,g,b triplet for --c).
+function glowRgb(l) {
+  if (l.mode === 'colour') return hsl(l.color.hue, Math.max(35, l.color.saturation) / 100, 0.6);
+  const t = l.color_temperature / 100;
+  return [255 - 32 * t, 194 + 37 * t, 122 + 133 * t].map(Math.round).join(',');
 }
 function lightMeta(l) {
-  if (l.available === false) return 'indisponível agora';
+  if (l.available === false) return 'sem resposta agora';
   if (!l.power) return 'desligada';
-  if (l.mode === 'colour') return `cor, matiz ${l.color.hue}°, brilho ${l.color.brightness}%`;
+  if (l.mode === 'colour') return `cor · matiz ${l.color.hue}°`;
   if (l.mode === 'scene') return 'cena';
   if (l.mode === 'music') return 'ritmo da música';
-  return `branco, temperatura ${l.color_temperature}`;
+  return l.color_temperature < 50 ? 'branco quente' : 'branco frio';
 }
 function rangeFill(input, out, suffix = '%') {
-  input.style.setProperty('--fill', `${((input.value - input.min) / (input.max - input.min)) * 100}%`);
+  const v = `${((input.value - input.min) / (input.max - input.min)) * 100}%`;
+  input.style.setProperty('--fill', v);
+  input.style.setProperty('--v', v);
   if (out) out.textContent = `${input.value}${suffix}`;
 }
 
-// The lamp flickers awake like a real bulb; WAAPI so a re-render of a lamp already on stays still.
-const ignite = (lamp) => play($('.l-light', lamp),
-  [{ opacity: 0 }, { opacity: 0.9, offset: 0.12 }, { opacity: 0.15, offset: 0.22 }, { opacity: 1, offset: 0.4 }, { opacity: 0.5, offset: 0.52 }, {}],
-  { duration: 700 });
-
-function lampButton(name) {
-  const btn = h('button', {
-    class: 'art-btn lamp', type: 'button', 'data-key': name,
-    onclick: () => {
-      const l = state.lights?.find((x) => x.name === name);
-      if (!l) return;
-      play($('.l-chain', btn), [{ transform: 'none' }, { transform: 'translateY(7px)', offset: 0.3 }, { transform: 'none' }], { duration: 550, easing: SPRING });
-      play($('.l-head', btn), [{ transform: 'none' }, { transform: 'rotate(-3deg)', offset: 0.3 }, { transform: 'rotate(1.5deg)', offset: 0.6 }, { transform: 'none' }], { duration: 700 });
-      // The lamp answers the hand at once; the state read after the command corrects it if it failed.
-      btn.classList.toggle('on', !l.power);
-      if (!l.power) ignite(btn);
-      runAction('lights', () => api.setLight(name, { power: !l.power }));
-    },
-  }, art.lamp());
-  return btn;
+const SWATCHES = [
+  { label: 'Branco quente', css: '#ffc46b', change: { color_temperature: 0 }, white: 0 },
+  { label: 'Branco frio', css: '#fff4e0', change: { color_temperature: 100 }, white: 100 },
+  { label: 'Ciano', css: '#00ddf9', change: { hue: 187, saturation: 100 }, hue: 187 },
+  { label: 'Violeta', css: '#9658ff', change: { hue: 262, saturation: 100 }, hue: 262 },
+  { label: 'Rosa', css: '#ff7a8a', change: { hue: 352, saturation: 100 }, hue: 352 },
+];
+const hueGap = (a, b) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
+function swatchOn(l) {
+  if (l.mode === 'colour') return SWATCHES.filter((w) => 'hue' in w).reduce((x, y) => (hueGap(y.hue, l.color.hue) < hueGap(x.hue, l.color.hue) ? y : x));
+  if (l.mode === 'white') return l.color_temperature < 50 ? SWATCHES[0] : SWATCHES[1];
+  return null;
 }
 
-function lightRow(l) {
+function lightCard(l, i) {
   const level = l.mode === 'colour' ? l.color.brightness : l.brightness;
-  const lamp = lampButton(l.name);
-  lamp.classList.toggle('on', l.power);
-  lamp.style.setProperty('--glow', glowColor(l));
-  lamp.style.setProperty('--lvl', level / 100);
-  lamp.setAttribute('aria-pressed', String(l.power));
-  lamp.setAttribute('aria-label', `${l.name}: ${l.power ? 'ligada' : 'desligada'}. Alternar`);
   const away = l.available === false;
-  if (away) {
-    lamp.disabled = true;
-    lamp.setAttribute('aria-label', `${l.name}: indisponível agora`);
-  }
-  const out = h('output', { class: 'row-meta' });
+  const bulb = h('div', { class: 'bulb' }, icon('<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0 0 12 3z"/>'));
+  const card = h('article', { class: `card lamp s4 rise ${away ? 'na' : l.power ? 'on' : 'off'}`, style: `--i:${i};--c:${glowRgb(l)}`, 'data-key': l.name },
+    h('div', { class: 'top-r' }, bulb, away
+      ? h('span', { class: 'chip' }, h('span', { class: 'd' }), 'sem resposta')
+      : h('button', {
+        class: `sw${l.power ? ' on' : ''}`, type: 'button', role: 'switch', 'aria-checked': String(l.power), 'aria-label': `Ligar ${l.name}`,
+        onclick: (e) => {
+          // The card answers the hand at once; the state read after the command corrects it if it failed.
+          const on = !l.power;
+          e.currentTarget.classList.toggle('on', on);
+          card.classList.toggle('on', on);
+          card.classList.toggle('off', !on);
+          runAction('lights', () => api.setLight(l.name, { power: on }));
+        },
+      })),
+    h('div', {}, h('h4', {}, l.name), h('span', { class: 'muted' }, lightMeta(l))));
+  if (away) return card;
+  const out = h('b', {});
   const range = h('input', {
-    type: 'range', min: 1, max: 100, value: level, 'aria-label': `Brilho de ${l.name}`, disabled: away,
-    oninput: () => { rangeFill(range, out); lamp.style.setProperty('--lvl', range.value / 100); },
+    class: 'range', type: 'range', min: 1, max: 100, value: level, 'aria-label': `Brilho de ${l.name}`,
+    oninput: () => rangeFill(range, out),
     onchange: () => {
       const b = Number(range.value);
-      const change = l.mode === 'colour'
-        ? { hue: l.color.hue, saturation: l.color.saturation, brightness: b }
-        : { brightness: b };
+      const change = l.mode === 'colour' ? { hue: l.color.hue, saturation: l.color.saturation, brightness: b } : { brightness: b };
       runAction('lights', () => api.setLight(l.name, change));
     },
   });
   rangeFill(range, out);
-  return h('li', { class: `light${away ? ' unavailable' : ''}` },
-    lamp,
-    h('div', { class: 'light-info' }, h('div', { class: 'row-title' }, l.name), h('div', { class: 'row-meta' }, lightMeta(l))),
-    h('div', { class: 'dim' }, h('span', { class: 'label' }, 'brilho'), range, out),
-  );
+  const on = swatchOn(l);
+  card.append(
+    h('div', { class: 'lv' }, range, out),
+    h('div', { class: 'swatches', role: 'group', 'aria-label': `Cor de ${l.name}` }, SWATCHES.map((w) => h('button', {
+      type: 'button', class: w === on ? 'on' : '', style: `--s:${w.css}`, 'aria-label': w.label, 'aria-pressed': String(w === on),
+      onclick: () => runAction('lights', () => api.setLight(l.name, { ...w.change, brightness: Number(range.value) })),
+    }))));
+  return card;
+}
+
+function setCount(key, text) {
+  const n = $(`[data-count="${key}"]`);
+  if (n) n.textContent = text ?? '';
 }
 
 function renderLights() {
   const list = $('#lights-list');
+  const lit = state.lights?.filter((l) => l.power && l.available !== false) ?? [];
+  setCount('lights', state.lights?.length ? `${lit.length}/${state.lights.length}` : '');
+  $('#lights-off').disabled = !lit.length;
+  $('#sec-lights .head p').textContent = state.lights?.length
+    ? `${lit.length} de ${state.lights.length} acesa${state.lights.length === 1 ? '' : 's'}` : 'Lâmpadas da casa';
   if (state.lights === null) return list.replaceChildren(sectionError(withReason('Luzes indisponíveis agora.', state.diag.lights), () => refreshAll('lights')));
   if (!state.lights.length) return list.replaceChildren(empty('Nenhuma luz configurada.', 'Adicione as lâmpadas na configuração do servidor.'));
+  if (list.matches(":active")) return; // a drag on a slider must not be cut by a state read
+  list.classList.toggle('settled', list.childElementCount > 0); // cards rise once, not on every state read
   const was = looks(list, '.lamp', 'on');
-  const focused = list.contains(document.activeElement) && document.activeElement.dataset.key;
-  list.classList.toggle('settled', was.size > 0); // rows rise once, not on every state read
-  list.replaceChildren(...state.lights.map(lightRow));
-  for (const lamp of list.querySelectorAll('.lamp')) {
-    if (carry(lamp, was.get(lamp.dataset.key), 'on')) ignite(lamp);
-    if (lamp.dataset.key === focused) lamp.focus({ preventScroll: true });
-  }
+  list.replaceChildren(...state.lights.map(lightCard));
+  list.querySelectorAll('.lamp').forEach((lamp) => carry(lamp, was.get(lamp.dataset.key), 'on'));
+}
+
+function lightsOff() {
+  const lit = state.lights?.filter((l) => l.power && l.available !== false) ?? [];
+  runAction('lights', async () => {
+    const res = await Promise.allSettled(lit.map((l) => api.setLight(l.name, { power: false })));
+    const failed = res.filter((r) => r.status === 'rejected').length;
+    return { status: 'done', message: failed ? `${failed} luz(es) não responderam.` : 'Todas as luzes apagadas.' };
+  });
 }
 
 // ---------------------------------------------------------------- climate
@@ -394,76 +432,113 @@ const tempParts = (t) => {
   const [int, dec] = temp(t).split(',');
   return dec ? [int, h('span', { class: 'dec' }, ','), dec] : [int];
 };
-function climateBlock(c) {
+const NS = 'http://www.w3.org/2000/svg';
+const svgEl = (tag, attrs) => {
+  const el = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  return el;
+};
+// 270° thermostat ring: 41 ticks, a track and the value arc (16–30 °C over the track's 556 px).
+function dialSvg() {
+  const svg = svgEl('svg', { viewBox: '0 0 300 300', 'aria-hidden': 'true' });
+  const defs = svgEl('defs', {});
+  const grad = svgEl('linearGradient', { id: 'cold', x1: 0, y1: 0, x2: 1, y2: 1 });
+  grad.append(svgEl('stop', { offset: 0, 'stop-color': '#67a0ff' }), svgEl('stop', { offset: 1, 'stop-color': '#00ddf9' }));
+  defs.append(grad);
+  const ticks = svgEl('g', { class: 'ticks' });
+  for (let k = 0; k <= 40; k++) {
+    const a = (k / 40) * 1.5 * Math.PI;
+    const r2 = k % 5 ? 142 : 146;
+    ticks.append(svgEl('line', { x1: 150 + 138 * Math.cos(a), y1: 150 + 138 * Math.sin(a), x2: 150 + r2 * Math.cos(a), y2: 150 + r2 * Math.sin(a) }));
+  }
+  svg.append(defs, ticks,
+    svgEl('circle', { class: 'trk', cx: 150, cy: 150, r: 118, 'stroke-dasharray': '556 742' }),
+    svgEl('circle', { class: 'val', cx: 150, cy: 150, r: 118, 'stroke-dasharray': '0 742' }));
+  return svg;
+}
+const dialArc = (svg, t) => $('.val', svg).setAttribute('stroke-dasharray', `${556 * Math.min(1, Math.max(0, (t - 16) / 14))} 742`);
+
+function segOf(id, label, values, current, disabled, onPick) {
+  const select = h('select', { id }, Object.entries(values).map(([v, text]) => h('option', { value: v, selected: v === current }, text)));
+  const wrap = h('div', { class: 'field' }, h('label', { for: id, class: 'lbl' }, label), select);
+  mountSeg(select);
+  const seg = select.nextElementSibling;
+  seg.classList.add('full');
+  seg.setAttribute('aria-label', label);
+  seg.querySelectorAll('button').forEach((b) => { b.disabled = disabled; });
+  select.addEventListener('change', () => onPick(select.value));
+  return wrap;
+}
+
+function climateBlock(c, i) {
   const away = c.available === false;
   const off = !c.power || away;
-  const tempEl = h('span', {}, away ? '–' : tempParts(c.target_temperature));
+  const set = (change) => runAction('climate', () => api.setClimate(c.name, change));
   let target = c.target_temperature;
-  const unit = h('button', {
-    class: `art-btn ac${off ? '' : ' on'}${c.swing ? ' swing' : ''}`, type: 'button', 'data-key': c.name,
-    'data-mode': c.mode, 'data-fan': c.fan_speed, 'aria-pressed': String(c.power),
-    'aria-label': away ? `${c.name}: indisponível agora` : `${c.name}: ${c.power ? 'ligado' : 'desligado'}. Alternar`,
-    disabled: away,
-    onclick: () => runAction('climate', () => api.setClimate(c.name, { power: !c.power })),
-  }, art.aircon());
-  const showTarget = () => { $('.ac-temp', unit).textContent = away ? '–' : `${temp(target)}°`; };
-  showTarget();
+  const tempEl = h('span', { class: 'temp', 'aria-live': 'polite' }, away ? '–' : tempParts(target), h('sup', {}, '°C'));
+  const dial = dialSvg();
+  if (!away) dialArc(dial, target);
   const nudge = (delta) => {
     target = Math.min(30, Math.max(18, Math.round(target + delta)));
-    tempEl.replaceChildren(...tempParts(target));
-    showTarget();
+    tempEl.replaceChildren(...tempParts(target), h('sup', {}, '°C'));
+    dialArc(dial, target);
     clearTimeout(tempDebounce[c.name]);
     tempDebounce[c.name] = setTimeout(() => {
       delete tempDebounce[c.name];
-      runAction('climate', () => api.setClimate(c.name, { target_temperature: target }));
+      set({ target_temperature: target });
     }, 1500); // one command after the owner stops clicking
   };
-  const seg = h('div', { class: 'segmented', role: 'group', 'aria-label': `Modo de ${c.name}` },
-    Object.entries(MODES).map(([value, label]) => h('button', {
-      type: 'button', 'aria-pressed': String(c.mode === value), disabled: off,
-      onclick: () => c.mode !== value && runAction('climate', () => api.setClimate(c.name, { mode: value })),
-    }, label)));
-  const fanId = `fan-${c.name.replace(/\W+/g, '-')}`;
-  const fan = h('select', {
-    id: fanId, disabled: off,
-    onchange: () => runAction('climate', () => api.setClimate(c.name, { fan_speed: fan.value })),
-  }, Object.entries(FANS).map(([v, label]) => h('option', { value: v, selected: v === c.fan_speed }, label)));
-  const flag = (key, label) => h('button', {
-    class: 'toggle', type: 'button', 'aria-pressed': String(c[key]), disabled: off,
-    onclick: () => runAction('climate', () => api.setClimate(c.name, { [key]: !c[key] })),
-  }, label);
-
-  const meta = away ? 'indisponível agora'
-    : off ? 'desligado' : `ligado · ${MODES[c.mode] ?? c.mode} · ventilador ${FANS[c.fan_speed] ?? c.fan_speed}`;
-  return h('div', { class: `climate${off ? ' off' : ''}${away ? ' unavailable' : ''}` },
-    h('div', { class: 'climate-top' },
-      unit,
-      h('div', {},
-        h('div', { class: 'row-title' }, c.name),
-        h('div', { class: 'row-meta' }, meta))),
-    c.has_error ? h('p', { class: 'warn', role: 'alert' }, 'O aparelho está reportando erro.') : null,
-    h('div', { class: 'climate-dial' },
-      h('div', { class: 'temp', 'aria-live': 'polite' }, h('span', { class: 'sr-only' }, 'alvo '), tempEl, h('small', {}, '°C')),
-      h('div', { class: 'stepper' },
-        h('button', { class: 'icon-btn big', type: 'button', disabled: off, 'aria-label': 'Diminuir um grau', onclick: () => nudge(-1) }, svg(ICON.minus)),
-        h('button', { class: 'icon-btn big', type: 'button', disabled: off, 'aria-label': 'Aumentar um grau', onclick: () => nudge(1) }, svg(ICON.plus))),
-      h('div', { class: 'ambient' }, h('span', { class: 'label' }, 'ambiente'), h('strong', {}, away ? '–' : `${temp(c.current_temperature)}°C`))),
-    away ? h('p', { class: 'help' }, 'Sem contato com o aparelho agora. Ele volta sozinho quando responder.')
-      : off ? h('p', { class: 'help' }, 'Toque no aparelho para ligar e ajustar modo e temperatura.') : null,
-    h('div', { class: 'climate-opts' },
-      seg,
-      h('div', { class: 'field' }, h('label', { for: fanId }, 'ventilador'), fan),
-      flag('swing', 'oscilar'), flag('power_save', 'economia')),
-  );
+  const sw = (key, label) => h('button', {
+    class: `sw${c[key] ? ' on' : ''}`, type: 'button', role: 'switch', 'aria-checked': String(Boolean(c[key])), 'aria-label': label, disabled: away || (key !== 'power' && off),
+    onclick: () => set({ [key]: !c[key] }),
+  });
+  const row = (key, label, sub, rgb, path) => h('div', { class: 'row' },
+    h('div', { class: 'ico', style: `--c:${rgb}` }, icon(path)),
+    h('div', { class: 'grow' }, h('b', {}, label), h('span', { class: 'muted' }, sub)),
+    sw(key, label));
+  return h('div', { class: `clima${off ? ' off' : ''}`, 'data-key': c.name },
+    h('article', { class: 'card rise', style: `--i:${i * 2}` },
+      h('div', { class: 'card-h' },
+        h('span', { class: 'eyebrow' }, icon('<path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"/>'), c.name),
+        h('div', { class: 'card-tools' }, h('span', { class: 'sub' }, away ? 'sem resposta' : c.power ? 'Ligado' : 'Desligado'), sw('power', `Ligar ${c.name}`))),
+      c.has_error ? h('p', { class: 'warn card-warn', role: 'alert' }, 'O aparelho está reportando erro.') : null,
+      h('div', { class: 'dial-wrap' }, h('div', { class: 'dial' }, dial,
+        h('div', { class: 'center' },
+          h('span', { class: 'mode' }, away ? 'indisponível' : off ? 'desligado' : MODES[c.mode] ?? c.mode),
+          tempEl,
+          h('span', { class: 'muted' }, away ? '' : `ambiente ${temp(c.current_temperature)}°`)),
+        h('div', { class: 'steps' },
+          h('button', { class: 'round', type: 'button', disabled: off, 'aria-label': 'Diminuir um grau', onclick: () => nudge(-1) }, '−'),
+          h('button', { class: 'round', type: 'button', disabled: off, 'aria-label': 'Aumentar um grau', onclick: () => nudge(1) }, '+')))),
+      h('div', { class: 'card-b' },
+        segOf(`mode-${i}`, 'Modo', MODES, c.mode, off, (v) => set({ mode: v })),
+        segOf(`fan-${i}`, 'Ventilação', FANS, c.fan_speed, off, (v) => set({ fan_speed: v })))),
+    h('div', { class: 'stack' },
+      h('div', { class: 'tiles rise', style: `--i:${i * 2 + 1}` },
+        h('div', { class: 'tile card' }, h('small', {}, 'Ambiente'), h('b', {}, away ? '–' : `${temp(c.current_temperature)}°`), h('small', {}, 'agora')),
+        h('div', { class: 'tile card' }, h('small', {}, 'Alvo'), h('b', {}, away ? '–' : `${temp(c.target_temperature)}°`), h('small', {}, off ? 'desligado' : MODES[c.mode] ?? c.mode))),
+      h('article', { class: 'card fill rise', style: `--i:${i * 2 + 2}` },
+        h('div', { class: 'card-h' }, h('span', { class: 'eyebrow' }, 'Opções')),
+        h('div', { class: 'card-b' },
+          row('swing', 'Oscilar', 'a aleta varre o ambiente', '0,221,249', '<path d="M4 12a8 8 0 0 1 16 0M8 12a4 4 0 0 1 8 0"/><path d="M12 12v8"/>'),
+          row('power_save', 'Economia', 'menos consumo, ajuste suave', '94,224,160', '<path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10z"/><path d="M2 21c0-3 1.9-5.4 5.1-6"/>'),
+          away ? h('p', { class: 'help' }, 'Sem contato com o aparelho agora. Ele volta sozinho quando responder.') : null))));
 }
 
 function renderClimate() {
   const box = $('#climate-list');
+  const first = state.climates?.[0];
+  setCount('climate', first && first.available !== false ? `${temp(first.target_temperature)}°` : '');
+  const chip = $('#climate-chip');
+  chip.hidden = !state.climates?.length;
+  const ok = state.climates?.every((c) => c.available !== false);
+  chip.className = `chip ${ok ? 'ok' : 'bad'}`;
+  chip.replaceChildren(h('span', { class: 'd' }), ok ? 'conectado' : 'sem resposta');
+  $('#sec-climate .head p').textContent = state.climates?.length ? `LG ThinQ · ${state.climates.map((c) => c.name).join(', ')}` : 'LG ThinQ';
   if (state.climates === null) return box.replaceChildren(sectionError(withReason('Ar-condicionado indisponível agora.', state.diag.climate), () => refreshAll('climate')));
   if (!state.climates.length) return box.replaceChildren(empty('Nenhum ar-condicionado configurado.', 'Configure o LG ThinQ no servidor.'));
-  const was = looks(box, '.ac', 'on');
+  if (box.matches(':active') || Object.keys(tempDebounce).length) return; // mid-adjustment: keep the owner's numbers
   box.replaceChildren(...state.climates.map(climateBlock));
-  box.querySelectorAll('.ac').forEach((unit) => carry(unit, was.get(unit.dataset.key), 'on'));
 }
 
 // ---------------------------------------------------------------- music
@@ -1150,7 +1225,6 @@ function applyState(s, quiet) {
 
 // ---------------------------------------------------------------- weather
 
-const NS = 'http://www.w3.org/2000/svg';
 const CHART_W = 320;
 const CHART_H = 96;
 const TICKS = [0, 6, 12, 18, 23];
@@ -1323,18 +1397,50 @@ async function weatherHome() {
 
 const camUrls = new Map(); // camera name -> object URL of the frame on screen
 
+const cam = { pick: null };
+
 function dropCameras() {
   camUrls.forEach((url) => URL.revokeObjectURL(url));
   camUrls.clear();
   $('#cameras-list').replaceChildren();
+  $('#cam-shots').replaceChildren();
 }
 
-function camFrame(name, blob) {
-  if (!blob) return h('div', { class: 'cam-empty' }, 'Sem foto ainda');
-  const url = URL.createObjectURL(blob);
-  camUrls.set(name, url);
-  return h('a', { href: url, target: '_blank', rel: 'noopener', title: 'Abrir em tamanho real' },
-    h('img', { src: url, alt: `Última foto da câmera ${name}`, decoding: 'async' }));
+// The stage shows the live video, else the latest frame of the picked camera.
+function paintStage() {
+  const stage = $('#cam-live');
+  const on = Boolean(live.name);
+  stage.classList.toggle('on', on);
+  const url = !on && cam.pick ? camUrls.get(cam.pick) : null;
+  const still = $('#cam-still');
+  still.hidden = !url;
+  if (url) { still.src = url; still.alt = `Última foto da câmera ${cam.pick}`; }
+  $('#cam-idle').hidden = on || Boolean(url);
+  if (!on) $('#cam-live-name').textContent = url ? cam.pick : '';
+  stage.classList.toggle('still', Boolean(url));
+  $('#cam-shot').disabled = !state.cameras?.length;
+  renderCamList();
+}
+
+function renderCamList() {
+  const box = $('#cameras-list');
+  const names = state.cameras ?? [];
+  if (!names.length) return;
+  box.replaceChildren(...names.map((name) => {
+    const url = camUrls.get(name);
+    const isLive = live.name === name;
+    return h('div', {
+      class: `thumb${isLive || cam.pick === name ? ' on' : ''}${url || isLive ? '' : ' off'}`,
+      onclick: (e) => { if (!e.target.closest('button')) { cam.pick = name; paintStage(); } },
+    },
+    h('div', { class: 'tv' }, url ? h('img', { src: url, alt: '' }) : h('div', { class: 'feed' }, h('div', { class: 'room' }))),
+    h('div', { class: 'grow' },
+      h('b', {}, name),
+      isLive ? h('span', { class: 'chip ok pulse' }, h('span', { class: 'd' }), 'ao vivo')
+        : h('span', { class: 'cam-acts' },
+          h('button', { class: 'btn sm', type: 'button', onclick: () => { cam.pick = name; startLive(name, 'hd'); } }, 'ao vivo'),
+          h('button', { class: 'btn sm ghost', type: 'button', onclick: (e) => snapshot(name, e.currentTarget) }, 'foto'))));
+  }));
 }
 
 let camRun = 0;
@@ -1350,13 +1456,16 @@ async function loadCameras(quiet = false) {
     if (run !== camRun) return; // a newer load won
     const old = [...camUrls.values()];
     camUrls.clear();
-    box.replaceChildren(...(cameras.length
-      ? cameras.map((name, i) => h('figure', { class: 'cam' },
-        h('div', { class: 'cam-frame' }, camFrame(name, blobs[i])),
-        h('figcaption', {}, h('span', {}, name),
-          h('button', { class: 'btn small ghost', type: 'button', onclick: (e) => snapshot(name, e.currentTarget) }, 'foto'),
-          h('button', { class: 'btn small', type: 'button', onclick: () => startLive(name, 'hd') }, 'ao vivo'))))
-      : [empty('Nenhuma câmera configurada.', 'Configure BYTE_CAMERAS no servidor.')]));
+    cameras.forEach((name, i) => { if (blobs[i]) camUrls.set(name, URL.createObjectURL(blobs[i])); });
+    if (!cameras.includes(cam.pick)) cam.pick = cameras.find((n) => camUrls.has(n)) ?? cameras[0] ?? null;
+    const frames = cameras.filter((n) => camUrls.has(n));
+    $('#cam-shots').replaceChildren(...(frames.length
+      ? frames.map((name) => h('a', { class: 'shot', href: camUrls.get(name), target: '_blank', rel: 'noopener', title: `Abrir ${name} em tamanho real` },
+        h('img', { src: camUrls.get(name), alt: `Última foto da câmera ${name}`, decoding: 'async' }), h('span', {}, name)))
+      : [h('p', { class: 'muted shots-empty' }, 'Sem fotos ainda. Toque em “Foto agora” ou peça ao Byte.')]));
+    $('#sec-cameras .head p').textContent = cameras.length ? `${cameras.length} câmera${cameras.length === 1 ? '' : 's'}` : 'Fotos e ao vivo';
+    if (!cameras.length) box.replaceChildren(empty('Nenhuma câmera configurada.', 'Configure BYTE_CAMERAS no servidor.'));
+    paintStage();
     old.forEach((url) => URL.revokeObjectURL(url));
   } catch (err) {
     if (err.status === 401) return handleError('cameras', err);
@@ -1396,7 +1505,8 @@ function stopLive() {
   live.name = null;
   live.fromServer = false;
   $('#cam-live-video').srcObject = null;
-  $('#cam-live').hidden = true;
+  liveStatus('');
+  paintStage();
 }
 
 // Non-trickle: the offer goes out with every local candidate (host only, so this is quick).
@@ -1429,10 +1539,9 @@ async function startLive(name, quality, fromServer = false) {
   const run = live.run;
   live.name = name;
   live.fromServer = fromServer;
+  cam.pick = name;
+  paintStage();
   $('#cam-live-name').textContent = name;
-  $('#cam-live').hidden = false;
-  // the view opens above the cards: bring it on screen, past the drawer's sticky head
-  requestAnimationFrame(() => $('#cam-live').scrollIntoView({ block: 'start', behavior: reducedMotion.matches ? 'auto' : 'smooth' }));
   liveStatus('Conectando…');
   const video = $('#cam-live-video');
   if (MOCK) { video.srcObject = mockStream(name); liveStatus(''); return; }
@@ -1513,6 +1622,7 @@ function holdStop() {
 
 function wireLive() {
   $('#cam-live-close').addEventListener('click', closeLive);
+  $('#cam-shot').addEventListener('click', (e) => { const n = live.name || cam.pick; if (n) snapshot(n, e.currentTarget); });
   const pad = $('#cam-ptz');
   pad.addEventListener('pointerdown', (e) => {
     const b = e.target.closest('[data-move]');
@@ -2244,6 +2354,7 @@ function wire() {
   document.querySelectorAll('#rail .item').forEach((b) => b.addEventListener('click', () => showScreen(b.dataset.screen)));
   wireOrbit();
   wireToast();
+  $('#lights-off').addEventListener('click', lightsOff);
   addEventListener('resize', placePill);
   document.fonts?.ready.then(placePill);
   $('#next-alert').addEventListener('click', (e) => { e.preventDefault(); showScreen('alerts'); });

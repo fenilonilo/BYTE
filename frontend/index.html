@@ -383,16 +383,16 @@
   </div>
 </section>
 <section class="view" id="sec-lights" data-screen="lights" aria-labelledby="h-lights">
-  <header class="head"><div><h2 id="h-lights">Luzes</h2><p>Lâmpadas da casa</p></div><div class="actions"><button class="icon-btn" type="button" data-refresh="lights" aria-label="Atualizar luzes"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></header>
+  <header class="head"><div><h2 id="h-lights">Luzes</h2><p>Lâmpadas da casa</p></div><div class="actions"><button class="btn" type="button" id="lights-off"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18.4 5.6 5.6 18.4M12 2v2M12 20v2M2 12h2M20 12h2"/></svg>Apagar tudo</button><button class="icon-btn" type="button" data-refresh="lights" aria-label="Atualizar luzes"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></header>
   <div class="vb">
           
           <div class="scenes" id="scenes-row" role="group" aria-label="Cenas" hidden></div>
-          <ul class="rows" id="lights-list"></ul>
+          <div class="grid" id="lights-list"></div>
           <p class="note" role="status" data-note="lights"></p>
   </div>
 </section>
 <section class="view" id="sec-climate" data-screen="climate" aria-labelledby="h-climate">
-  <header class="head"><div><h2 id="h-climate">Ar-condicionado</h2><p>LG ThinQ</p></div><div class="actions"><button class="icon-btn" type="button" data-refresh="climate" aria-label="Atualizar clima"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></header>
+  <header class="head"><div><h2 id="h-climate">Ar-condicionado</h2><p>LG ThinQ</p></div><div class="actions"><span class="chip ok" id="climate-chip" hidden></span><button class="icon-btn" type="button" data-refresh="climate" aria-label="Atualizar clima"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></header>
   <div class="vb">
           
           <div id="climate-list"></div>
@@ -400,30 +400,38 @@
   </div>
 </section>
 <section class="view" id="sec-cameras" data-screen="cameras" aria-labelledby="h-cameras">
-  <header class="head"><div><h2 id="h-cameras">Câmeras</h2><p>Fotos e ao vivo</p></div><div class="actions"><button class="icon-btn" type="button" data-refresh="cameras" aria-label="Atualizar câmeras"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></header>
+  <header class="head"><div><h2 id="h-cameras">Câmeras</h2><p>Fotos e ao vivo</p></div><div class="actions"><button class="btn" type="button" id="cam-shot"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>Foto agora</button><button class="icon-btn" type="button" data-refresh="cameras" aria-label="Atualizar câmeras"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></header>
   <div class="vb">
           
-          <div class="cam-live" id="cam-live" hidden>
-            <div class="cam-live-head">
-              <span class="cam-live-dot" aria-hidden="true"></span>
-              <strong id="cam-live-name"></strong>
-              <span class="cam-live-status" id="cam-live-status" role="status"></span>
-              <button class="icon-btn" type="button" id="cam-live-close" aria-label="Fechar ao vivo"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
-            </div>
-            <div class="cam-live-stage">
-              <video id="cam-live-video" autoplay muted playsinline></video>
-              <div class="ptz" id="cam-ptz" aria-label="Mover a câmera">
-                <button type="button" class="ptz-up" data-move="0,1,0" aria-label="Para cima"><svg viewBox="0 0 16 16"><path d="M4 10l4-4 4 4"/></svg></button>
-                <button type="button" class="ptz-left" data-move="-1,0,0" aria-label="Para a esquerda"><svg viewBox="0 0 16 16"><path d="M10 4l-4 4 4 4"/></svg></button>
-                <button type="button" class="ptz-right" data-move="1,0,0" aria-label="Para a direita"><svg viewBox="0 0 16 16"><path d="M6 4l4 4-4 4"/></svg></button>
-                <button type="button" class="ptz-down" data-move="0,-1,0" aria-label="Para baixo"><svg viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></button>
-                <button type="button" class="ptz-in" data-move="0,0,1" aria-label="Aproximar"><svg viewBox="0 0 16 16"><path d="M3.5 8h9M8 3.5v9"/></svg></button>
-                <button type="button" class="ptz-out" data-move="0,0,-1" aria-label="Afastar"><svg viewBox="0 0 16 16"><path d="M3.5 8h9"/></svg></button>
+          <div class="cams-grid">
+            <div class="live rise" id="cam-live">
+              <div class="feed"><div class="room"></div><img id="cam-still" alt="" hidden><video id="cam-live-video" autoplay muted playsinline></video></div>
+              <div class="hud">
+                <span class="chip pulse live-chip"><span class="d"></span>AO VIVO</span>
+                <b id="cam-live-name"></b>
+                <span class="ts" id="cam-live-status" role="status"></span>
+                <button class="icon-btn live-x" type="button" id="cam-live-close" aria-label="Fechar ao vivo"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+              </div>
+              <p class="cam-idle" id="cam-idle">Escolha uma câmera e toque em “ao vivo”, ou peça ao Byte.</p>
+              <div class="ptz-pad" id="cam-ptz" aria-label="Mover a câmera">
+                <div class="zoom">
+                  <button type="button" data-move="0,0,-1" aria-label="Afastar">−</button>
+                  <button type="button" data-move="0,0,1" aria-label="Aproximar">+</button>
+                </div>
+                <div class="ptz">
+                  <button type="button" class="u" data-move="0,1,0" aria-label="Para cima"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+                  <button type="button" class="l" data-move="-1,0,0" aria-label="Para a esquerda"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+                  <span class="c" aria-hidden="true">PTZ</span>
+                  <button type="button" class="r" data-move="1,0,0" aria-label="Para a direita"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+                  <button type="button" class="d" data-move="0,-1,0" aria-label="Para baixo"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+                </div>
               </div>
             </div>
+            <div class="stack">
+              <article class="card rise" style="--i:1"><div class="card-h"><span class="eyebrow">Câmeras</span></div><div class="card-b" id="cameras-list"></div></article>
+              <article class="card rise" style="--i:2"><div class="card-h"><span class="eyebrow">Fotos recentes</span><span class="muted">última de cada câmera</span></div><div class="card-b shots" id="cam-shots"></div></article>
+            </div>
           </div>
-          <div class="cams" id="cameras-list"></div>
-          <p class="help cams-help">Toque em “ao vivo” ou peça ao Byte (“mostra a câmera do portão ao vivo”).</p>
           <p class="note" role="status" data-note="cameras"></p>
   </div>
 </section>

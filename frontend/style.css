@@ -136,8 +136,8 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stro
 .lamp.off .range{opacity:.35}
 .lamp.na{opacity:.45;filter:grayscale(1)}
 .swatches{display:flex;gap:8px}
-.swatches i{width:18px;height:18px;border-radius:50%;background:var(--s);box-shadow:inset 0 0 0 1px rgba(255,255,255,.2);cursor:pointer;transition:transform .2s}
-.swatches i:hover{transform:scale(1.2)}.swatches i.on{box-shadow:0 0 0 2px #02040f,0 0 0 3px var(--s)}
+.swatches i,.swatches button{width:18px;height:18px;border-radius:50%;background:var(--s);box-shadow:inset 0 0 0 1px rgba(255,255,255,.2);cursor:pointer;transition:transform .2s}
+.swatches i:hover,.swatches button:hover{transform:scale(1.2)}.swatches i.on,.swatches button.on{box-shadow:0 0 0 2px #02040f,0 0 0 3px var(--s)}
 
 /* ---------- CLIMA ---------- */
 .dial-wrap{display:grid;place-items:center;padding:12px 0 4px}
@@ -693,3 +693,32 @@ button.row:hover b{color:rgb(var(--c))}
 .pop .np .cv{width:44px;height:44px;border-radius:10px;flex:none;background:linear-gradient(135deg,rgb(var(--c)),var(--vi))}
 .pop .ctl .pp{display:grid;place-items:center;border-radius:50%}
 .sw2:disabled{opacity:.4;cursor:not-allowed}
+
+/* Casa */
+.lamp .swatches button{flex:none}
+.lamp.off .swatches{opacity:.4}
+.card-tools{display:flex;align-items:center;gap:10px}
+.card-warn{margin:10px 18px 0}
+.clima+.clima{margin-top:var(--g)}
+.clima.off .dial svg,.clima.off .dial .temp{opacity:.4}
+.clima.off .dial .mode{color:var(--fg3)}
+.round:disabled,.seg button:disabled,.sw:disabled{opacity:.4;cursor:not-allowed}
+.round:disabled:hover{transform:none;background:rgba(255,255,255,.03);border-color:var(--line2)}
+.live .feed img,.live .feed video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.live:not(.on) .feed video,.live:not(.on) .ptz-pad,.live:not(.on) .live-chip,.live:not(.on) .live-x{display:none}
+.live.on .feed img,.live.on .room,.live.still .room{display:none}
+.live .live-chip{background:rgba(255,60,80,.85);color:#fff}
+.live .live-x{background:rgba(6,12,24,.45);backdrop-filter:blur(14px)}
+.cam-idle{position:absolute;left:0;right:0;bottom:22%;text-align:center;color:var(--fg2);font-size:13px;padding:0 24px}
+.ptz .c{position:absolute;display:grid;place-items:center;border-radius:50%;color:#dff}
+.thumb .tv img{width:100%;height:100%;object-fit:cover;display:block}
+.cam-acts{display:flex;gap:6px}
+.shot{position:relative;display:block;aspect-ratio:16/9;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+.shot img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .4s var(--ease)}
+.shot:hover img{transform:scale(1.05)}
+.shot span{position:absolute;left:8px;bottom:6px;font-size:11px;font-weight:600;text-shadow:0 1px 6px #000}
+.shots-empty{grid-column:1/-1}
+.cams-grid>.live{align-self:stretch}
+.live .hud{z-index:1}
+.live::before{content:"";position:absolute;left:0;right:0;top:0;height:72px;z-index:1;pointer-events:none;background:linear-gradient(180deg,rgba(2,6,16,.7),transparent)}
+.live .ptz-pad,.cam-idle{z-index:1}
