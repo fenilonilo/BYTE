@@ -343,25 +343,24 @@
 <section class="view" id="sec-lists" data-screen="lists" aria-labelledby="h-lists">
   <header class="head"><div><h2 id="h-lists">Listas</h2><p>Google Tasks · editáveis no celular</p></div><div class="actions"><button class="icon-btn" type="button" data-refresh="lists" aria-label="Atualizar listas"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></header>
   <div class="vb">
-          
-          <ul class="rows" id="lists-box"></ul>
-          <p class="note" role="status" data-note="lists"></p>
+    <div class="grid lists-grid" id="lists-box"></div>
+    <p class="note" role="status" data-note="lists"></p>
   </div>
 </section>
 <section class="view" id="sec-docs" data-screen="docs" aria-labelledby="h-docs">
-  <header class="head"><div><h2 id="h-docs">Documentos</h2><p>Escritos pelo Claude Code · HTML e PDF</p></div><div class="actions"><button class="icon-btn" type="button" data-refresh="docs" aria-label="Atualizar documentos"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></header>
+  <header class="head"><div><h2 id="h-docs">Documentos</h2><p>Escritos pelo Claude Code · HTML e PDF</p></div><div class="actions">
+    <label for="docs-filter" class="sr-only">Mostrar</label><select id="docs-filter"><option value="all">Todos</option><option value="ready">Prontos</option><option value="working">Em andamento</option></select>
+    <button class="icon-btn" type="button" data-refresh="docs" aria-label="Atualizar documentos"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></header>
   <div class="vb">
-          
-          <ul class="rows" id="docs-list"></ul>
-          <p class="note" role="status" data-note="docs"></p>
+    <div class="grid" id="docs-list"></div>
+    <p class="note" role="status" data-note="docs"></p>
   </div>
 </section>
-<section class="view fin-box" id="sec-health" data-screen="health" aria-labelledby="h-health" hidden>
-  <header class="head"><div><h2 id="h-health">Saúde</h2><p>Exames · app Saúde · só leitura</p></div><div class="actions"></div></header>
+<section class="view" id="sec-health" data-screen="health" aria-labelledby="h-health" hidden>
+  <header class="head"><div><h2 id="h-health">Saúde</h2><p>Exames · app Saúde · só leitura</p></div><div class="actions"><span class="chip warn" id="health-chip" hidden></span></div></header>
   <div class="vb">
-          
-          <div class="box-body"><ul class="rows" id="health-list" aria-label="Exames fora da referência"></ul></div>
-          <p class="note" role="status" data-note="health"></p>
+    <div class="box-body"><div class="grid" id="health-list" aria-label="Exames fora da referência"></div></div>
+    <p class="note" role="status" data-note="health"></p>
   </div>
 </section>
 <section class="view" id="sec-lights" data-screen="lights" aria-labelledby="h-lights">
@@ -493,7 +492,7 @@
 <dialog id="doc-viewer" aria-labelledby="doc-viewer-title">
   <header class="doc-viewer-head">
     <h2 id="doc-viewer-title"></h2>
-    <form method="dialog"><button class="btn ghost small" type="submit" aria-label="Fechar documento">Fechar</button></form>
+    <form method="dialog"><button class="icon-btn" type="submit" aria-label="Fechar documento"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></form>
   </header>
   <div id="doc-viewer-frame"></div>
 </dialog>

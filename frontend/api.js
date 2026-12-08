@@ -288,7 +288,7 @@ const db = {
   pending: null,
   chatPending: null,
   lastToggle: {},
-  seq: 1,
+  seq: 100,
 };
 if (!db.devices.length) Object.assign(db.music, { device: null, playing: false });
 

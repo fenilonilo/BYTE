@@ -1021,18 +1021,39 @@ function loadMoney(year, month) {
 // ---------------------------------------------------------------- health
 
 const refText = (e) => {
-  if (e.ref_min != null && e.ref_max != null) return `${e.ref_min}–${e.ref_max}`;
+  if (e.ref_min != null && e.ref_max != null) return `${e.ref_min} – ${e.ref_max}`;
   if (e.ref_max != null) return `até ${e.ref_max}`;
   return e.ref_min != null ? `a partir de ${e.ref_min}` : 'sem referência';
 };
 
+const FLAG_LOOK = { alto: ['bad', '255,61,110'], baixo: ['warn', '255,181,71'] };
+// Where the reference band and the value sit on one bar, padded so both fit with room around.
+function refScale(e) {
+  const lo = e.ref_min ?? 0;
+  const hi = e.ref_max ?? Math.max(lo * 2, e.value * 1.2);
+  const pad = (hi - lo || hi || 1) * 0.5;
+  const min = Math.max(0, Math.min(lo - (e.ref_min == null ? 0 : pad), e.value - pad * 0.3));
+  const max = Math.max(e.ref_max == null ? hi : hi + pad, e.value + pad * 0.3);
+  const at = (v) => ((v - min) / (max - min)) * 100;
+  return { lo: e.ref_min == null ? 0 : at(lo), hi: e.ref_max == null ? 100 : at(hi), m: Math.min(97, Math.max(3, at(e.value))) };
+}
+
 function renderHealth({ items }) {
-  $('#health-list').replaceChildren(...(items.length ? items.map((e) => h('li', { class: 'exam' },
-    h('div', { style: 'min-width:0' }, h('div', { class: 'row-title' }, e.name),
-      h('div', { class: 'row-meta' }, `referência ${refText(e)} ${e.unit} · ${e.day.slice(8, 10)}/${e.day.slice(5, 7)}/${e.day.slice(0, 4)}`)),
-    h('span', { class: 'amount' }, `${e.value.toLocaleString('pt-BR')} ${e.unit}`),
-    h('span', { class: 'chip' }, e.flag)))
-    : [h('li', {}, empty('Nenhum exame fora da referência.', ''))]));
+  const out = items.filter((e) => FLAG_LOOK[e.flag]).length;
+  $('#health-chip').hidden = !out;
+  $('#health-chip').textContent = `${out} fora da referência`;
+  setCount('health', out ? String(out) : '');
+  $('#health-list').replaceChildren(...(items.length ? items.map((e, i) => {
+    const [chip, rgb] = FLAG_LOOK[e.flag] ?? ['ok', '0,229,160'];
+    const r = refScale(e);
+    return h('article', { class: 'card ex s6 rise', style: `--i:${i};--c:${rgb}` },
+      h('div', { class: 'top-r' },
+        h('div', {}, h('b', { class: 'ex-name' }, e.name), h('div', { class: 'muted' }, `coletado ${e.day.slice(8, 10)}/${e.day.slice(5, 7)}/${e.day.slice(0, 4)}`)),
+        h('span', { class: `chip ${chip}` }, e.flag || 'normal')),
+      h('div', { class: 'val' }, e.value.toLocaleString('pt-BR'), h('small', {}, e.unit)),
+      h('div', { class: 'refbar', style: `--lo:${r.lo}%;--hi:${r.hi}%;--m:${r.m}%`, role: 'img', 'aria-label': `${e.value.toLocaleString('pt-BR')} ${e.unit}, referência ${refText(e)} ${e.unit}` }, h('span', { class: 'mk' })),
+      h('div', { class: 'refl' }, `referência ${refText(e)} ${e.unit}`));
+  }) : [h('div', { class: 's12' }, empty('Nenhum exame fora da referência.', 'Tudo dentro do esperado nos últimos exames.'))]));
 }
 
 const loadHealth = () => loadBox($('#sec-health'), () => api.examAlerts(), renderHealth, 'Não consegui ler os exames.', loadHealth);
@@ -1135,36 +1156,49 @@ async function loadActions() {
   }
 }
 
-async function loadLists(quiet = false) {
-  const box = $('#lists-box');
-  if (!quiet) box.replaceChildren(h('li', {}, skeleton()));
-  try {
-    const { lists } = await api.lists();
-    if (!token.get()) return;
-    if (quiet && inUse(box)) return;
-    box.replaceChildren(...lists.map((l) => h('li', { 'data-list': l.title, style: 'display:block' },
-      h('div', { class: 'row-title' }, l.title),
-      h('div', { class: 'scenes', role: 'group', 'aria-label': `Itens de ${l.title}` }, ...(l.items.length
-        ? l.items.map((i) => h('button', {
-          class: 'btn small', type: 'button', title: 'Riscar',
-          onclick: () => runAction('lists', () => api.checkItem(l.title, i.id)),
-        }, i.title))
-        : [h('span', { class: 'note' }, 'Vazia.')])),
+const LIST_LOOK = [
+  [/compra|mercado|feira/i, '94,224,160', '<circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/>'],
+  [/./, '0,221,249', '<path d="M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>'],
+];
+
+// Google Tasks keeps only open items: checking one completes it and it leaves the list.
+function listCard(l, i) {
+  const [, rgb, path] = LIST_LOOK.find(([re]) => re.test(l.title));
+  const input = h('input', { class: 'in', name: 'item', maxlength: 200, placeholder: 'Adicionar item…', 'aria-label': `Adicionar a ${l.title}` });
+  return h('article', { class: 'card s6 rise list-card', style: `--i:${i};--c:${rgb}`, 'data-list': l.title },
+    h('div', { class: 'card-h' }, h('span', { class: 'eyebrow' }, icon(path), l.title), h('span', { class: 'muted mono' }, `${l.items.length} ite${l.items.length === 1 ? 'm' : 'ns'}`)),
+    h('div', { class: 'card-b' },
       h('form', {
-        class: 'scenes',
+        class: 'addrow',
         onsubmit: (ev) => {
           ev.preventDefault();
-          const input = ev.target.elements.item;
           const text = input.value.trim();
           if (!text) return;
           input.value = '';
           runAction('lists', () => api.addToList(l.title, text));
         },
-      }, h('input', { name: 'item', maxlength: 200, placeholder: 'leite, café…', 'aria-label': `Adicionar a ${l.title}` }),
-      h('button', { class: 'btn small', type: 'submit' }, 'Adicionar')))));
+      }, input, h('button', { class: 'btn pri', type: 'submit' }, 'Adicionar')),
+      ...(l.items.length ? l.items.map((it) => h('div', { class: 'li' },
+        h('button', {
+          class: 'ck', type: 'button', 'aria-label': `Riscar ${it.title}`,
+          onclick: (e) => { e.currentTarget.parentElement.classList.add('done'); runAction('lists', () => api.checkItem(l.title, it.id)); },
+        }, icon('<path d="M20 6 9 17l-5-5"/>')),
+        h('span', {}, it.title)))
+        : [h('p', { class: 'muted list-empty' }, 'Vazia. Adicione acima ou peça ao Byte.')])));
+}
+
+async function loadLists(quiet = false) {
+  const box = $('#lists-box');
+  if (!quiet) box.replaceChildren(skeleton());
+  try {
+    const { lists } = await api.lists();
+    if (!token.get()) return;
+    if (quiet && inUse(box)) return;
+    setCount('lists', String(lists.reduce((n, l) => n + l.items.length, 0) || ''));
+    box.replaceChildren(...(lists.length ? lists.map(listCard) : [empty('Nenhuma lista.', 'Crie listas no Google Tasks.')]));
   } catch (err) {
     if (err.status === 401) return handleError('lists', err);
-    if (!quiet) box.replaceChildren(h('li', {}, sectionError('Não consegui ler as listas.', () => loadLists())));
+    if (!quiet) box.replaceChildren(sectionError('Não consegui ler as listas.', () => loadLists()));
   }
 }
 
@@ -1222,36 +1256,56 @@ async function downloadDocument(doc) {
   }
 }
 
+const DOC_LOOK = { ready: ['ok', '0,221,249'], working: ['work pulse', '150,88,255'], queued: ['work', '150,88,255'], failed: ['bad', '255,122,138'] };
+const DOC_PATH = '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>';
+
+function docCard(d, i) {
+  const [chip, rgb] = DOC_LOOK[d.status] ?? ['', '0,221,249'];
+  const ready = d.status === 'ready';
+  const busy = d.status === 'working' || d.status === 'queued';
+  const open = h('button', { class: 'btn sm pri', type: 'button', 'aria-label': `Abrir ${d.title}` }, 'Abrir');
+  open.onclick = () => openDocument(d, open);
+  return h('article', { class: 'card s4 rise', style: `--i:${i};--c:${rgb}`, 'data-id': d.id },
+    h('div', { class: 'doc' },
+      h('div', { class: 'doc-top' }, h('div', { class: 'di' }, icon(DOC_PATH)), h('span', { class: `chip ${chip}` }, h('span', { class: 'd' }), DOC_STATUS[d.status] || d.status)),
+      h('div', {}, h('h4', {}, d.title), h('span', { class: 'muted' }, [createdText(d.created), d.status === 'failed' && d.reason].filter(Boolean).join(' · '))),
+      h('div', { class: 'foot' },
+        ready ? open : null,
+        ready && d.has_pdf ? h('button', { class: 'btn sm', type: 'button', 'aria-label': `Baixar PDF de ${d.title}`, onclick: () => downloadDocument(d) }, 'PDF') : null,
+        busy ? h('div', { class: 'shimmer', 'aria-hidden': 'true' }) : null,
+        busy ? null : h('button', {
+          class: 'icon-btn', type: 'button', 'aria-label': `Apagar ${d.title}`,
+          onclick: () => { if (confirm('Apagar o documento?')) runAction('docs', () => api.deleteDocument(d.id), () => loadDocuments(true)); },
+        }, icon(TRASH)))));
+}
+
+const docs = { all: null };
+function renderDocs() {
+  const list = $('#docs-list');
+  const filter = $('#docs-filter').value;
+  const shown = (docs.all ?? []).filter((d) => filter === 'all' || (filter === 'ready' ? d.status === 'ready' : d.status === 'working' || d.status === 'queued'));
+  const ask = h('div', { class: 's12 newdoc rise', style: `--i:${shown.length}` },
+    h('div', { class: 'ico' }, icon('<path d="M12 5v14M5 12h14"/>')),
+    h('b', {}, 'Peça um documento ao Byte'),
+    h('span', { class: 'muted' }, '“Byte, escreve um resumo sobre energia solar para eu ler amanhã”'));
+  list.replaceChildren(...shown.map(docCard), ask);
+}
+
 async function loadDocuments(quiet = false) {
   const list = $('#docs-list');
-  if (!quiet) list.replaceChildren(h('li', {}, skeleton()));
+  if (!quiet) list.replaceChildren(skeleton());
   try {
     const { documents } = await api.documents();
     if (!token.get()) return;
     if (quiet && inUse(list)) return;
-    list.replaceChildren(...(documents.length ? documents.map((d) => {
-      const meta = [DOC_STATUS[d.status] || d.status, d.status === 'failed' && d.reason, createdText(d.created)]
-        .filter(Boolean).join(' · ');
-      const ready = d.status === 'ready';
-      const open = h('button', { class: 'btn ghost small', type: 'button', 'aria-label': `Abrir ${d.title}` }, 'Abrir');
-      open.onclick = () => openDocument(d, open);
-      return h('li', { 'data-id': d.id },
-        h('div', { style: 'min-width:0' }, h('div', { class: 'row-title' }, d.title), h('div', { class: 'row-meta' }, meta)),
-        ready ? open : null,
-        ready && d.has_pdf ? h('button', {
-          class: 'btn ghost small', type: 'button', 'aria-label': `Baixar PDF de ${d.title}`,
-          onclick: () => downloadDocument(d),
-        }, 'PDF') : null,
-        h('button', {
-          class: 'icon-btn', type: 'button', 'aria-label': `Apagar ${d.title}`,
-          onclick: () => { if (confirm('Apagar o documento?')) runAction('docs', () => api.deleteDocument(d.id), () => loadDocuments(true)); },
-        }, svg(ICON.trash)));
-    }) : [h('li', {}, empty('Nenhum documento ainda.', 'Diga ao Byte: “cria um PDF sobre a história do Brasil”.'))]));
+    docs.all = documents;
+    setCount('docs', String(documents.filter((d) => d.status === 'working' || d.status === 'queued').length || ''));
+    renderDocs();
   } catch (err) {
     if (err.status === 401) return handleError('docs', err);
-    if (!quiet) list.replaceChildren(h('li', {}, err.status === 503
+    if (!quiet) list.replaceChildren(err.status === 503
       ? empty('Documentos não configurados no servidor.')
-      : sectionError('Não consegui ler os documentos.', () => loadDocuments())));
+      : sectionError('Não consegui ler os documentos.', () => loadDocuments()));
   }
 }
 
@@ -2557,6 +2611,8 @@ function wire() {
   });
   $('#music-playlists').addEventListener('click', () => loadResults(api.playlists, 'Você ainda não tem playlists.'));
   mountSeg($('#music-kind'));
+  mountSeg($('#docs-filter'));
+  $('#docs-filter').addEventListener('change', renderDocs);
   $('#music-kind').addEventListener('change', () => { if ($('#music-q').value.trim()) $('#music-search').requestSubmit(); });
 
   $('#agenda-date').value = localDate();
