@@ -19,7 +19,7 @@ Copie `deploy/muse-bridge/.env.example` para `deploy/muse-bridge/.env` (fora do 
 
 ## 3. Ativar o override e subir
 
-No `.env` da raiz: `COMPOSE_FILE=docker-compose.yml:docker-compose.muse.yml`. Depois:
+No `.env` da raiz, acrescente `:docker-compose.muse.yml` ao final da variável `COMPOSE_FILE` que já existe (ela já empilha outros overrides; não a substitua). Depois:
 
 ```bash
 docker compose up -d --build muse-bridge
@@ -87,7 +87,7 @@ Peça à Muse: "A cada 15 minutos, use o conector da bridge: chame as tarefas pe
 cada uma (no máximo 5 por execução) e devolva o resultado de cada tarefa pela própria bridge."
 
 Confirme com `queue_status`: depois de a Muse processar a tarefa de teste, deve aparecer
-`done: 1`.
+`done: 1`. Isso só vale enquanto a api do Byte ainda não roda com a fila do Muse; com ela rodando, o Byte anuncia "O Muse terminou: …" e remove a linha em até ~10 s, então `done` volta a 0.
 
 ## 8. Desligar (kill switch)
 
