@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import re
+import sqlite3
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
@@ -8,10 +10,12 @@ from typing import TYPE_CHECKING
 import pytest
 
 from app.adapters.memory.in_memory_muse import InMemoryMuseQueue
+from app.adapters.sqlite.muse_queue import SqliteMuseQueue
 from app.domain.muse import MuseTaskStatus
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
+    from pathlib import Path
 
     from app.ports.muse_queue import MuseQueuePort
 
@@ -33,9 +37,29 @@ def _memory() -> Harness:
     return Harness(queue, queue.finish, advance)
 
 
-@pytest.fixture(params=["memory"])
-def h(request: pytest.FixtureRequest) -> Harness:
-    return {"memory": _memory}[request.param]()
+def _sqlite(tmp_path: Path) -> Harness:
+    now = [datetime(2026, 12, 8, tzinfo=UTC)]
+    db = tmp_path / "muse.db"
+    queue = SqliteMuseQueue(db, tmp_path / "history.json", lambda: now[0])
+
+    def finish(
+        task_id: str, status: MuseTaskStatus, result: str | None = None, error: str | None = None
+    ) -> None:
+        with closing(sqlite3.connect(db)) as conn, conn:
+            conn.execute(
+                "UPDATE tasks SET status=?, result=?, error=?, finished_at=? WHERE id=?",
+                (status.value, result, error, now[0].isoformat(timespec="seconds"), task_id),
+            )
+
+    def advance(delta: timedelta) -> None:
+        now[0] += delta
+
+    return Harness(queue, finish, advance)
+
+
+@pytest.fixture(params=["memory", "sqlite"])
+def h(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Harness]:
+    yield _memory() if request.param == "memory" else _sqlite(tmp_path)
 
 
 async def test_submit_returns_pending_with_12_hex_id(h: Harness) -> None:
@@ -112,3 +136,22 @@ async def test_history_keeps_last_20(h: Harness) -> None:
     assert await h.queue.get(ids[0]) is None
     assert await h.queue.get(ids[1]) is not None
     assert await h.queue.get(ids[20]) is not None
+
+
+async def test_archive_ignores_unfinished(h: Harness) -> None:
+    task = await h.queue.submit("x")
+    h.finish(task.id, MuseTaskStatus.RUNNING)
+    await h.queue.archive(task.id)
+    got = await h.queue.get(task.id)
+    assert got is not None
+    assert got.status is MuseTaskStatus.RUNNING
+    h.finish(task.id, MuseTaskStatus.DONE, "ok")
+    assert [t.id for t in await h.queue.unannounced_finished()] == [task.id]
+
+
+async def test_pending_expires_at_exactly_24h(h: Harness) -> None:
+    task = await h.queue.submit("x")
+    h.advance(timedelta(hours=24) - timedelta(seconds=1))
+    assert await h.queue.unannounced_finished() == ()
+    h.advance(timedelta(seconds=1))
+    assert [t.id for t in await h.queue.unannounced_finished()] == [task.id]

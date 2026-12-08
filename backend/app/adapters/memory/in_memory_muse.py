@@ -21,7 +21,12 @@ class InMemoryMuseQueue(MuseQueuePort):
         self._history: dict[str, MuseTask] = {}
 
     async def submit(self, instruction: str) -> MuseTask:
-        task = MuseTask(uuid4().hex[:12], instruction, MuseTaskStatus.PENDING, self._clock())
+        task = MuseTask(
+            uuid4().hex[:12],
+            instruction,
+            MuseTaskStatus.PENDING,
+            self._clock().replace(microsecond=0),
+        )
         self._live[task.id] = task
         return task
 
@@ -35,14 +40,15 @@ class InMemoryMuseQueue(MuseQueuePort):
     async def unannounced_finished(self) -> tuple[MuseTask, ...]:
         now = self._clock()
         for task in list(self._live.values()):
-            if task.status is MuseTaskStatus.PENDING and now - task.created_at > EXPIRY:
+            if task.status is MuseTaskStatus.PENDING and now - task.created_at >= EXPIRY:
                 self._live[task.id] = replace(task, status=MuseTaskStatus.EXPIRED)
         return tuple(t for t in self._live.values() if t.status in FINISHED)
 
     async def archive(self, task_id: str) -> None:
-        task = self._live.pop(task_id, None)
-        if task is None:
+        task = self._live.get(task_id)
+        if task is None or task.status not in FINISHED:
             return
+        del self._live[task_id]
         self._history[task_id] = task
         while len(self._history) > HISTORY:
             del self._history[next(iter(self._history))]

@@ -95,6 +95,8 @@ class Settings(BaseSettings):
     finflow_timeout: float = Field(default=8.0, gt=0)
     # Reminders: kept in a JSON file; spoken with a local Piper voice (.onnx), beep-only if unset.
     reminders_path: str = "data/reminders.json"
+    muse_queue_path: str = ""  # SQLite file shared with the Muse bridge; empty = in memory
+    muse_history_path: str = "data/muse-history.json"
     # Transcripts survive restarts here; "memory" = in-memory only (empty env is ignored).
     conversations_path: str = "data/conversations.json"
     actions_path: str = "data/actions.json"  # scheduled device actions
