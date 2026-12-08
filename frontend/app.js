@@ -14,7 +14,7 @@ import { countdown, elapsed, urgency } from './time.js';
 import { KIND, TASK_STATUSES, billsLine, billsSoon, clockText, isPast, markerIndex, nextLine } from './today.js';
 import { CONDITION_WORD, chart, dayLabel, hourLabel, rangeBar } from './weather.js';
 import { SCREEN_EL, areaOf, screenOf } from './nav.js';
-import { mountSeg } from './controls.js';
+import { monthCells, mountPicker, mountSeg } from './controls.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -669,79 +669,89 @@ async function loadResults(fetcher, emptyText) {
 
 const SOURCE_WORD = { calendar: 'agenda', reminders: 'lembretes', actions: 'ações', bills: 'contas', notion: 'tarefas do Notion' };
 
-function taskButtons(item) {
-  return h('span', { class: 'task-status', role: 'group', 'aria-label': `Status de ${item.title}` },
-    ...TASK_STATUSES.map((st) => h('button', {
-      class: 'btn small seg', type: 'button', 'aria-pressed': String(item.status === st),
-      'aria-label': `Marcar ${item.title} como ${st}`,
-      onclick: async () => {
-        try {
-          await withAgent(api.setTaskStatus(item.id, st));
-          note('today', `${item.title}: ${st}.`);
-        } catch (err) {
-          handleError('today', err);
-        }
-        loadToday();
-      },
-    }, st)));
+const KIND_RGB = { event: '103,160,255', task: '94,224,160', reminder: '0,221,249', alarm: '150,88,255', action: '150,88,255', alert: '255,122,138', bill: '255,196,107' };
+const isDone = (i) => i.status === 'Feita' || i.status === 'Mínima';
+
+function taskSeg(item) {
+  const select = h('select', { 'aria-label': `Status de ${item.title}` }, TASK_STATUSES.map((st) => h('option', { value: st }, st)));
+  select.selectedIndex = TASK_STATUSES.indexOf(item.status); // -1: no status yet, no button lit
+  const wrap = h('div', { class: 'task-seg' }, select);
+  mountSeg(select);
+  select.addEventListener('change', async () => {
+    try {
+      await withAgent(api.setTaskStatus(item.id, select.value));
+      note('today', `${item.title}: ${select.value}.`);
+    } catch (err) {
+      handleError('today', err);
+    }
+    loadToday(true);
+  });
+  return wrap;
 }
 
-function todayRow(item, past) {
+function todayRow(item, past, i) {
   const kind = KIND[item.kind] || { icon: 'dot', word: item.kind };
-  const done = item.status === 'Feita' || item.status === 'Mínima';
-  return h('li', { class: `today-item k-${item.kind}${past ? ' past' : ''}${done ? ' done' : ''}` },
-    h('span', { class: 'when mono' }, item.time || 'dia todo'),
-    h('div', { class: 'card' },
-      h('span', { class: 'icon', 'aria-hidden': 'true' }, svg(ICON[kind.icon])),
-      h('div', { style: 'min-width:0' },
-        h('div', { class: 'row-title' }, h('span', { class: 'sr-only' }, `${kind.word}: `), item.title),
-        item.detail || (item.status && item.kind !== 'task')
-          ? h('div', { class: 'row-meta' }, [item.detail, item.kind === 'task' ? null : item.status].filter(Boolean).join(' · '))
-          : null),
-      item.kind === 'task' && item.id
-        ? taskButtons(item)
-        : (item.status ? h('span', { class: 'chip' }, item.status) : null),
-      item.kind === 'task' && item.status && !item.id ? h('span', { class: 'chip' }, item.status) : null));
+  const right = item.kind === 'task' && item.id ? taskSeg(item)
+    : item.status ? h('span', { class: `chip${item.kind === 'bill' ? ' warn' : ''}` }, item.status) : null;
+  return h('div', { class: `ev rise${past ? ' past' : ''}${isDone(item) ? ' done' : ''}`, role: 'listitem', style: `--i:${i};--c:${KIND_RGB[item.kind] ?? '0,221,249'}` },
+    h('span', { class: 't' }, item.time || 'dia todo'),
+    h('div', { style: 'min-width:0' },
+      h('h4', {}, h('i', { 'aria-hidden': 'true' }), h('span', { class: 'sr-only' }, `${kind.word}: `), item.title),
+      h('small', {}, [kind.word, item.detail].filter(Boolean).join(' · '))),
+    right);
+}
+
+function renderProgress(items, now) {
+  const total = items.length;
+  const done = items.filter((i) => isDone(i) || (i.kind !== 'task' && isPast(i, now))).length;
+  const pct = total ? Math.round((done / total) * 100) : 0;
+  $('#today-ring').style.setProperty('--p', pct);
+  $('#today-done').textContent = total ? `${done}/${total}` : '–';
+  $('#today-pct').textContent = total ? `${pct}% do dia` : '';
+  $('#today-mood').textContent = !total ? 'Dia livre' : pct >= 70 ? 'Bom ritmo' : pct >= 35 ? 'No caminho' : 'Começando o dia';
+  const left = items.filter((i) => !isDone(i) && !(i.kind !== 'task' && isPast(i, now))).slice(0, 3).map((i) => i.title.toLowerCase());
+  $('#today-left').textContent = left.length ? `Falta: ${left.length > 1 ? `${left.slice(0, -1).join(', ')} e ${left.at(-1)}` : left[0]}.` : total ? 'Tudo feito por hoje.' : 'Nada marcado.';
 }
 
 function renderToday(data) {
   const list = $('#today-list');
-  const focused = list.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') : null;
+  if (list.matches(':active')) return; // mid-click on a status: the next read draws it
   const now = clockText(new Date());
   const at = markerIndex(data.items, now);
-  const rows = data.items.map((i) => todayRow(i, isPast(i, now)));
-  const marker = h('li', { class: 'now-marker', 'aria-label': `Agora, ${now}` }, h('span', { class: 'mono' }, now), h('hr'));
-  if (!data.items.length) rows.push(h('li', {}, empty('Dia livre.', 'Nada marcado para hoje. Aproveite, ou peça ao Byte para planejar algo.')));
-  else rows.splice(at, 0, marker);
+  const rows = data.items.map((item, i) => todayRow(item, isPast(item, now), i));
+  if (!data.items.length) rows.push(empty('Dia livre.', 'Nada marcado para hoje. Aproveite, ou peça ao Byte para planejar algo.'));
+  else rows.splice(at, 0, h('div', { class: 'now', role: 'listitem', 'aria-label': `Agora, ${now}` }, `${now} · agora`));
   if (data.unavailable.length) {
-    rows.push(h('li', { class: 'row-meta', role: 'status' },
-      `Indisponível agora: ${data.unavailable.map((s) => SOURCE_WORD[s] || s).join(', ')}.`));
+    rows.push(h('p', { class: 'muted unavailable-line', role: 'status' },
+      `Indisponível agora: ${data.unavailable.map((src) => SOURCE_WORD[src] || src).join(', ')}.`));
   }
+  list.classList.toggle('settled', list.childElementCount > 0);
   list.replaceChildren(...rows);
+  $('#today-sub').textContent = `${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, (c) => c.toUpperCase())} · ${data.items.length} ite${data.items.length === 1 ? 'm' : 'ns'}`;
+  setCount('today', data.items.length ? String(data.items.filter((i) => !isDone(i) && !isPast(i, now)).length || '') : '');
+  renderProgress(data.items, now);
   state.todayItems = data.items;
   renderPreviews();
-  // A re-render drops focus; give it back to the same control so the keyboard keeps its place.
-  if (focused) [...list.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === focused)?.focus();
 }
 
+let weekRead = false;
 async function loadToday(quiet = false) {
   const list = $('#today-list');
-  if (quiet && inUse(list)) return;
-  if (!quiet && !list.children.length) list.replaceChildren(h('li', {}, skeleton()));
+  if (!quiet && !list.children.length) list.replaceChildren(skeleton());
+  if (!weekRead) { weekRead = true; showWeek(); }
   try {
     renderToday(await api.today());
   } catch (err) {
     if (err.status === 401) return handleError('today', err);
-    if (!quiet) list.replaceChildren(h('li', {}, sectionError('Não consegui ler o dia.', () => loadToday())));
+    if (!quiet) list.replaceChildren(sectionError('Não consegui ler o dia.', () => loadToday()));
   }
 }
 
 async function showWeek() {
-  const box = $('#today-card');
-  box.hidden = false;
+  const box = $('#today-week-text');
   box.textContent = 'Lendo a semana…';
   try {
-    box.textContent = `Semana: ${(await api.weeklyReport()).text}`;
+    box.textContent = (await api.weeklyReport()).text.replace(/^Semana:\s*/, '');
   } catch {
     box.textContent = 'Não consegui ler a semana agora.';
   }
@@ -749,7 +759,8 @@ async function showWeek() {
 
 async function showDayCard(front) {
   const box = $('#today-card');
-  box.hidden = false;
+  box.hidden = front === 'day';
+  if (front === 'day') return;
   box.textContent = 'Lendo o card…';
   try {
     box.textContent = `${front === 'go' ? 'Go' : 'Corrida'}: ${(await api.dayCard(front)).text}`;
@@ -759,54 +770,85 @@ async function showDayCard(front) {
 }
 
 // ---------------------------------------------------------------- agenda
+// One day as an hour column (56 px per hour) beside a month calendar.
 
-function eventRow(e) {
+const HOUR_PX = 56;
+const EVENT_RGB = ['103,160,255', '150,88,255', '94,224,160', '255,196,107', '0,221,249', '255,122,138'];
+const minutesOf = (d) => d.getHours() * 60 + d.getMinutes();
+
+function eventBlock(e, first, i) {
   const start = new Date(e.start);
   const end = new Date(start.getTime() + e.duration_minutes * 60_000);
-  const hm = (d) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  return h('li', { class: 'event' },
-    h('time', { datetime: e.start }, hm(start)),
-    h('div', { style: 'min-width:0' }, h('div', { class: 'row-title' }, e.title),
-      h('div', { class: 'row-meta' }, `${e.duration_minutes} min · até ${hm(end)}`)),
+  const top = ((minutesOf(start) - first * 60) / 60) * HOUR_PX + 8;
+  const height = Math.max(26, (e.duration_minutes / 60) * HOUR_PX - 6);
+  return h('div', { class: `blk${height < 50 ? ' row1' : ''}`, style: `top:${top}px;height:${height}px;--c:${EVENT_RGB[i % EVENT_RGB.length]}` },
+    h('b', {}, e.title),
+    h('small', {}, `${hm(start)} – ${hm(end)}`),
     h('button', {
-      class: 'icon-btn', type: 'button', 'aria-label': `Apagar ${e.title} (pede confirmação)`,
+      class: 'icon-btn del', type: 'button', 'aria-label': `Apagar ${e.title} (pede confirmação)`,
       onclick: () => runAction('agenda', () => api.deleteEvent(e.id)),
-    }, svg(ICON.trash)));
+    }, icon('<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>')));
 }
 
-// The tear-off calendar: going forward the old page tears away, going back the new one drops on.
-function paintCalendar(date) {
-  const cal = $('#agenda-cal');
-  const prev = cal.dataset.date;
-  if (prev === date) return;
-  const d = new Date(`${date}T12:00`);
-  const [day, tear] = cal.querySelectorAll('.cal-day');
-  const oldDay = day.textContent;
-  $('.cal-mon', cal).textContent = d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '').toUpperCase();
-  day.textContent = d.getDate();
-  cal.dataset.date = date;
-  if (!prev) return;
-  const forward = date > prev;
-  tear.textContent = forward ? oldDay : day.textContent;
-  const away = [{ transform: 'none', opacity: 1 }, { transform: 'translate(3px, 20px) rotate(16deg)', opacity: 0 }];
-  play($('.cal-tear', cal), forward ? away : away.reverse(), { duration: 600, easing: forward ? 'cubic-bezier(0.5, 0, 0.75, 0)' : 'cubic-bezier(0.2, 0.8, 0.3, 1)' });
+function dayColumn(events, date) {
+  const starts = events.map((e) => new Date(e.start));
+  const ends = events.map((e, i) => minutesOf(starts[i]) + e.duration_minutes);
+  const first = Math.min(8, ...starts.map((d) => d.getHours()));
+  const last = Math.min(24, Math.max(20, ...ends.map((m) => Math.ceil(m / 60))));
+  const hours = [];
+  for (let hr = first; hr < last; hr++) hours.push(h('div', { class: 'hr' }, h('span', {}, `${String(hr).padStart(2, '0')}:00`)));
+  const nodes = [...hours, ...events.map((e, i) => eventBlock(e, first, i))];
+  const nowMin = minutesOf(new Date());
+  if (date === localDate() && nowMin >= first * 60 && nowMin < last * 60) {
+    nodes.push(h('div', { class: 'nowline', style: `top:${((nowMin - first * 60) / 60) * HOUR_PX + 8}px`, 'aria-hidden': 'true' }));
+  }
+  if (!events.length) nodes.push(h('div', { class: 'day-empty' }, empty(`Nada marcado para ${date === localDate() ? 'hoje' : 'este dia'}.`, 'Crie um evento ao lado ou peça ao Byte.')));
+  return { nodes, first };
+}
+
+const calView = { y: 0, m: 0 };
+function paintCalendar() {
+  const date = $('#agenda-date').value;
+  const { y, m } = calView;
+  $('#cal-title').textContent = new Date(y, m, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }).replace(' de ', ' ');
+  const today = localDate();
+  const cells = monthCells(y, m).map((c) => {
+    const iso = localDate(c);
+    return h('button', {
+      type: 'button', class: [c.getMonth() !== m ? 'o' : '', iso === date ? 't' : '', iso === today ? 'today' : ''].filter(Boolean).join(' '),
+      'aria-label': c.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }), 'aria-pressed': String(iso === date),
+      onclick: () => { $('#agenda-date').value = iso; loadAgenda(); },
+    }, String(c.getDate()));
+  });
+  $('#agenda-cal').replaceChildren(...['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((d) => h('span', { class: 'wd', 'aria-hidden': 'true' }, d)), ...cells);
 }
 
 async function loadAgenda(quiet = false) {
   const list = $('#agenda-list');
   const date = $('#agenda-date').value;
-  paintCalendar(date);
-  if (quiet && inUse(list)) return;
-  if (!quiet) list.replaceChildren(h('li', {}, skeleton()));
+  const d = new Date(`${date}T12:00`);
+  calView.y = d.getFullYear();
+  calView.m = d.getMonth();
+  paintCalendar();
+  if (quiet && list.matches(':hover')) return;
+  if (!quiet) list.replaceChildren(skeleton());
   try {
     const { events } = await api.events(date);
+    if (date !== $('#agenda-date').value) return; // the owner moved on to another day
     if (date === localDate()) state.events = events;
-    const label = date === localDate() ? 'hoje' : new Date(`${date}T12:00`).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' });
-    list.replaceChildren(...(events.length ? events.map(eventRow)
-      : [h('li', {}, empty(`Nada marcado para ${label}.`, 'Crie um evento abaixo ou peça ao Byte.'))]));
+    const sorted = [...events].sort((a, b) => a.start.localeCompare(b.start));
+    const { nodes, first } = dayColumn(sorted, date);
+    list.style.height = '';
+    list.replaceChildren(...nodes);
+    $('#agenda-sub').textContent = `Google Calendar · ${events.length || 'nenhum'} evento${events.length === 1 ? '' : 's'} ${date === localDate() ? 'hoje' : 'no dia'}`;
+    if (date === localDate()) setCount('agenda', events.length ? String(events.length) : '');
+    if (!quiet) {
+      const focusMin = sorted.length ? minutesOf(new Date(sorted[0].start)) : date === localDate() ? minutesOf(new Date()) : first * 60;
+      $('#agenda-scroll').scrollTop = Math.max(0, ((focusMin - first * 60) / 60) * HOUR_PX - HOUR_PX);
+    }
   } catch (err) {
     if (err.status === 401) return handleError('agenda', err);
-    list.replaceChildren(h('li', {}, sectionError('Não consegui ler a agenda.', () => loadAgenda())));
+    list.replaceChildren(sectionError('Não consegui ler a agenda.', () => loadAgenda()));
   }
 }
 
@@ -816,6 +858,13 @@ function shiftDay(delta) {
   d.setDate(d.getDate() + delta);
   input.value = localDate(d);
   loadAgenda();
+}
+
+function shiftMonth(delta) {
+  const d = new Date(calView.y, calView.m + delta, 1);
+  calView.y = d.getFullYear();
+  calView.m = d.getMonth();
+  paintCalendar();
 }
 
 // ---------------------------------------------------------------- finance
@@ -884,6 +933,7 @@ function renderSummary({ income_cents: inc, expense_cents: out, balance_cents: b
 
 function renderBills({ bills }) {
   state.bills = bills;
+  renderAttention();
   renderPreviews();
   const sorted = [...bills].sort((a, b) => a.due.localeCompare(b.due));
   $('#bills-list').replaceChildren(...(sorted.length ? sorted.map((b) => h('li', { class: 'expense' },
@@ -940,24 +990,49 @@ const announced = new Set();
 const whenText = (d) => d.toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const dueWord = (r) => (r.kind === 'alarme' ? 'tocando' : 'agora');
 
+const TRASH = '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>';
+const REM_LOOK = {
+  lembrete: { rgb: '0,221,249', path: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/>' },
+  alarme: { rgb: '150,88,255', path: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3"/>' },
+};
+
+function alRow({ id, rgb, path, title, sub, chip, chipClass = '', actions }) {
+  return h('div', { class: 'al', 'data-id': id ?? '' },
+    h('div', { class: 'ico', style: `--c:${rgb}` }, icon(path)),
+    h('div', { style: 'min-width:0' }, h('b', {}, title), h('span', { class: 'muted' }, ...sub)),
+    h('span', { class: `chip ${chipClass}` }, chip),
+    h('div', { class: 'al-acts' }, ...actions));
+}
+
+const trashBtn = (label, onclick) => h('button', { class: 'icon-btn', type: 'button', 'aria-label': label, onclick }, icon(TRASH));
+
 function reminderRow(r) {
   const at = new Date(r.at);
-  const alarm = r.kind === 'alarme';
-  return h('li', { class: `reminder${alarm ? ' alarm' : ''}`, 'data-id': r.id },
-    h('span', { class: 'kind', title: r.kind }, art.reminderArt(r.kind)),
-    h('div', { style: 'min-width:0' },
-      h('div', { class: 'row-title' }, r.text),
-      h('div', { class: 'row-meta' }, `${r.kind} · ${whenText(at)}`)),
-    h('span', { class: 'left', 'data-at': at.getTime() }, countdown(at - Date.now())),
-    h('button', {
-      class: 'icon-btn', type: 'button', 'aria-label': `Cancelar ${r.kind} ${r.text}`,
-      onclick: () => runAction('alerts', () => api.cancelReminder(r.id)),
-    }, svg(ICON.trash)));
+  const look = REM_LOOK[r.kind] ?? REM_LOOK.lembrete;
+  return alRow({
+    id: r.id, rgb: look.rgb, path: look.path, title: r.text,
+    sub: [`${whenText(at)} · `, h('span', { class: 'left', 'data-at': at.getTime() }, countdown(at - Date.now()))],
+    chip: r.kind, chipClass: r.kind === 'alarme' ? 'vi' : '',
+    actions: [trashBtn(`Cancelar ${r.kind} ${r.text}`, () => runAction('alerts', () => api.cancelReminder(r.id)))],
+  });
+}
+
+// Bills due within two days, beside reminders already ringing.
+function renderAttention() {
+  const today = localDate();
+  const bills = state.bills ? billsSoon(state.bills, today, 2) : [];
+  const rows = bills.map((b) => alRow({
+    rgb: '255,196,107', path: '<path d="M13 2 3 14h9l-1 8 10-12h-9z"/>', title: b.description,
+    sub: [`${brl(b.amount_cents)} · vence ${dueText(b.due)}`], chip: 'conta', chipClass: 'warn',
+    actions: [h('button', { class: 'btn sm', type: 'button', onclick: () => showScreen('finance') }, 'Ver')],
+  }));
+  $('#attention-list').replaceChildren(...rows);
+  $('#attention-sect').hidden = !rows.length;
 }
 
 async function loadReminders(quiet = false) {
   const list = $('#alerts-list');
-  if (!quiet) list.replaceChildren(h('li', {}, skeleton()));
+  if (!quiet) list.replaceChildren(skeleton());
   try {
     const { reminders } = await api.reminders();
     if (!token.get()) return;
@@ -970,16 +1045,17 @@ async function loadReminders(quiet = false) {
     // An unchanged list is left alone: re-rendering would restart a bell mid-swing.
     const same = JSON.stringify(sorted) === JSON.stringify(state.reminders);
     state.reminders = sorted;
+    renderAttention();
+    setCount('alerts', reminders.length ? String(reminders.length) : '');
     if (quiet && (same || inUse(list))) {
       loadActions();
       return tickAlerts();
     }
-    list.classList.toggle('settled', Boolean(list.querySelector('.reminder')));
     list.replaceChildren(...(reminders.length ? state.reminders.map(reminderRow)
-      : [h('li', {}, empty('Nenhum lembrete ou alarme.', 'Crie um abaixo ou peça ao Byte: “me lembra às 18h de ligar pro João”.'))]));
+      : [empty('Nenhum lembrete ou alarme.', 'Crie um ao lado ou peça ao Byte: “me lembra às 18h de ligar pro João”.')]));
   } catch (err) {
     if (err.status === 401) return handleError('alerts', err);
-    if (!quiet || !state.reminders) list.replaceChildren(h('li', {}, sectionError('Não consegui ler os lembretes.', () => loadReminders())));
+    if (!quiet || !state.reminders) list.replaceChildren(sectionError('Não consegui ler os lembretes.', () => loadReminders()));
   }
   tickAlerts();
   loadActions();
@@ -993,14 +1069,13 @@ async function loadActions() {
   try {
     const { actions } = await api.actions();
     if (!token.get() || inUse(list)) return;
-    list.replaceChildren(...actions.sort((a, b) => new Date(a.at) - new Date(b.at)).map((a) => h('li', { 'data-id': a.id },
-      h('div', { style: 'min-width:0' },
-        h('div', { class: 'row-title' }, a.label),
-        h('div', { class: 'row-meta' }, `ação · ${whenText(new Date(a.at))}${REPEAT_TEXT[a.repeat] ? ` · ${REPEAT_TEXT[a.repeat]}` : ''}`)),
-      h('button', {
-        class: 'icon-btn', type: 'button', 'aria-label': `Cancelar ação ${a.label}`,
-        onclick: () => runAction('alerts', () => api.cancelAction(a.id)),
-      }, svg(ICON.trash)))));
+    $('#actions-sect').hidden = !actions.length;
+    list.replaceChildren(...actions.sort((a, b) => new Date(a.at) - new Date(b.at)).map((a) => alRow({
+      id: a.id, rgb: '94,224,160', path: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+      title: a.label, sub: [`${whenText(new Date(a.at))}${REPEAT_TEXT[a.repeat] ? ` · ${REPEAT_TEXT[a.repeat]}` : ''}`],
+      chip: 'ação', chipClass: 'ok',
+      actions: [trashBtn(`Cancelar ação ${a.label}`, () => runAction('alerts', () => api.cancelAction(a.id)))],
+    })));
   } catch {
     // the reminders above already report an unreachable server; this list just stays as it was
   }
@@ -1133,7 +1208,7 @@ function tickAlerts() {
   for (const el of document.querySelectorAll('#alerts-list [data-at]')) {
     const ms = Number(el.dataset.at) - now;
     const level = urgency(ms);
-    const row = el.closest('li');
+    const row = el.closest('[data-id]');
     const r = state.reminders?.find((x) => x.id === row.dataset.id);
     el.textContent = level === 'due' ? dueWord(r || {}) : countdown(ms);
     row.classList.toggle('soon', level === 'soon');
@@ -2369,8 +2444,12 @@ function wire() {
   $('#new-conv').addEventListener('click', newConversation);
   $('#alert-form').addEventListener('submit', submitAlert);
   $('#today-week').addEventListener('click', showWeek);
-  document.querySelectorAll('[data-card]').forEach((b) => b.addEventListener('click', () => showDayCard(b.dataset.card)));
+  mountSeg($('#today-card-pick'));
+  $('#today-card-pick').addEventListener('change', (e) => showDayCard(e.target.value));
   $('#al-at').value = localInput(new Date(Date.now() + 10 * 60_000));
+  mountPicker($('#al-at'), 'datetime');
+  mountSeg($('#al-kind'));
+  $('#al-kind').nextElementSibling.classList.add('full');
 
   document.querySelectorAll('[data-refresh]').forEach((b) => b.addEventListener('click', () => {
     const key = b.dataset.refresh;
@@ -2417,19 +2496,25 @@ function wire() {
   });
 
   $('#agenda-date').value = localDate();
+  mountPicker($('#agenda-date'), 'date');
+  mountPicker($('#ev-time'), 'time');
   $('#agenda-date').addEventListener('change', () => loadAgenda());
   $('#day-prev').addEventListener('click', () => shiftDay(-1));
   $('#day-next').addEventListener('click', () => shiftDay(1));
-  $('#agenda-cal').addEventListener('click', () => {
+  $('#cal-prev').addEventListener('click', () => shiftMonth(-1));
+  $('#cal-next').addEventListener('click', () => shiftMonth(1));
+  $('#agenda-today').addEventListener('click', () => {
     $('#agenda-date').value = localDate();
     loadAgenda();
   });
+  $('#agenda-new').addEventListener('click', () => $('#ev-title').focus());
   $('#event-form').addEventListener('submit', submitEvent);
 
   const now = new Date();
   $('#finance-month').value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   $('#finance-month').addEventListener('change', () => loadFinance());
   $('#ex-date').value = localDate();
+  mountPicker($('#ex-date'), 'date');
   $('#expense-form').addEventListener('submit', submitExpense);
 }
 

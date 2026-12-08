@@ -209,53 +209,49 @@
     </aside>
     <div class="main console" id="console" tabindex="-1">
 <section class="view today" id="sec-today" data-screen="today" aria-labelledby="h-today">
-  <header class="head"><div><h2 id="h-today">Hoje</h2><p>Linha do tempo do dia</p></div><div class="actions"><div class="today-cards" role="group" aria-label="Card do dia">
-              <button class="btn ghost small" type="button" data-card="go" aria-label="Card do dia de Go">Card Go</button>
-              <button class="btn ghost small" type="button" data-card="corrida" aria-label="Card do dia de corrida">Card corrida</button>
-              <button class="btn ghost small" type="button" id="today-week" aria-label="Resumo da semana">Semana</button>
-            </div>
-            <button class="icon-btn" type="button" data-refresh="today" aria-label="Atualizar o dia"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></header>
+  <header class="head"><div><h2 id="h-today">Hoje</h2><p id="today-sub">Linha do tempo do dia</p></div><div class="actions">
+    <label for="today-card-pick" class="sr-only">Ver</label>
+    <select id="today-card-pick"><option value="day">Dia</option><option value="go">Card Go</option><option value="corrida">Corrida</option></select>
+    <button class="icon-btn" type="button" data-refresh="today" aria-label="Atualizar o dia"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></header>
   <div class="vb">
-          
-          <p class="note today-card" id="today-card" role="status" hidden></p>
-          <ol class="timeline" id="today-list" aria-label="Linha do tempo de hoje"></ol>
-          <p class="note" role="status" data-note="today"></p>
+    <div class="grid">
+      <div class="s8">
+        <p class="note today-card" id="today-card" role="status" hidden></p>
+        <div class="timeline" id="today-list" role="list" aria-label="Linha do tempo de hoje"></div>
+      </div>
+      <div class="s4"><article class="card beam prog-card rise" style="--i:2"><div class="card-h"><span class="eyebrow">Progresso</span><span class="muted" id="today-pct"></span></div>
+        <div class="card-b"><div class="prog-top"><div class="ring" id="today-ring"><div><b id="today-done">–</b></div></div><div><b class="prog-mood" id="today-mood">…</b><p class="sub" id="today-left"></p></div></div>
+        <div class="divider"></div>
+        <div class="week-box"><div class="week-h"><span class="lbl">Semana</span><button class="btn sm" type="button" id="today-week">Atualizar</button></div><p class="sub" id="today-week-text">Lendo a semana…</p></div></div></article></div>
+    </div>
+    <p class="note" role="status" data-note="today"></p>
   </div>
 </section>
 <section class="view" id="sec-agenda" data-screen="agenda" aria-labelledby="h-agenda">
-  <header class="head"><div><h2 id="h-agenda">Agenda</h2><p>Google Calendar</p></div><div class="actions"><div class="day-nav">
-              <button class="art-btn cal" type="button" id="agenda-cal" aria-label="Voltar para hoje">
-                <svg class="art" viewBox="0 0 36 40" aria-hidden="true">
-                  <rect x="4" y="9" width="30" height="30" rx="5" fill="#0a0907" opacity=".5"/>
-                  <rect x="3" y="7" width="30" height="30" rx="5" fill="#efe8da"/>
-                  <path d="M3 12a5 5 0 0 1 5-5h20a5 5 0 0 1 5 5v4H3z" fill="#c9624a"/>
-                  <rect x="3" y="7" width="30" height="30" rx="5" fill="url(#g-top)"/>
-                  <text class="cal-mon" x="18" y="14.3"></text>
-                  <text class="cal-day" x="18" y="32"></text>
-                  <g class="cal-tear"><path d="M3 16h30v16a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5z" fill="#efe8da"/><text class="cal-day" x="18" y="32"></text></g>
-                  <rect x="10" y="3.5" width="2.6" height="7" rx="1.3" fill="url(#g-brass)"/>
-                  <rect x="23.4" y="3.5" width="2.6" height="7" rx="1.3" fill="url(#g-brass)"/>
-                </svg>
-              </button>
-              <button class="icon-btn" type="button" id="day-prev" aria-label="Dia anterior"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
-              <label for="agenda-date" class="sr-only">Dia</label>
-              <input type="date" id="agenda-date">
-              <button class="icon-btn" type="button" id="day-next" aria-label="Próximo dia"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button>
-            </div></div></header>
+  <header class="head"><div><h2 id="h-agenda">Agenda</h2><p id="agenda-sub">Google Calendar</p></div><div class="actions">
+    <div class="daynav">
+      <button class="icon-btn" type="button" id="day-prev" aria-label="Dia anterior"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <label for="agenda-date" class="sr-only">Dia</label><input type="date" id="agenda-date">
+      <button class="icon-btn" type="button" id="day-next" aria-label="Próximo dia"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    </div>
+    <button class="btn" type="button" id="agenda-today">Hoje</button>
+    <button class="btn pri" type="button" id="agenda-new">+ Novo evento</button></div></header>
   <div class="vb">
-          
-          <ul class="rows" id="agenda-list"></ul>
-          <details class="add">
-            <summary>Novo evento</summary>
-            <form id="event-form" class="form-grid" novalidate>
-              <div class="field span-3"><label for="ev-title">Título</label><input id="ev-title" required maxlength="200"></div>
-              <div class="field"><label for="ev-time">Início</label><input id="ev-time" type="time" required value="09:00"></div>
-              <div class="field"><label for="ev-dur">Duração (min)</label><input id="ev-dur" type="number" min="5" step="5" value="60" required></div>
-              <div class="field end"><button class="btn primary" type="submit">Criar</button></div>
-              <p class="error span-3" role="alert" data-form-error></p>
-            </form>
-          </details>
-          <p class="note" role="status" data-note="agenda"></p>
+    <div class="grid">
+      <article class="card s8 rise dayc" style="--i:0"><div class="card-b" id="agenda-scroll"><div class="day" id="agenda-list"></div></div></article>
+      <div class="s4 stack">
+        <article class="card rise" style="--i:1"><div class="card-h"><span class="eyebrow" id="cal-title"></span><div class="cal-nav"><button class="icon-btn" type="button" id="cal-prev" aria-label="Mês anterior"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><button class="icon-btn" type="button" id="cal-next" aria-label="Próximo mês"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div></div>
+          <div class="card-b"><div class="cal" id="agenda-cal"></div></div></article>
+        <article class="card fill rise" style="--i:2"><div class="card-h"><span class="eyebrow">Novo evento</span></div><div class="card-b">
+          <form id="event-form" novalidate>
+            <div class="field"><label for="ev-title">Título</label><input class="in" id="ev-title" required maxlength="200" placeholder="Reunião com o síndico"></div>
+            <div class="two"><div class="field"><label for="ev-time">Início</label><input id="ev-time" type="time" required value="09:00"></div><div class="field"><label for="ev-dur">Duração (min)</label><input class="in" id="ev-dur" type="number" min="5" step="5" value="60" required></div></div>
+            <p class="error" role="alert" data-form-error></p>
+            <button class="btn pri block" type="submit">Criar evento</button>
+          </form></div></article>
+      </div>
+    </div>
+    <p class="note" role="status" data-note="agenda"></p>
   </div>
 </section>
 <section class="view" id="sec-finance" data-screen="finance" aria-labelledby="h-finance">
@@ -295,23 +291,27 @@
   </div>
 </section>
 <section class="view alerts" id="sec-alerts" data-screen="alerts" aria-labelledby="h-alerts">
-  <header class="head"><div><h2 id="h-alerts">Alertas</h2><p>Lembretes, alarmes e ações agendadas</p></div><div class="actions"><button class="btn ghost small" type="button" id="briefing-btn">Briefing</button>
-            <button class="icon-btn" type="button" data-refresh="alerts" aria-label="Atualizar lembretes"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></header>
+  <header class="head"><div><h2 id="h-alerts">Alertas</h2><p>Lembretes, alarmes e ações agendadas</p></div><div class="actions"><button class="icon-btn" type="button" data-refresh="alerts" aria-label="Atualizar lembretes"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button></div></header>
   <div class="vb">
-          
-          <ul class="rows" id="alerts-list"></ul>
-          <ul class="rows" id="actions-list" aria-label="Ações agendadas"></ul>
-          <details class="add">
-            <summary>Novo lembrete ou alarme</summary>
-            <form id="alert-form" class="form-grid" novalidate>
-              <div class="field span-3"><label for="al-text">O quê</label><input id="al-text" required maxlength="200" placeholder="Tomar o remédio"></div>
-              <div class="field span-2"><label for="al-at">Quando</label><input id="al-at" type="datetime-local" required></div>
-              <div class="field"><label for="al-kind">Tipo</label><select id="al-kind"><option value="lembrete">lembrete</option><option value="alarme">alarme</option></select></div>
-              <div class="field end span-3"><button class="btn primary" type="submit">Criar</button></div>
-              <p class="error span-3" role="alert" data-form-error></p>
-            </form>
-          </details>
-          <p class="note" role="status" data-note="alerts"></p>
+    <div class="grid">
+      <article class="card s8 rise" style="--i:0"><div class="card-b alerts-b">
+        <div class="sect" id="attention-sect" hidden><span class="lbl">Precisa de atenção</span><div id="attention-list"></div></div>
+        <div class="sect"><span class="lbl">Lembretes e alarmes</span><div id="alerts-list"></div></div>
+        <div class="sect" id="actions-sect" hidden><span class="lbl">Ações agendadas</span><div id="actions-list" aria-label="Ações agendadas"></div></div>
+      </div></article>
+      <div class="s4 stack">
+        <article class="card rise" style="--i:1"><div class="card-h"><span class="eyebrow">Novo lembrete</span></div><div class="card-b">
+          <form id="alert-form" novalidate>
+            <div class="field"><label for="al-text">O quê</label><input class="in" id="al-text" required maxlength="200" placeholder="Tomar o remédio"></div>
+            <div class="field"><label for="al-at">Quando</label><input id="al-at" type="datetime-local" required></div>
+            <div class="field"><label for="al-kind">Tipo</label><select id="al-kind"><option value="lembrete">Lembrete</option><option value="alarme">Alarme</option></select></div>
+            <p class="error" role="alert" data-form-error></p>
+            <button class="btn pri block" type="submit">Criar</button>
+          </form></div></article>
+        <article class="card fill rise" style="--i:2"><div class="card-b brief-b"><div class="row"><div class="ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg></div><div class="grow"><b>Briefing do dia</b><span class="muted">Byte fala a agenda, o tempo e as contas</span></div><button class="btn sm" type="button" id="briefing-btn">Ouvir</button></div></div></article>
+      </div>
+    </div>
+    <p class="note" role="status" data-note="alerts"></p>
   </div>
 </section>
 <section class="view wide" id="sec-music" data-screen="music" aria-labelledby="h-music">

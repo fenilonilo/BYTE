@@ -722,3 +722,34 @@ button.row:hover b{color:rgb(var(--c))}
 .live .hud{z-index:1}
 .live::before{content:"";position:absolute;left:0;right:0;top:0;height:72px;z-index:1;pointer-events:none;background:linear-gradient(180deg,rgba(2,6,16,.7),transparent)}
 .live .ptz-pad,.cam-idle{z-index:1}
+
+/* Hoje, Agenda, Alertas */
+.today-card{margin:0 0 var(--g);padding:14px 16px;border-radius:14px;background:rgba(var(--ac-rgb),.06);border:1px solid rgba(var(--ac-rgb),.25);color:var(--fg)}
+.timeline .ev{grid-template-columns:72px minmax(0,1fr) auto}
+.task-seg .seg button{height:26px;padding:0 10px;font-size:11.5px}
+.task-seg .seg .ind{height:26px}
+.unavailable-line{margin-top:12px}
+.prog-mood{font-size:16px}
+.prog-card .sub{margin-top:4px;color:var(--fg2);font-size:13px;line-height:1.5}
+.week-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.cal-nav{display:flex;gap:4px}.cal-nav .icon-btn{width:30px;height:30px}
+.cal button.today:not(.t){color:var(--ac)}
+#cal-title{letter-spacing:.12em}
+.day-empty{position:absolute;left:68px;right:8px;top:30%;pointer-events:none}
+.day-empty .empty-state{background:rgba(6,14,32,.75);backdrop-filter:blur(8px)}
+#event-form .field+.two,#alert-form .field+.field{margin-top:16px}
+#event-form .two{margin-top:16px}
+#event-form .btn.block,#alert-form .btn.block{margin-top:18px}
+.btn.block{width:100%}
+.error:empty{display:none}
+.error{margin-top:12px;color:var(--bad);font-size:12.5px}
+.alerts-b>.sect:first-child,.alerts-b>.sect[hidden]+.sect{margin-top:0}
+.al:first-of-type{border-top:0}
+.al-acts{display:flex;gap:6px}.al-acts .icon-btn{width:30px;height:30px}
+.chip.vi{background:rgba(150,88,255,.14);color:#c3a4ff}
+.al.due{background:linear-gradient(90deg,rgba(255,181,71,.08),transparent)}
+.al.due .left{color:var(--warn);font-weight:600}
+.brief-b .row{padding:0}
+.daynav .dt-f{min-width:170px}
+.two .field+.field{margin-top:0}
+.app:not([data-view="home"]) .dayc{height:calc(100vh - 340px);min-height:420px}
