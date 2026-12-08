@@ -14,8 +14,8 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 Copie `deploy/muse-bridge/.env.example` para `deploy/muse-bridge/.env` (fora do git) e preencha:
 
 - `MUSE_BRIDGE_TOKEN`: o token gerado acima (mínimo 32 caracteres, senão a bridge não sobe).
-- `MUSE_BRIDGE_PUBLIC_HOST`: o host público do Funnel, sem esquema, por exemplo
-  `<host>.ts.net:10000`.
+- `MUSE_BRIDGE_PUBLIC_HOST`: o host público do Funnel, sem esquema e sem porta (a bridge acrescenta
+  `:10000`), por exemplo `<host>.ts.net`.
 
 ## 3. Ativar o override e subir
 
@@ -40,30 +40,46 @@ Teste de fora da rede (4G, sem Tailscale): abra `https://<host>.ts.net:10000/hea
 
 ## 5. Inserir uma tarefa de teste
 
+O `connect()` da bridge cria a tabela se ela ainda não existir, então use-o (a pasta de trabalho
+do container é `/app`, onde está o `task_queue.py`):
+
 ```bash
 docker compose exec muse-bridge python -c "
-import sqlite3, uuid
+import uuid
 from datetime import datetime, timedelta, timezone
+from task_queue import connect
 now = datetime.now(timezone.utc)
-c = sqlite3.connect('/data/muse/queue.db')
-c.execute(
-    \"INSERT INTO tasks (id, instruction, status, created_at, expires_at, attempts) \"
-    \"VALUES (?, ?, 'pending', ?, ?, 0)\",
-    (uuid.uuid4().hex[:12], 'Responda apenas: teste ok',
-     now.isoformat(timespec='seconds'),
-     (now + timedelta(hours=24)).isoformat(timespec='seconds')),
+con = connect('/data/muse/queue.db')
+con.execute(
+    \"INSERT INTO tasks (id, created_at, expires_at, instruction) VALUES (?, ?, ?, ?)\",
+    (uuid.uuid4().hex[:12], now.isoformat(timespec='seconds'),
+     (now + timedelta(hours=24)).isoformat(timespec='seconds'), 'Responda apenas: pong'),
 )
-c.commit()
 "
 ```
 
-Se o schema tiver colunas diferentes, confira `deploy/muse-bridge/schema.sql`.
-
 ## 6. Conectar a Muse
 
-Prompt de conexão (guia da spec, seção 11.2): peça à Muse para adicionar um conector MCP
-personalizado com a URL `https://<host>.ts.net:10000/mcp`. O token vai **somente** pela tela
-segura de credenciais da Muse, nunca no chat nem na URL.
+Mande este prompt no app da Muse (ou no muse.ai). Troque `<host>` pelo host do Tailscale:
+
+```text
+Crie uma integração personalizada com o meu servidor MCP.
+- URL: https://<host>.ts.net:10000/mcp
+- Transporte: HTTP (streamable HTTP), respostas em JSON
+- Autenticação: bearer token no cabeçalho Authorization. Vou informar o token pela
+  tela segura de credenciais, não pelo chat.
+Depois de conectar:
+1. Liste as ferramentas disponíveis.
+2. Chame queue_status e me mostre o resultado.
+3. Processe a tarefa pendente seguindo as instruções do servidor
+   (take_next_task, executar, submit_result).
+4. Salve a integração como uma skill reutilizável chamada "Ponte do agente".
+Não chame nenhuma outra ferramenta além dessas.
+```
+
+Regras: o token só vai pela tela segura de credenciais, nunca no chat (fica no histórico). Se
+a Muse perguntar, transporte é "HTTP" e autenticação é "bearer token". Se ela não conseguir
+adicionar um conector personalizado, pare e avise.
 
 ## 7. Tarefa recorrente (a cada 15 min)
 
