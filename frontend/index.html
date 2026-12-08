@@ -222,8 +222,27 @@
             <h2 id="h-cameras">Câmeras</h2>
             <button class="icon-btn" type="button" data-refresh="cameras" aria-label="Atualizar câmeras"><svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg></button>
           </header>
+          <div class="cam-live" id="cam-live" hidden>
+            <div class="cam-live-head">
+              <span class="cam-live-dot" aria-hidden="true"></span>
+              <strong id="cam-live-name"></strong>
+              <span class="cam-live-status" id="cam-live-status" role="status"></span>
+              <button class="icon-btn" type="button" id="cam-live-close" aria-label="Fechar ao vivo"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+            </div>
+            <div class="cam-live-stage">
+              <video id="cam-live-video" autoplay muted playsinline></video>
+              <div class="ptz" id="cam-ptz" aria-label="Mover a câmera">
+                <button type="button" class="ptz-up" data-move="0,1,0" aria-label="Para cima"><svg viewBox="0 0 16 16"><path d="M4 10l4-4 4 4"/></svg></button>
+                <button type="button" class="ptz-left" data-move="-1,0,0" aria-label="Para a esquerda"><svg viewBox="0 0 16 16"><path d="M10 4l-4 4 4 4"/></svg></button>
+                <button type="button" class="ptz-right" data-move="1,0,0" aria-label="Para a direita"><svg viewBox="0 0 16 16"><path d="M6 4l4 4-4 4"/></svg></button>
+                <button type="button" class="ptz-down" data-move="0,-1,0" aria-label="Para baixo"><svg viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></button>
+                <button type="button" class="ptz-in" data-move="0,0,1" aria-label="Aproximar"><svg viewBox="0 0 16 16"><path d="M3.5 8h9M8 3.5v9"/></svg></button>
+                <button type="button" class="ptz-out" data-move="0,0,-1" aria-label="Afastar"><svg viewBox="0 0 16 16"><path d="M3.5 8h9"/></svg></button>
+              </div>
+            </div>
+          </div>
           <div class="cams" id="cameras-list"></div>
-          <p class="help cams-help">Peça ao Byte uma foto (“mostra a câmera da sala”); a imagem chega aqui sozinha.</p>
+          <p class="help cams-help">Toque em “ao vivo” ou peça ao Byte (“mostra a câmera do portão ao vivo”).</p>
           <p class="note" role="status" data-note="cameras"></p>
         </section>
 

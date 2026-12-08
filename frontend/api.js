@@ -109,6 +109,12 @@ export const api = {
   cancelReminder: (id) => request('DELETE', `/reminders/${seg(id)}`),
   cameras: () => request('GET', '/cameras'),
   cameraImage: (name) => image(`/cameras/${seg(name)}/latest.jpg`),
+  cameraLive: () => request('GET', '/cameras/live'),
+  closeCameraLive: () => request('DELETE', '/cameras/live'),
+  cameraWebrtc: (name, sdp, quality) => request('POST', `/cameras/${seg(name)}/webrtc`, { sdp, quality }),
+  moveCamera: (name, move) => request('POST', `/cameras/${seg(name)}/move`, move),
+  stopCamera: (name) => request('POST', `/cameras/${seg(name)}/stop`),
+  snapshotCamera: (name) => request('POST', `/cameras/${seg(name)}/snapshot`),
   confirm: (approve) => request('POST', '/confirm', { approve }),
   lynus: () => request('GET', '/lynus'),
   lynusSay: (content) => request('POST', '/lynus/messages', { content }),
@@ -290,6 +296,8 @@ async function mockRoute(method, path, body) {
   if (method !== 'GET' && route !== '/confirm' && route !== '/messages') db.pending = null;
 
   const [head, sub] = parts;
+  if (head === 'cameras' && sub === 'live') return method === 'GET' ? ok({ live: null }) : ok(null);
+  if (method === 'POST' && head === 'cameras') return ok({ message: `Foto pedida: ${sub}.` });
   if (method === 'GET' && head === 'cameras') return ok({ cameras: MOCK_CAMERAS });
   if (head === 'weather') {
     if (method === 'DELETE') db.wxAway = false;

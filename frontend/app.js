@@ -924,13 +924,157 @@ async function loadCameras(quiet = false) {
     camUrls.clear();
     box.replaceChildren(...(cameras.length
       ? cameras.map((name, i) => h('figure', { class: 'cam' },
-        h('div', { class: 'cam-frame' }, camFrame(name, blobs[i])), h('figcaption', {}, name)))
+        h('div', { class: 'cam-frame' }, camFrame(name, blobs[i])),
+        h('figcaption', {}, h('span', {}, name),
+          h('button', { class: 'btn small ghost', type: 'button', onclick: (e) => snapshot(name, e.currentTarget) }, 'foto'),
+          h('button', { class: 'btn small', type: 'button', onclick: () => startLive(name, 'hd') }, 'ao vivo'))))
       : [empty('Nenhuma câmera configurada.', 'Configure BYTE_CAMERAS no servidor.')]));
     old.forEach((url) => URL.revokeObjectURL(url));
   } catch (err) {
     if (err.status === 401) return handleError('cameras', err);
     if (run === camRun && !quiet) box.replaceChildren(sectionError('Não consegui ler as câmeras.', () => loadCameras()));
   }
+}
+
+async function snapshot(name, button) {
+  button.setAttribute('aria-busy', 'true');
+  try {
+    const { message } = await api.snapshotCamera(name);
+    note('cameras', message || `Foto pedida: ${name}.`);
+  } catch (err) {
+    handleError('cameras', err);
+  } finally {
+    button.removeAttribute('aria-busy');
+  }
+}
+
+// ---------------------------------------------------------------- live camera (Spec 11)
+// One WebRTC view. The server holds "the" live view (opened by voice or chat) and pushes
+// {"type":"camera_live"}; "ao vivo" on a card opens one here without touching that state.
+
+const live = { pc: null, name: null, run: 0, fromServer: false, moving: null };
+
+function liveStatus(text, isError = false) {
+  const el = $('#cam-live-status');
+  el.textContent = text;
+  el.classList.toggle('error', isError);
+}
+
+function stopLive() {
+  live.run++;
+  holdStop();
+  live.pc?.close();
+  live.pc = null;
+  live.name = null;
+  live.fromServer = false;
+  $('#cam-live-video').srcObject = null;
+  $('#cam-live').hidden = true;
+}
+
+// Non-trickle: the offer goes out with every local candidate (host only, so this is quick).
+function gathered(pc) {
+  if (pc.iceGatheringState === 'complete') return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => { if (pc.iceGatheringState === 'complete') resolve(); };
+    pc.addEventListener('icegatheringstatechange', done);
+    setTimeout(resolve, 2000);
+  });
+}
+
+function mockStream(name) {
+  const c = h('canvas', { width: 640, height: 360 });
+  const g = c.getContext('2d');
+  const draw = () => {
+    if (!c.isConnected && live.name !== name) return;
+    g.fillStyle = '#0a1018'; g.fillRect(0, 0, 640, 360);
+    g.fillStyle = '#e8e2d0'; g.font = '20px monospace';
+    g.fillText(`${name}  ${new Date().toLocaleTimeString('pt-BR')}`, 16, 32);
+    requestAnimationFrame(draw);
+  };
+  draw();
+  return c.captureStream(15);
+}
+
+async function startLive(name, quality, fromServer = false) {
+  if (live.name === name && live.pc) { live.fromServer ||= fromServer; return; }
+  stopLive();
+  const run = live.run;
+  live.name = name;
+  live.fromServer = fromServer;
+  $('#cam-live-name').textContent = name;
+  $('#cam-live').hidden = false;
+  liveStatus('Conectando…');
+  const video = $('#cam-live-video');
+  if (MOCK) { video.srcObject = mockStream(name); liveStatus(''); return; }
+  const pc = new RTCPeerConnection();
+  live.pc = pc;
+  pc.addTransceiver('video', { direction: 'recvonly' });
+  pc.ontrack = (e) => { video.srcObject = e.streams[0] || new MediaStream([e.track]); };
+  pc.onconnectionstatechange = () => {
+    if (run !== live.run) return;
+    if (pc.connectionState === 'connected') liveStatus('');
+    else if (pc.connectionState === 'failed') liveStatus('Sem vídeo: a conexão com a câmera caiu.', true);
+  };
+  try {
+    await pc.setLocalDescription(await pc.createOffer());
+    await gathered(pc);
+    if (run !== live.run) return;
+    const { sdp } = await api.cameraWebrtc(name, pc.localDescription.sdp, quality);
+    if (run !== live.run) return;
+    await pc.setRemoteDescription({ type: 'answer', sdp });
+  } catch (err) {
+    if (run !== live.run) return;
+    if (err.status === 401) return handleError('cameras', err);
+    liveStatus(err.status === 404 ? 'Vídeo ao vivo desligado no servidor.'
+      : err.status === 503 ? 'Câmera fora do ar.' : err.message || 'Não consegui abrir o vídeo.', true);
+  }
+}
+
+// Reads the server's live view; a view opened from a card stays until closed here.
+async function syncLive() {
+  try {
+    const { live: view } = await api.cameraLive();
+    if (view) startLive(view.camera, view.quality === 'sd' ? 'sd' : 'hd', true);
+    else if (live.fromServer) stopLive();
+  } catch (err) {
+    if (err.status === 401) handleError('cameras', err);
+  }
+}
+
+function closeLive() {
+  const wasServer = live.fromServer;
+  stopLive();
+  if (wasServer) api.closeCameraLive().catch((err) => handleError('cameras', err));
+}
+
+// The camera stops a move by itself after ~1 s: resend while the button is held.
+function holdMove(move) {
+  holdStop();
+  const name = live.name;
+  const [pan, tilt, zoom] = move.split(',').map(Number);
+  const send = () => api.moveCamera(name, { pan, tilt, zoom }).catch((err) => { holdStop(); handleError('cameras', err); });
+  send();
+  live.moving = { name, timer: setInterval(send, 500) };
+}
+
+function holdStop() {
+  if (!live.moving) return;
+  clearInterval(live.moving.timer);
+  api.stopCamera(live.moving.name).catch(() => {});
+  live.moving = null;
+}
+
+function wireLive() {
+  $('#cam-live-close').addEventListener('click', closeLive);
+  const pad = $('#cam-ptz');
+  pad.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('[data-move]');
+    if (!b) return;
+    b.setPointerCapture(e.pointerId);
+    holdMove(b.dataset.move);
+  });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) => pad.addEventListener(t, holdStop));
+  window.addEventListener('blur', holdStop);
 }
 
 let panelLink = null;
@@ -942,7 +1086,8 @@ function startPanelLink() {
     onWeather: () => loadWeather(true),
     onLynus: loadLynus,
     onCamera: () => loadCameras(true),
-    onOpen: () => { loadWeather(true); loadLynus(); loadCameras(true); },
+    onCameraLive: syncLive,
+    onOpen: () => { loadWeather(true); loadLynus(); loadCameras(true); syncLive(); },
   });
 }
 
@@ -1268,6 +1413,7 @@ function wipePanel() {
   $('#ex-cats').replaceChildren();
   $('#chat-input').value = '';
   dropCameras();
+  stopLive();
   document.querySelectorAll('.pending').forEach((p) => p.remove());
   document.querySelectorAll('.note').forEach((n) => { n.textContent = ''; });
 }
@@ -1452,6 +1598,7 @@ function watchMusicSection() {
 function wire() {
   trackSections();
   watchMusicSection();
+  wireLive();
   $('#devices-refresh').addEventListener('click', loadDevices);
   $('#wx-home').addEventListener('click', weatherHome);
   $('#gate-form').addEventListener('submit', signIn);
