@@ -26,8 +26,9 @@ chave não existe).
    ```
    mkdir -p ~/byte/secrets
    mv <chave>.json ~/byte/secrets/firebase.json
-   sudo chown 10001:10001 ~/byte/secrets/firebase.json   # o usuário do container
-   sudo chmod 400 ~/byte/secrets/firebase.json
+   # dono: o usuário do container (10001); grupo master (1000), para o backup conseguir ler
+   sudo chown 10001:1000 ~/byte/secrets/firebase.json
+   sudo chmod 440 ~/byte/secrets/firebase.json
    docker compose up -d api
    ```
 

@@ -5,7 +5,7 @@ import contextlib
 import subprocess
 from typing import TYPE_CHECKING
 
-from winpty import PtyProcess
+from winpty import PtyProcess  # pyright: ignore[reportMissingImports]  # Windows-only dep
 
 from app.domain.exceptions import ProjectError
 from app.ports.terminal import ProjectTerminalPort
@@ -69,7 +69,7 @@ class WinPtyTerminal(ProjectTerminalPort):
             raise ProjectError("could not stop the project terminal") from exc
 
 
-def _kill_tree(proc: PtyProcess) -> None:
+def _kill_tree(proc: PtyProcess) -> None:  # pyright: ignore[reportUnknownParameterType]
     # claude spawns node and tool processes: kill the whole tree, not just the shell.
     # subprocess.run in a thread, not asyncio's: uvicorn --reload runs a SelectorEventLoop,
     # which cannot spawn subprocesses on Windows.
@@ -85,7 +85,7 @@ def _kill_tree(proc: PtyProcess) -> None:
         proc.close(True)
 
 
-def _read(proc: PtyProcess) -> bytes:
+def _read(proc: PtyProcess) -> bytes:  # pyright: ignore[reportUnknownParameterType]
     try:
         while True:
             text = proc.read(READ_CHARS)

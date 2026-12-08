@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from app.ports.knowledge import KnowledgeStorePort
     from app.ports.light import LightPort
     from app.ports.lists import TaskListsPort
+    from app.ports.live_video import LiveVideoPort
     from app.ports.music import MusicPort
     from app.ports.routine_source import RoutineSourcePort
     from app.ports.speech import SpeechPort
@@ -197,5 +198,13 @@ def documents(
         if not os.access(inbox, os.W_OK):
             return "error", "pasta de pedidos sem permissão de escrita"
         return OK
+
+    return probe
+
+
+def live_video(port: LiveVideoPort) -> Callable[[], Awaitable[ProbeResult]]:
+    async def probe() -> ProbeResult:
+        await port.ping()
+        return "ok", "go2rtc no ar"
 
     return probe

@@ -11,6 +11,10 @@ if TYPE_CHECKING:
 
 _CACHED = (
     deps.get_settings,
+    deps.get_camera_hub,
+    deps.get_camera_port,
+    deps.get_camera_live,
+    deps.get_live_video,
     deps.get_logger,
     deps.get_store,
     deps.get_pending,

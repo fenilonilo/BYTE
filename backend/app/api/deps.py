@@ -25,6 +25,7 @@ from app.adapters.files.json_reminder_store import JsonReminderStore
 from app.adapters.files.json_scenes import JsonScenes
 from app.adapters.files.local_documents import LocalDocuments
 from app.adapters.firebase.firebase_push import FirebasePush, read_key
+from app.adapters.go2rtc.go2rtc_video import Go2rtcVideo
 from app.adapters.logging.structlog_logger import StructlogLogger
 from app.adapters.memory.in_memory_calendar import InMemoryCalendar
 from app.adapters.memory.in_memory_climate import InMemoryClimate
@@ -42,6 +43,7 @@ from app.adapters.memory.unavailable import (
 )
 from app.adapters.notion.notion_routine import NotionRoutine
 from app.adapters.ntfy.ntfy_push import NtfyPush
+from app.adapters.onvif.onvif_camera import CameraSettings as OnvifCameraSettings, OnvifCamera
 from app.adapters.openai.chat_model import OpenAIChatModel
 from app.adapters.openai.live_session import OpenAILiveSessionAdapter
 from app.adapters.saude.saude_health import SaudeHealth
@@ -49,6 +51,8 @@ from app.api.live_slot import LiveSlot
 from app.application import diagnostic_probes as probes
 from app.application.block_alerts import BlockAlerts
 from app.application.briefing import Briefing, BriefingSchedule
+from app.application.camera_hub import CameraHub
+from app.application.camera_live import CameraLive
 from app.application.claude_bridge import ClaudeBridge
 from app.application.device_auth import DeviceAuth
 from app.application.diagnostics import CheckSpec, Diagnostics
@@ -91,6 +95,7 @@ if TYPE_CHECKING:
     from app.application.tool import Tool
     from app.ports.actions import ActionStorePort
     from app.ports.calendar import CalendarPort
+    from app.ports.camera import CameraPort
     from app.ports.chat_model import ChatModelPort
     from app.ports.climate import ClimatePort
     from app.ports.conversation_store import ConversationStorePort
@@ -103,6 +108,7 @@ if TYPE_CHECKING:
     from app.ports.light import LightPort
     from app.ports.lists import TaskListsPort
     from app.ports.live_session import LiveSessionPort
+    from app.ports.live_video import LiveVideoPort
     from app.ports.logger import LoggerPort
     from app.ports.memory import MemoryStorePort
     from app.ports.music import MusicPort
@@ -681,6 +687,37 @@ def get_document_hub() -> DocumentHub | None:
 
 
 @lru_cache
+def get_camera_port() -> CameraPort | None:
+    if not (cams := get_settings().camera_list()):
+        return None
+    mapped = [
+        OnvifCameraSettings(c.name, c.host, c.onvif_port, c.user, c.password.get_secret_value())
+        for c in cams
+    ]
+    return OnvifCamera(mapped, get_wall_clock(), get_logger())
+
+
+@lru_cache
+def get_camera_hub() -> CameraHub | None:
+    port = get_camera_port()
+    return CameraHub(port) if port is not None else None
+
+
+@lru_cache
+def get_live_video() -> LiveVideoPort | None:
+    url = get_settings().go2rtc_url
+    return Go2rtcVideo(url, get_logger()) if url else None
+
+
+@lru_cache
+def get_camera_live() -> CameraLive | None:
+    port, video = get_camera_port(), get_live_video()
+    if port is None or video is None:
+        return None
+    return CameraLive(port, video, get_wall_clock())
+
+
+@lru_cache
 def get_weekly_report() -> WeeklyReport:
     return WeeklyReport(get_notion(), get_expenses(), get_wall_clock())
 
@@ -788,6 +825,13 @@ def get_diagnostics() -> Diagnostics:
             home,
             "BYTE_TUYA_LIGHTS",
             probes.lights(get_light()) if s.tuya_lights else None,
+        ),
+        CheckSpec(
+            "cameras.live",
+            "Câmeras ao vivo (go2rtc)",
+            home,
+            "BYTE_GO2RTC_URL",
+            probes.live_video(video) if (video := get_live_video()) else None,
         ),
         CheckSpec(
             "climate",
@@ -972,6 +1016,8 @@ def get_tools() -> Registry[Tool]:
         documents=(store, get_week_data(), get_wall_clock())
         if (store := get_documents())
         else None,
+        camera_hub=get_camera_hub(),
+        camera_live=get_camera_live(),
     )
 
 
@@ -1074,7 +1120,7 @@ def get_live_slot() -> LiveSlot:
     return LiveSlot()
 
 
-def get_process_chat(
+def get_process_chat(  # noqa: PLR0917
     model: ChatModelPort = Depends(get_chat_model),
     store: ConversationStorePort = Depends(get_store),
     runner: ToolRunner = Depends(get_runner),
@@ -1100,7 +1146,7 @@ def get_process_chat(
     )
 
 
-def get_run_live_session(
+def get_run_live_session(  # noqa: PLR0917
     live: LiveSessionPort = Depends(get_live_port),
     store: ConversationStorePort = Depends(get_store),
     runner: ToolRunner = Depends(get_runner),

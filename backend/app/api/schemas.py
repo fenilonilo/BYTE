@@ -501,5 +501,37 @@ class DocumentSchema(BaseModel):
     has_pdf: bool
 
 
+class CamerasSchema(BaseModel):
+    cameras: list[str]
+
+
+class LiveViewSchema(BaseModel):
+    camera: str
+    quality: str
+
+
+class CameraLiveSchema(BaseModel):
+    live: LiveViewSchema | None
+
+
+class WebRtcOfferSchema(BaseModel):
+    sdp: str = Field(min_length=1, max_length=20_000)
+    quality: Literal["hd", "sd"] = "hd"
+
+
+class WebRtcAnswerSchema(BaseModel):
+    sdp: str
+
+
+class CameraMessageSchema(BaseModel):
+    message: str
+
+
+class PtzSchema(BaseModel):
+    pan: float = Field(default=0.0, ge=-1.0, le=1.0)
+    tilt: float = Field(default=0.0, ge=-1.0, le=1.0)
+    zoom: float = Field(default=0.0, ge=-1.0, le=1.0)
+
+
 class DocumentsSchema(BaseModel):
     documents: list[DocumentSchema]

@@ -14,6 +14,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.adapters.logging.structlog_logger import configure_logging
+from app.api.cameras import router as cameras_router
 from app.api.control import router as control_router
 from app.api.deps import (
     get_action_scheduler,
@@ -247,6 +248,7 @@ app.include_router(terminal_router, prefix="/api/v1")
 app.include_router(panel_router, prefix="/api/v1")
 app.include_router(lynus_router, prefix="/api/v1")
 app.include_router(today_router, prefix="/api/v1")
+app.include_router(cameras_router, prefix="/api/v1")
 app.include_router(documents_router, prefix="/api/v1")
 app.include_router(session_router, prefix="/api/v1")
 app.include_router(diagnostics_router, prefix="/api/v1")

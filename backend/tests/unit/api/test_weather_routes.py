@@ -63,7 +63,9 @@ def _provide(value: object) -> Callable[[], object]:
 
 
 class Env:
-    def __init__(self, weather: InMemoryWeather | None = None, hub: object = None) -> None:
+    def __init__(
+        self, weather: InMemoryWeather | None = None, hub: object = None, live: object = None
+    ) -> None:
         weather = weather or InMemoryWeather()
         self.display = WeatherDisplay(weather, "Goiânia, GO")
         pending = PendingActionStore(FakeClock())
@@ -89,6 +91,8 @@ class Env:
             deps.get_panel_slot: LiveSlot(),
             deps.get_document_hub: hub,
             deps.get_lynus: None,  # the real one reads the machine's .env
+            deps.get_camera_hub: None,
+            deps.get_camera_live: live,
         }
         for dep, value in overrides.items():
             app.dependency_overrides[dep] = _provide(value)
@@ -229,3 +233,17 @@ def test_documents_change_pushes_to_panel() -> None:
         ws.portal.call(store.submit, DocumentJob("0123456789ab", "t", "x", "", NOW))
         ws.portal.call(hub.tick)
         assert ws.receive_json() == {"type": "documents"}
+
+
+def test_camera_live_change_pushes_to_panel() -> None:
+    from app.application.camera_live import CameraLive  # noqa: PLC0415
+    from tests.fakes.camera import FakeCameraPort  # noqa: PLC0415
+    from tests.fakes.clock import wall  # noqa: PLC0415
+    from tests.fakes.live_video import FakeLiveVideo  # noqa: PLC0415
+
+    live = CameraLive(FakeCameraPort({"Portão": b""}, clock=wall), FakeLiveVideo(), wall)
+    env = Env(live=live)
+    with env.client.websocket_connect(WS, subprotocols=BEARER) as ws:
+        ws.portal.call(live.open, "Portão")
+        assert ws.receive_json() == {"type": "camera_live"}
+    assert live._listeners == []  # pyright: ignore[reportPrivateUsage]

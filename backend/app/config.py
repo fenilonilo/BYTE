@@ -27,6 +27,14 @@ class TuyaLightSettings(BaseModel):
     version: float = 3.3
 
 
+class CameraSettings(BaseModel):
+    name: str
+    host: str
+    onvif_port: int = 8899
+    user: str = ""
+    password: SecretStr = SecretStr("")
+
+
 class ProjectSettings(BaseModel):
     path: str
     docs: list[str] = ["CLAUDE.md"]
@@ -133,6 +141,8 @@ class Settings(BaseSettings):
     weather_home: str = "Goiânia, GO"
     # Projects (Spec 4): name -> folder + Markdown docs to index. Empty: the feature is off.
     projects: Annotated[dict[str, ProjectSettings], NoDecode] = {}
+    cameras: Annotated[list[CameraSettings], NoDecode] = []
+    go2rtc_url: str | None = None  # http://go2rtc:1984; unset: no live camera view
     database_url: SecretStr | None = None  # postgresql+asyncpg://...; unset: in-memory index
     embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     embedding_cache: str = "data/models"
@@ -164,7 +174,7 @@ class Settings(BaseSettings):
         self._issues = issues
         return self
 
-    @field_validator("tuya_lights", "projects", mode="before")
+    @field_validator("tuya_lights", "projects", "cameras", mode="before")
     @classmethod
     def _json_object(cls, value: object) -> object:
         # NoDecode: a malformed JSON value must be a field error, not a crash before validation
@@ -214,6 +224,9 @@ class Settings(BaseSettings):
             if not re.fullmatch(PROJECT_NAME_PATTERN, name):
                 raise ValueError("project names must match " + PROJECT_NAME_PATTERN)
         return value
+
+    def camera_list(self) -> tuple[CameraSettings, ...]:
+        return tuple(self.cameras)
 
     def project_list(self) -> tuple[Project, ...]:
         return tuple(

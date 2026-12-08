@@ -7,18 +7,24 @@ from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 
 from app.api.auth import accept_authorized
 from app.api.deps import (
+    get_camera_hub,
+    get_camera_live,
     get_document_hub,
     get_lynus,
     get_panel_slot,
     get_settings,
     get_weather_display,
 )
+from app.application.camera_hub import CameraListener
+from app.application.camera_live import LiveListener
 from app.application.document_hub import DocumentsListener
 from app.application.lynus import LynusListener
 from app.application.weather_display import WeatherListener
 
 if TYPE_CHECKING:
     from app.api.live_slot import LiveSlot
+    from app.application.camera_hub import CameraHub
+    from app.application.camera_live import CameraLive
     from app.application.document_hub import DocumentHub
     from app.application.lynus import Lynus
     from app.application.weather_display import WeatherDisplay
@@ -57,6 +63,26 @@ class PanelDocumentsListener(DocumentsListener):
             await self._ws.send_json({"type": "documents"})
 
 
+class PanelCameraListener(CameraListener):
+    def __init__(self, websocket: WebSocket) -> None:
+        self._ws = websocket
+
+    async def changed(self, name: str) -> None:
+        # the panel reads the frame from GET /cameras/{name}/latest.jpg
+        with contextlib.suppress(Exception):
+            await self._ws.send_json({"type": "camera"})
+
+
+class PanelLiveListener(LiveListener):
+    def __init__(self, websocket: WebSocket) -> None:
+        self._ws = websocket
+
+    async def live_changed(self) -> None:
+        # the viewer reads GET /cameras/live and opens or closes its WebRTC link
+        with contextlib.suppress(Exception):
+            await self._ws.send_json({"type": "camera_live"})
+
+
 @router.websocket("/ws/panel")
 async def panel(
     websocket: WebSocket,
@@ -66,6 +92,8 @@ async def panel(
     display: WeatherDisplay = Depends(get_weather_display),
     lynus: Lynus | None = Depends(get_lynus),
     documents: DocumentHub | None = Depends(get_document_hub),
+    cameras: CameraHub | None = Depends(get_camera_hub),
+    camera_live: CameraLive | None = Depends(get_camera_live),
 ) -> None:
     """Server -> panel pushes. One panel at a time; a new one replaces the old (4000)."""
     if not await accept_authorized(websocket, settings.api_token):
@@ -79,6 +107,12 @@ async def panel(
     docs_listener = PanelDocumentsListener(websocket)
     if documents is not None:
         documents.attach(docs_listener)
+    cam_listener = PanelCameraListener(websocket)
+    if cameras is not None:
+        cameras.attach(cam_listener)
+    live_listener = PanelLiveListener(websocket)
+    if camera_live is not None:
+        camera_live.attach(live_listener)
     try:
         async for _ in websocket.iter_text():
             pass
@@ -90,4 +124,8 @@ async def panel(
             lynus.detach(lynus_listener)
         if documents is not None:
             documents.detach(docs_listener)
+        if cameras is not None:
+            cameras.detach(cam_listener)
+        if camera_live is not None:
+            camera_live.detach(live_listener)
         slot.release(websocket)
