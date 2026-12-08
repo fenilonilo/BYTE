@@ -4,6 +4,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import sys
 from collections.abc import Callable
 from contextlib import closing
@@ -20,6 +21,7 @@ import task_queue as q
 log = logging.getLogger("muse-bridge")
 
 MIN_TOKEN = 32
+_TASK_ID = re.compile(r"[0-9a-f]{12}")
 _NOT_FOUND = "Tarefa inexistente, já concluída ou não reservada."
 FUNNEL_PORT = 10000
 INSTRUCTIONS = """\
@@ -43,8 +45,12 @@ class _BearerAuth:
         self._expected = b"Bearer " + token.encode()
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http":
+        if scope["type"] == "lifespan":
             await self._app(scope, receive, send)
+            return
+        if scope["type"] != "http":
+            if scope["type"] == "websocket":
+                await send({"type": "websocket.close", "code": 1008})
             return
         if scope["path"] == "/health":
             await _json(send, 200, {"status": "ok"})
@@ -88,6 +94,9 @@ def build_app(token: str, public_host: str, db_path: str, clock: Callable[[], da
     @mcp.tool()
     def submit_result(task_id: str, result: str) -> dict[str, object]:
         """Finish a reserved task with its result text."""
+        if not _TASK_ID.fullmatch(task_id):
+            log.info("submit_result invalid task id")
+            return {"ok": False, "error": _NOT_FOUND}
         with closing(q.connect(db_path)) as con:
             ok = q.submit(con, task_id, result, clock())
         log.info("submit_result %s ok=%s", task_id, ok)
@@ -96,6 +105,9 @@ def build_app(token: str, public_host: str, db_path: str, clock: Callable[[], da
     @mcp.tool()
     def report_failure(task_id: str, reason: str, retry: bool = False) -> dict[str, object]:
         """Report that a reserved task failed; retry=true puts it back in the queue."""
+        if not _TASK_ID.fullmatch(task_id):
+            log.info("report_failure invalid task id")
+            return {"ok": False}
         with closing(q.connect(db_path)) as con:
             ok = q.fail(con, task_id, reason, retry, clock())
         log.info("report_failure %s ok=%s retry=%s", task_id, ok, retry)
@@ -114,10 +126,13 @@ def main() -> None:
     token = os.environ.get("MUSE_BRIDGE_TOKEN", "")
     if len(token) < MIN_TOKEN:
         sys.exit(f"MUSE_BRIDGE_TOKEN must be at least {MIN_TOKEN} characters")
+    public_host = os.environ.get("MUSE_BRIDGE_PUBLIC_HOST", "")
+    if not public_host:
+        sys.exit("MUSE_BRIDGE_PUBLIC_HOST must be set")
     logging.basicConfig(level=logging.INFO)
     app = build_app(
         token,
-        os.environ.get("MUSE_BRIDGE_PUBLIC_HOST", ""),
+        public_host,
         os.environ.get("MUSE_BRIDGE_DB", "/data/muse/queue.db"),
         lambda: datetime.now(UTC),
     )

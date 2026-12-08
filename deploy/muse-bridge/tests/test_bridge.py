@@ -1,6 +1,7 @@
 # pyright: basic
 import asyncio
 import json
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -100,14 +101,15 @@ def test_mcp_accepts_public_funnel_host(client):
 
 
 def test_round_trip(client, db):
-    con = q.connect(db)
-    insert(con, ID, NOW)
+    with closing(q.connect(db)) as con:
+        insert(con, ID, NOW)
     assert rpc(client, "initialize", INIT["params"], id=1).status_code == 200
     got = call(client, "take_next_task")
     assert got["empty"] is False
     assert got["task_id"] == ID
     assert call(client, "submit_result", {"task_id": ID, "result": "feito"}) == {"ok": True}
-    row = con.execute("SELECT status, result FROM tasks WHERE id=?", (ID,)).fetchone()
+    with closing(q.connect(db)) as con:
+        row = con.execute("SELECT status, result FROM tasks WHERE id=?", (ID,)).fetchone()
     assert tuple(row) == ("done", "feito")
     again = call(client, "submit_result", {"task_id": ID, "result": "x"})
     assert again["ok"] is False
@@ -116,8 +118,8 @@ def test_round_trip(client, db):
 
 def test_empty_queue_and_failure_and_status(client, db):
     assert call(client, "take_next_task") == {"empty": True}
-    con = q.connect(db)
-    insert(con, ID, NOW)
+    with closing(q.connect(db)) as con:
+        insert(con, ID, NOW)
     call(client, "take_next_task")
     assert call(client, "report_failure", {"task_id": ID, "reason": "boom"}) == {"ok": True}
     assert call(client, "queue_status")["failed"] == 1
@@ -141,3 +143,42 @@ def test_refuses_short_token(monkeypatch):
 
 async def _call(app, scope, receive, send):
     await app(scope, receive, send)
+
+
+@pytest.mark.parametrize("bad", ["aaaaaaaaaaaa\n", "a" * 13, "AAAAAAAAAAAA", ""])
+def test_malformed_task_id_is_refused_without_touching_queue(client, db, bad):
+    with closing(q.connect(db)) as con:
+        insert(con, ID, NOW)
+    call(client, "take_next_task")
+    sub = call(client, "submit_result", {"task_id": bad, "result": "x"})
+    assert sub == {"ok": False, "error": "Tarefa inexistente, já concluída ou não reservada."}
+    assert call(client, "report_failure", {"task_id": bad, "reason": "x"}) == {"ok": False}
+    with closing(q.connect(db)) as con:
+        assert con.execute("SELECT status FROM tasks").fetchone()[0] == "running"
+
+
+@pytest.mark.parametrize("path", ["/health/", "/foo", "/mcp/"])
+def test_other_paths_need_token(client, path):
+    assert client.get(path).status_code == 401
+
+
+def test_websocket_scope_is_refused(db):
+    app = bridge.build_app(TOKEN, HOST, db, lambda: NOW)
+    sent: list[dict] = []
+
+    async def receive():
+        return {"type": "websocket.connect"}
+
+    async def send(msg):
+        sent.append(msg)
+
+    scope = {"type": "websocket", "path": "/mcp", "headers": []}
+    asyncio.run(_call(app, scope, receive, send))
+    assert sent == [{"type": "websocket.close", "code": 1008}]
+
+
+def test_refuses_empty_public_host(monkeypatch):
+    monkeypatch.setenv("MUSE_BRIDGE_TOKEN", "x" * 32)
+    monkeypatch.delenv("MUSE_BRIDGE_PUBLIC_HOST", raising=False)
+    with pytest.raises(SystemExit, match="MUSE_BRIDGE_PUBLIC_HOST"):
+        bridge.main()
