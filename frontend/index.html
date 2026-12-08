@@ -55,7 +55,7 @@
 
 <!-- Token gate -->
 <section class="gate" id="gate" hidden aria-labelledby="gate-title">
-  <form class="holo-panel gate-form" id="gate-form" novalidate>
+  <form class="gate-form" id="gate-form" novalidate>
     <div class="gate-orb" aria-hidden="true"><canvas id="gate-orb"></canvas></div>
     <p class="eyebrow">byte / painel local</p>
     <h1 id="gate-title">Acesso do dono</h1>
@@ -116,10 +116,10 @@
     <div class="transcript" id="transcript" aria-live="polite" aria-label="Conversa por texto" hidden></div>
     <div class="transcript lynus-log" id="lynus-log" aria-live="polite" aria-label="Conversa com o Lynus" hidden></div>
     <div class="global-pending" id="global-pending"></div>
-    <div class="holo-panel chatbar">
-      <div class="voice holo-mic" id="voice" data-voice="off">
+    <div class="chatbar">
+      <div class="voice" id="voice" data-voice="off">
         <button class="talk" type="button" id="talk" aria-describedby="voice-note">
-          <span class="talk-led holo-mic-orb" aria-hidden="true"></span><span id="talk-word">Falar</span><span class="talk-stop" aria-hidden="true">parar</span>
+          <span class="talk-led" aria-hidden="true"><canvas id="talk-atom"></canvas></span><span id="talk-word">Falar</span><span class="talk-stop" aria-hidden="true">parar</span>
         </button>
         <p class="voice-note" id="voice-note" role="status" aria-live="polite"></p>
       </div>

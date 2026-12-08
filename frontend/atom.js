@@ -119,8 +119,8 @@ function captionFor(bitsRead) {
 
 const NOOP = { setState() {}, setLevel() {} };
 
-/** Mount the atom on `canvas`. Returns { setState(name), setLevel(0..1) }, like the old orb. */
-export function createAtom(canvas) {
+/** Mount the atom on `canvas` (`points` per electron for a small copy). Returns { setState(name), setLevel(0..1) }, like the old orb. */
+export function createAtom(canvas, { points } = {}) {
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -134,7 +134,7 @@ export function createAtom(canvas) {
 
   // ponytail: point count fixed by screen size at mount; fewer points = sparser drawing of the
   // same |psi|^2, never a different density. Tune here if a phone stutters.
-  const perElectron = Math.min(innerWidth, innerHeight) < 600 ? 2200 : 6000;
+  const perElectron = points ?? (Math.min(innerWidth, innerHeight) < 600 ? 2200 : 6000);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, 1, 0.01, 1e5);
   camera.position.set(420, 260, 460).setLength(ATOM);

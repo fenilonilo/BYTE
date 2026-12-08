@@ -139,7 +139,8 @@ const term = createTerminal({
 });
 
 let atom = null;
-let agentAtom = null; // second, small copy in the Agente screen; renders only while shown
+let agentAtom = null; // small copies: Agente screen and the composer's voice button;
+let talkAtom = null; // each renders only while shown
 let busy = 0;
 let speaking = 0;
 let timers = [];
@@ -157,6 +158,7 @@ function setAgent(name) {
   $('#agent-state').textContent = voiceState === 'connecting' ? 'conectando' : AGENT_LABEL[effective];
   atom?.setState(effective);
   agentAtom?.setState(effective);
+  talkAtom?.setState(effective);
 }
 function idleOrListening() {
   const input = $('#chat-input');
@@ -615,7 +617,7 @@ let devicesAt = 0;
 
 async function loadDevices() {
   devicesAt = Date.now();
-  if (!state.devices) $('#music-devices').replaceChildren(h('span', { class: 'row-meta' }, 'procurando aparelhos…'));
+  if (!state.devices) $('#music-devices').replaceChildren(h('span', { class: 'muted' }, 'procurando aparelhos…'));
   const btn = $('#devices-refresh');
   btn.setAttribute('aria-busy', 'true');
   try {
@@ -2321,7 +2323,8 @@ function enter(initial) {
   $('#gate').hidden = true;
   $('#app').hidden = false;
   if (!atom) atom = createAtom($('#orb'));
-  if (!agentAtom) agentAtom = createAtom($('#ag-atom'));
+  if (!agentAtom) agentAtom = createAtom($('#ag-atom'), { points: 2500 });
+  if (!talkAtom) talkAtom = createAtom($('#talk-atom'), { points: 700 });
   state.since = Date.now();
   term.log('sys', `painel conectado${MOCK ? ' (mock)' : ''}. Digite help para ver os comandos.`);
   setAgent('idle');
