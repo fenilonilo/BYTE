@@ -33,11 +33,6 @@ _MEDIA = 'xmlns="http://www.onvif.org/ver10/media/wsdl"'
 _PTZ = 'xmlns="http://www.onvif.org/ver20/ptz/wsdl"'
 _SCHEMA = 'xmlns="http://www.onvif.org/ver10/schema"'
 _SNAPSHOT = f"<GetSnapshotUri {_MEDIA}><ProfileToken>000</ProfileToken></GetSnapshotUri>"
-_STREAM = (
-    f"<GetStreamUri {_MEDIA}><StreamSetup><Stream {_SCHEMA}>RTP-Unicast</Stream>"
-    f"<Transport {_SCHEMA}><Protocol>RTSP</Protocol></Transport></StreamSetup>"
-    "<ProfileToken>000</ProfileToken></GetStreamUri>"
-)
 # Timeout: the camera stops by itself if the viewer's "stop" never arrives
 _MOVE = (
     f"<ContinuousMove {_PTZ}><ProfileToken>000</ProfileToken><Velocity>"
@@ -48,9 +43,10 @@ _STOP = (
     f"<Stop {_PTZ}><ProfileToken>000</ProfileToken><PanTilt>true</PanTilt><Zoom>true</Zoom></Stop>"
 )
 RTSP_PORT = 554
-# shortcut: XiongMai substream path guessed from the vendor's URL scheme; ONVIF gives one URI
-SD_PATH = "user={user}&password={password}&channel=1&stream=1.sdp?real_stream"
-_RTSP_PATH = re.compile(r"^rtsp://[^/]+/(.*)$")
+# XiongMai's own scheme (verified 2026-12-07): ONVIF's GetStreamUri path is refused and returns
+# one URI for both profiles. stream=0 main, stream=1 substream.
+STREAM_PATH = "user={user}&password={password}&channel=1&stream={stream}.sdp?real_stream"
+STREAMS = {"hd": 0, "sd": 1}
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,7 +71,6 @@ class OnvifCamera(CameraPort):
         self._logger = logger
         self._timeout = timeout
         self._uris: dict[str, str] = {}
-        self._rtsp: dict[str, str] = {}
 
     def names(self) -> tuple[str, ...]:
         return tuple(self._cameras)
@@ -105,30 +100,9 @@ class OnvifCamera(CameraPort):
 
     async def stream_uri(self, name: str, quality: Quality) -> str:
         cam = self._camera(name)
-        host = f"rtsp://{quote(cam.user, safe='')}:{quote(cam.password, safe='')}@{cam.host}"
-        if quality == "sd":
-            return f"{host}:{RTSP_PORT}/" + SD_PATH.format(user=cam.user, password=cam.password)
-        if name not in self._rtsp:
-            self._rtsp[name] = await self._stream_path(cam)
-        return f"{host}:{RTSP_PORT}/{self._rtsp[name]}"
-
-    async def _stream_path(self, cam: CameraSettings) -> str:
-        started = time.monotonic()
-        try:
-            async with aiohttp.ClientSession(
-                timeout=aiohttp.ClientTimeout(total=self._timeout)
-            ) as session:
-                status, text = await self._soap(session, cam, "media_service", _STREAM)
-        except (TimeoutError, aiohttp.ClientError) as exc:
-            self._log("camera.stream_uri", cam.name, "error", started)
-            raise CameraUnavailableError(f"camera {cam.name} unreachable") from exc
-        found = _URI.search(text)
-        path = _RTSP_PATH.match(found.group(1).replace("&amp;", "&")) if found else None
-        if status != OK or path is None:
-            self._log("camera.stream_uri", cam.name, "bad_response", started)
-            raise CameraUnavailableError(f"camera {cam.name} gave no stream uri")
-        self._log("camera.stream_uri", cam.name, "ok", started)
-        return path.group(1)
+        auth = f"{quote(cam.user, safe='')}:{quote(cam.password, safe='')}"
+        path = STREAM_PATH.format(user=cam.user, password=cam.password, stream=STREAMS[quality])
+        return f"rtsp://{auth}@{cam.host}:{RTSP_PORT}/{path}"
 
     def _log(self, event: str, name: str, status: str, started: float) -> None:
         ms = int((time.monotonic() - started) * 1000)

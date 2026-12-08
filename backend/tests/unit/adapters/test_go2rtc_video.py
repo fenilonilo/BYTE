@@ -84,7 +84,7 @@ async def test_answer_registers_missing_stream_then_relays(
     assert await video.answer("cam0_hd", SOURCE, "v=0 offer") == "v=0 answer"
     assert [(m, u) for m, u, _, _ in http.calls] == [
         ("GET", "http://go2rtc:1984/api/streams"),
-        ("PUT", "http://go2rtc:1984/api/streams"),
+        ("PATCH", "http://go2rtc:1984/api/streams"),
         ("POST", "http://go2rtc:1984/api/webrtc"),
     ]
     assert http.calls[1][2] == {"name": "cam0_hd", "src": SOURCE}

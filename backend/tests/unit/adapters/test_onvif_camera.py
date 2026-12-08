@@ -126,12 +126,6 @@ async def test_unknown_name_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     assert adapter.names() == ("garagem",)
 
 
-RTSP_SOAP = (
-    "<e><tt:Uri>rtsp://192.168.0.47:554/user=admin&amp;password=&amp;onvif=0.sdp?real_stream"
-    "</tt:Uri></e>"
-)
-
-
 def _ptz(
     monkeypatch: pytest.MonkeyPatch, *replies: _Resp | BaseException, password: str = "pw"
 ) -> tuple[OnvifCamera, _Http, RecordingLogger]:
@@ -179,13 +173,13 @@ async def test_move_unknown_raises(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 async def test_stream_uri_hd_injects_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
-    adapter, http, _ = _ptz(monkeypatch, _Resp(200, RTSP_SOAP.encode()), password="p@ss:w")
+    adapter, http, _ = _ptz(monkeypatch, password="p@ss:w")
     uri = await adapter.stream_uri("Portão", "hd")
-    assert uri.startswith("rtsp://admin:p%40ss%3Aw@192.168.0.47:554/")
-    assert "&amp;" not in uri and uri.endswith("onvif=0.sdp?real_stream")
-    assert http.sent[0][0].endswith("/onvif/media_service")
-    await adapter.stream_uri("Portão", "hd")
-    assert len(http.sent) == 1
+    assert uri == (
+        "rtsp://admin:p%40ss%3Aw@192.168.0.47:554/"
+        "user=admin&password=p@ss:w&channel=1&stream=0.sdp?real_stream"
+    )
+    assert http.sent == []
 
 
 async def test_stream_uri_sd_uses_substream_path(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -198,13 +192,7 @@ async def test_stream_uri_sd_uses_substream_path(monkeypatch: pytest.MonkeyPatch
 
 
 async def test_stream_uri_never_logged(monkeypatch: pytest.MonkeyPatch) -> None:
-    adapter, _, logger = _ptz(monkeypatch, _Resp(200, RTSP_SOAP.encode()))
+    adapter, _, logger = _ptz(monkeypatch, _Resp(200, b"<ok/>"))
     await adapter.stream_uri("Portão", "hd")
     await adapter.move("Portão", 0.0, 0.0, 0.0)
     assert "rtsp://" not in repr(logger.events) and "pw" not in repr(logger.events)
-
-
-async def test_stream_uri_without_uri_raises(monkeypatch: pytest.MonkeyPatch) -> None:
-    adapter, _, _ = _ptz(monkeypatch, _Resp(200, b"<fault/>"))
-    with pytest.raises(CameraUnavailableError):
-        await adapter.stream_uri("Portão", "hd")

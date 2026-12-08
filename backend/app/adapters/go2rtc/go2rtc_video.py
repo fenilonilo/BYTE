@@ -30,7 +30,8 @@ class Go2rtcVideo(LiveVideoPort):
                 timeout=aiohttp.ClientTimeout(total=self._timeout)
             ) as session:
                 if key not in await self._streams(session):
-                    await self._call(session, "PUT", "/api/streams", {"name": key, "src": source})
+                    # PATCH stays in memory; PUT also writes the source (credentials) to the config
+                    await self._call(session, "PATCH", "/api/streams", {"name": key, "src": source})
                 sdp = await self._call(session, "POST", "/api/webrtc", {"src": key}, offer)
         except (TimeoutError, aiohttp.ClientError, ValueError) as exc:
             self._log(key, "error", started)
