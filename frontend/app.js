@@ -109,8 +109,8 @@ const term = createTerminal({
   commands: {
     status: { help: 'estado do agente, da voz e da conversa', run: () => {
       renderAgent();
-      return [...document.querySelectorAll('.facts > div')]
-        .map((d) => `${$('dt', d).textContent.padEnd(16)} ${$('dd', d).textContent}`).join('\n');
+      return [...document.querySelectorAll('#sec-agent [data-fact]')]
+        .map((d) => `${d.dataset.fact.padEnd(16)} ${d.textContent}`).join('\n');
     } },
     lembretes: { help: 'lembretes e alarmes pendentes', run: async () => {
       await loadReminders(true);
@@ -139,6 +139,7 @@ const term = createTerminal({
 });
 
 let atom = null;
+let agentAtom = null; // second, small copy in the Agente screen; renders only while shown
 let busy = 0;
 let speaking = 0;
 let timers = [];
@@ -155,6 +156,7 @@ function setAgent(name) {
   document.body.dataset.agent = effective;
   $('#agent-state').textContent = voiceState === 'connecting' ? 'conectando' : AGENT_LABEL[effective];
   atom?.setState(effective);
+  agentAtom?.setState(effective);
 }
 function idleOrListening() {
   const input = $('#chat-input');
@@ -1202,23 +1204,48 @@ async function loadLists(quiet = false) {
   }
 }
 
+const BRAIN = '<path d="M12 5a3 3 0 1 0-6 .1 4 4 0 0 0-2.5 5.8A4 4 0 1 0 12 18zM12 5a3 3 0 1 1 6 .1 4 4 0 0 1 2.5 5.8A4 4 0 1 1 12 18z"/>';
+const mem = { all: [] };
+
+function memGroup(d) {
+  const days = Math.round((new Date(localDate(new Date())) - new Date(localDate(d))) / 864e5);
+  return days <= 0 ? ['Hoje', hm(d)] : days === 1 ? ['Ontem', `ontem ${hm(d)}`]
+    : ['Antes', d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })];
+}
+
+function renderMemories() {
+  const list = $('#memory-list'), q = $('#mem-search').value.trim().toLowerCase();
+  const shown = mem.all.filter((m) => m.text.toLowerCase().includes(q));
+  const rows = [];
+  let last = '';
+  shown.forEach((m, i) => {
+    const [group, when] = memGroup(new Date(m.created_at));
+    if (group !== last) rows.push(h('div', { class: 'grp' }, (last = group)));
+    rows.push(h('div', { class: 'fact rise', style: `--i:${i}`, 'data-id': m.id },
+      h('span', { class: 'ico' }, icon(BRAIN)),
+      h('div', { class: 'grow' }, h('b', {}, m.text), h('small', {}, when)),
+      trashBtn(`Esquecer ${m.text}`, () => runAction('memory', () => api.forgetMemory(m.id)))));
+  });
+  list.replaceChildren(...(rows.length ? rows
+    : [q ? empty('Nada encontrado.', 'Tente outra palavra.') : empty('Nada guardado ainda.', 'Diga ao Byte: “prefiro o ar em 23”, e ele lembra.')]));
+  const week = mem.all.filter((m) => Date.now() - new Date(m.created_at) < 7 * 864e5).length;
+  $('#mem-total').textContent = mem.all.length;
+  $('#mem-week').textContent = week;
+  setCount('memory', mem.all.length || '');
+}
+
 async function loadMemories(quiet = false) {
   const list = $('#memory-list');
-  if (!quiet) list.replaceChildren(h('li', {}, skeleton()));
+  if (!quiet) list.replaceChildren(skeleton());
   try {
     const { memories } = await api.memories();
     if (!token.get()) return;
     if (quiet && inUse(list)) return;
-    list.replaceChildren(...(memories.length ? memories.map((m) => h('li', { 'data-id': m.id },
-      h('div', { style: 'min-width:0' }, h('div', { class: 'row-title' }, m.text)),
-      h('button', {
-        class: 'icon-btn', type: 'button', 'aria-label': `Esquecer ${m.text}`,
-        onclick: () => runAction('memory', () => api.forgetMemory(m.id)),
-      }, svg(ICON.trash))))
-      : [h('li', {}, empty('Nada guardado ainda.', 'Diga ao Byte: “prefiro o ar em 23”, e ele lembra.'))]));
+    mem.all = [...memories].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    renderMemories();
   } catch (err) {
     if (err.status === 401) return handleError('memory', err);
-    if (!quiet) list.replaceChildren(h('li', {}, sectionError('Não consegui ler a memória.', () => loadMemories())));
+    if (!quiet) list.replaceChildren(sectionError('Não consegui ler a memória.', () => loadMemories()));
   }
 }
 
@@ -2281,6 +2308,7 @@ function enter(initial) {
   $('#gate').hidden = true;
   $('#app').hidden = false;
   if (!atom) atom = createAtom($('#orb'));
+  if (!agentAtom) agentAtom = createAtom($('#ag-atom'));
   state.since = Date.now();
   term.log('sys', `painel conectado${MOCK ? ' (mock)' : ''}. Digite help para ver os comandos.`);
   setAgent('idle');
@@ -2613,6 +2641,7 @@ function wire() {
   mountSeg($('#music-kind'));
   mountSeg($('#docs-filter'));
   $('#docs-filter').addEventListener('change', renderDocs);
+  $('#mem-search').addEventListener('input', renderMemories);
   $('#music-kind').addEventListener('change', () => { if ($('#music-q').value.trim()) $('#music-search').requestSubmit(); });
 
   $('#agenda-date').value = localDate();
