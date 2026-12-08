@@ -100,6 +100,7 @@ filter (`segment` omitted or `auto` = all tools; unknown segment = `404`).
 | `lists` | Shopping and to-do lists by title (Google Tasks, editable from the phone) | `TaskListsPort` |
 | `health` | The owner's exam results, read-only (Saúde app, `docker-compose.saude.yml`) | `HealthPort` |
 | `projects` | Owner's programming projects: RAG over their `CLAUDE.md`; open/close `claude` in the panel terminal; hand a task to Lynus (`start_lynus`, `lynus_status`); write a document with Claude Code (`create_document`) | `KnowledgeStorePort`, `EmbedderPort`, `DocumentSourcePort`, `ProjectTerminalPort`, `DocumentStorePort` |
+| `muse` | Tasks delegated to Meta's Muse (`delegate_to_muse`, `muse_task_status`); Muse picks them up through the separate `muse-bridge` container and Byte announces the result by voice and phone | `MuseQueuePort` |
 
 **Adding a tool:**
 
@@ -151,6 +152,7 @@ live:  WS /live ⇄ RunLiveSession ⇄ LiveSessionPort ⇄ ToolRunner
 | Open-Meteo | HTTPS over aiohttp, no key | Weather and city geocoding. Home city from `BYTE_WEATHER_HOME`. |
 | Claude Code (documents) | Host worker `deploy/docs-worker/` (user `byte-docs`) runs `claude -p --model opus` on the owner's subscription, `docker-compose.docs.yml` | `create_document` (Spec 9). Byte drops the job; the worker writes HTML + PDF (Playwright) under `BYTE_DOCS_DIR`; Byte announces (voice + ntfy + panel). Confined: `dontAsk` + scoped `Edit(./**)`, no Read/Bash, `@`→`＠`. |
 | Notion | REST over aiohttp, internal integration token (`BYTE_NOTION_TOKEN`) | Reads, and writes Tasks status/edits/new tasks (Plan 11: check-in by voice or panel). Every `BYTE_NOTION_SYNC_HOURS` the Rotina page and this + next week of Tasks are copied to `rotina-notion.md`, indexed with the routine. No model call. |
+| Meta Muse | Separate `muse-bridge` container (`deploy/muse-bridge/`, `docker-compose.muse.yml`, Spec 12), MCP over Tailscale Funnel on port 10000 only; queue is a SQLite file on the shared `muse-queue` volume | Bridge holds no Byte secret and sits on its own Docker network. Only Byte enqueues. |
 
 **Every integration is a driven adapter behind a port.** A vendor SDK type never
 crosses the port boundary. Vendor errors are wrapped in a `DomainError`
@@ -202,6 +204,8 @@ data. Hard requirements, not polish:
   (`tls internal`, devices trust or pin Caddy's root). The API port stays on host loopback
   for the voice client on the same machine. Exposure beyond the LAN (a real domain in
   `BYTE_SITE`) is the owner's call, never a code default.
+  Tailscale Funnel on port 10000 to the Muse bridge (`127.0.0.1:8765`) is the owner-approved
+  public exception; never Funnel 443 (Byte API) or 8443.
 - **Never commit credentials.** Keys and OAuth tokens come from the environment
   or encrypted storage. `.env` is gitignored; `.env.example` holds names with
   empty values only.
@@ -431,6 +435,7 @@ expense adapters. What is left is replacing those adapters with real ones.
 | Documents by Claude Code (Spec 9) | done (worker install and real `claude` run not yet checked by hand) |
 | Camera snapshot (Spec 10, segment `cameras`, ONVIF) | backend done; panel/app view pending (PC) |
 | Camera live view + PTZ (Spec 11, go2rtc + WebRTC) | backend + go2rtc deployed, both cameras streaming (H.265 re-encoded to H.264 by go2rtc's ffmpeg); panel/app viewer pending (PC) |
+| Muse bridge: Byte delegates tasks to Meta's Muse (Spec 12, `docs/superpowers/specs/2026-12-08-muse-bridge-design.md`) | done (bridge live via Funnel and checked with Muse; Byte side not yet checked by hand) |
 
 ## Before you finish
 
