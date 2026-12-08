@@ -218,3 +218,7 @@ class CameraUnavailableError(DomainError):
 
 class LiveVideoUnavailableError(DomainError):
     """Raised when the live video relay (go2rtc) is down or refuses the stream."""
+
+
+class MuseError(DomainError):
+    """Raised when the Muse task queue is unavailable."""
