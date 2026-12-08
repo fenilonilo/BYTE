@@ -197,6 +197,22 @@ class Api(private val vault: Vault) {
     suspend fun diagnostics(refresh: Boolean): Diagnostics =
         get("diagnostics", query = if (refresh) mapOf("refresh" to "1") else emptyMap())
 
+    suspend fun cameras(): Cameras = get("cameras")
+    /** The last snapshot, or null when the camera has none yet (404). */
+    suspend fun cameraImage(name: String): ByteArray? =
+        try { callBytes(url("cameras", name, "latest.jpg")) } catch (e: ApiError) { if (e.code == 404) null else throw e }
+    suspend fun snapshotCamera(name: String): CameraMessage =
+        json.decodeFromString(call("POST", url("cameras", name, "snapshot")))
+    suspend fun cameraLive(): CameraLive = get("cameras", "live")
+    suspend fun closeCameraLive() { call("DELETE", url("cameras", "live")) }
+    suspend fun cameraWebrtc(name: String, offer: String, quality: String): String = json.decodeFromString<Sdp>(
+        call("POST", url("cameras", name, "webrtc"), buildJsonObject { put("sdp", offer); put("quality", quality) }),
+    ).sdp
+    suspend fun moveCamera(name: String, pan: Int, tilt: Int, zoom: Int) {
+        call("POST", url("cameras", name, "move"), buildJsonObject { put("pan", pan); put("tilt", tilt); put("zoom", zoom) })
+    }
+    suspend fun stopCamera(name: String) { call("POST", url("cameras", name, "stop")) }
+
     suspend fun light(name: String, body: JsonObject) = act("PATCH", "lights", name, body = body)
     suspend fun climate(name: String, body: JsonObject) = act("PATCH", "climate", name, body = body)
     suspend fun play(uri: String?) = act("POST", "music", "play", body = buildJsonObject { uri?.let { put("uri", it) } })

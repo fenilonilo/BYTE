@@ -168,3 +168,9 @@ fun statusWord(status: String): String = when (status) {
 @Serializable data class Notice(val id: String, val title: String, val body: String, val priority: String = "default", val link: String? = null)
 
 @Serializable data class Speaker(val linked: Boolean, val volume: Int? = null)
+
+@Serializable data class Cameras(val cameras: List<String> = emptyList())
+@Serializable data class CameraMessage(val message: String = "")
+@Serializable data class CameraView(val camera: String, val quality: String = "auto")
+@Serializable data class CameraLive(val live: CameraView? = null)
+@Serializable data class Sdp(val sdp: String)

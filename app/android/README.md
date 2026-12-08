@@ -5,7 +5,8 @@ Native client (Kotlin, Jetpack Compose, Glance widget) for the Byte API
 
 ## What it does
 
-- Tabs: Início (weather, house summary, reminders), Casa (lights, air conditioner), Música
+- Tabs: Início (weather, house summary, reminders), Casa (lights, air conditioner, Câmeras:
+  last snapshot, snapshot button, live view over WebRTC in a WebView with a hold-to-move pad), Música
   (now playing, devices, search, playlists), Agenda (events, reminders and alarms), Gastos
   (month total by category, new expense).
 - The atom button (the web panel's Fe-56 iron atom, `assets/atom`, copied from `frontend/`) opens Byte: text chat (`POST /messages`, same `conversation_id` across
@@ -16,6 +17,9 @@ Native client (Kotlin, Jetpack Compose, Glance widget) for the Byte API
   Byte answers "onde estou?" and "como tá o tempo aqui?". No background location.
 - Home-screen widget: home weather, the first two lamps, the air conditioner and play/pause.
   It refreshes every 30 min, after every tap, and with its ⟳ button.
+- Live camera (Spec 11): the app has no `/ws/panel`, so it reads `GET /cameras/live` after each
+  chat or voice turn and on resume; a view Byte opened shows full screen (quality `sd` unless the
+  server says `hd`). The WebView page only makes the SDP offer; Kotlin posts it with the token.
 - Confirmations (`DELETE /agenda`, `POST /finance/expenses`) come from the server and show
   as a dialog. They are never decided in the app.
 
