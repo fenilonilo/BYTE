@@ -239,7 +239,6 @@ function showPending(summary, host, { onConfirm, onCancel, before = null }) {
 
 function showPanelPending(summary, section, onDone) {
   const sec = section ? $(`#sec-${section}`) : $('#global-pending');
-  if (!section && $('#app').dataset.view === 'home') showView('apps'); // the strip lives in the drawer
   const node = showPending(summary, sec, {
     before: section ? $('.note', sec) : null,
     onConfirm: async () => {
@@ -268,7 +267,7 @@ function showPanelPending(summary, section, onDone) {
 }
 
 async function runAction(section, call, onDone) {
-  clearPending($('#console')); // the server drops a pending action on any new request
+  clearPending(document); // the server drops a pending action on any new request
   try {
     const res = await withAgent(call());
     if (res.status === 'pending_confirmation') {
@@ -1542,8 +1541,30 @@ function startPanelLink() {
 
 // ---------------------------------------------------------------- chat
 
+// Off home the transcript is hidden: the latest reply shows as a toast above the compact bar.
+let toastTimer = 0;
+const onHome = () => $('#app').dataset.view === 'home';
+function toast(text, error = false) {
+  if (onHome() || !text) return;
+  const box = $('#toast');
+  $('.toast-text', box).textContent = text;
+  box.classList.toggle('error', error);
+  box.hidden = false;
+  armToast();
+}
+function armToast() {
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { if (!$('#toast').matches(':hover')) $('#toast').hidden = true; }, 8000);
+}
+function wireToast() {
+  const box = $('#toast');
+  $('.toast-x', box).addEventListener('click', () => { box.hidden = true; });
+  box.addEventListener('mouseleave', armToast);
+}
+
 // Only typed chat lands here; speech goes to the terminal.
 function addMsg(kind, text) {
+  if (kind === 'error' || kind === 'system') toast(text, kind === 'error');
   const box = $('#transcript');
   box.hidden = false;
   const who = { me: 'você', agent: 'byte', error: 'erro', system: 'sys' }[kind];
@@ -1557,6 +1578,7 @@ function addMsg(kind, text) {
 // Drives the atom's speaking re-measurement from the rhythm of the text being typed out.
 async function speak(text) {
   const body = addMsg('agent', '');
+  toast(text);
   if (reducedMotion.matches) { body.textContent = text; return; }
   speaking++;
   setAgent('speaking');
@@ -1577,14 +1599,14 @@ async function speak(text) {
 
 async function sendChat(text) {
   const box = $('#transcript');
-  clearPending(box); // any new utterance drops the agent's pending action
+  clearPending(document); // any new utterance drops the agent's pending action
   addMsg('me', text);
   try {
     const res = await withAgent(api.chat(text, state.conversationId));
     state.conversationId = res.conversation_id;
     await speak(res.content);
     if (res.pending_confirmation) {
-      showPending(res.pending_confirmation.summary, box, {
+      showPending(res.pending_confirmation.summary, onHome() ? box : $('#global-pending'), {
         onConfirm: () => sendChat('sim'),
         onCancel: () => addMsg('system', 'Cancelado. Nada foi executado.'),
       });
@@ -1657,6 +1679,8 @@ function renderLynusNotes() {
   }));
   lynus.drawn = notes.length;
   log.scrollTop = log.scrollHeight;
+  const said = fresh.filter((n) => n.role !== 'owner').at(-1);
+  if (said) toast(said.text);
 }
 
 async function loadLynus() {
@@ -2219,6 +2243,7 @@ function wire() {
   }));
   document.querySelectorAll('#rail .item').forEach((b) => b.addEventListener('click', () => showScreen(b.dataset.screen)));
   wireOrbit();
+  wireToast();
   addEventListener('resize', placePill);
   document.fonts?.ready.then(placePill);
   $('#next-alert').addEventListener('click', (e) => { e.preventDefault(); showScreen('alerts'); });

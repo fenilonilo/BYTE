@@ -581,7 +581,6 @@ input,select,textarea{font:inherit;color:inherit}
 
 /* composer (home) */
 .core{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);width:min(680px,calc(100vw - 48px));z-index:6;display:grid;gap:10px}
-.app:not([data-view="home"]) .core{display:none}
 .transcript{max-height:32vh;overflow:auto;display:grid;gap:8px;padding:14px 16px;border-radius:18px;background:rgba(6,14,32,.55);border:1px solid var(--line);backdrop-filter:blur(18px);scrollbar-width:thin}
 .msg{display:grid;grid-template-columns:5ch minmax(0,1fr);gap:12px;animation:rise .5s var(--ease) both}
 .msg .who{font:400 11px/1.9 var(--mono);color:var(--fg3)}
@@ -606,6 +605,33 @@ input,select,textarea{font:inherit;color:inherit}
 .voice:not([data-voice="off"]) .talk-stop{display:block}
 .voice-note{font-size:12px;color:var(--fg2);text-align:center}
 .voice-note:empty{display:none}
+
+/* composer (inner screens): the same element, compact at the sheet foot; replies arrive as a toast */
+.state-dot,.toast{display:none}
+.app:not([data-view="home"]) .core{left:auto;right:58px;bottom:42px;transform:none;width:min(540px,calc(100vw - 380px));display:flex;flex-direction:column;gap:8px}
+.app:not([data-view="home"]) .transcript{display:none}
+.app:not([data-view="home"]) .vb{padding-bottom:96px}
+.app:not([data-view="home"]) .chatbar{gap:6px;padding:5px;background:rgba(8,16,36,.78);box-shadow:0 14px 40px -12px rgba(0,0,0,.7)}
+.app:not([data-view="home"]) .voice{position:static;order:0}
+.app:not([data-view="home"]) .talk{display:block}
+.app:not([data-view="home"]) .talk-led{display:block;width:34px;height:34px}
+.app:not([data-view="home"]) #talk-word,.app:not([data-view="home"]) .talk-stop,.app:not([data-view="home"]) .voice-note{display:none}
+.app:not([data-view="home"]) .chat{order:1}
+.app:not([data-view="home"]) .chat .btn{height:34px;padding:0 14px;font-size:12px}
+.app:not([data-view="home"]) .agent-switch{order:2}
+.app:not([data-view="home"]) .agent-switch .seg{height:26px;padding:0 10px;font-size:11px}
+.app:not([data-view="home"]) .lynus-phase,.app:not([data-view="home"]) #lynus-stop{display:none}
+.app:not([data-view="home"]) .state-dot{display:block;order:3;flex:none;width:9px;height:9px;margin:0 8px 0 2px;border-radius:50%;background:var(--fg3);transition:background .3s,box-shadow .3s}
+body[data-agent="listening"] .app .state-dot.state-dot{background:var(--ac);box-shadow:0 0 10px rgba(var(--ac-rgb),.9)}
+body[data-agent="thinking"] .app .state-dot.state-dot{background:var(--vi);box-shadow:0 0 10px rgba(150,88,255,.9);animation:dot-pulse 1s ease-in-out infinite}
+body[data-agent="speaking"] .app .state-dot.state-dot{background:#2bf0b0;box-shadow:0 0 10px rgba(43,240,176,.9)}
+@keyframes dot-pulse{50%{opacity:.35}}
+.app:not([data-view="home"]) .global-pending{order:-2}
+.app:not([data-view="home"]) .global-pending .pending{background:rgba(30,22,8,.92);backdrop-filter:blur(18px)}
+.app:not([data-view="home"]) .toast:not([hidden]){order:-1;display:flex;align-items:flex-start;gap:10px;padding:12px 10px 12px 16px;border-radius:16px;background:rgba(8,16,36,.9);border:1px solid rgba(var(--ac-rgb),.28);backdrop-filter:blur(20px);box-shadow:0 14px 40px -12px rgba(0,0,0,.7);animation:rise .35s var(--ease) both}
+.toast-text{flex:1;min-width:0;max-height:30vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13.5px;line-height:1.55}
+.toast.error .toast-text{color:var(--bad)}
+.toast-x{flex:none;width:28px;height:28px}
 
 /* terminal */
 .term .vb{min-height:0}

@@ -117,6 +117,12 @@
     <div class="transcript lynus-log" id="lynus-log" aria-live="polite" aria-label="Conversa com o Lynus" hidden></div>
     <div class="global-pending" id="global-pending"></div>
     <div class="holo-panel chatbar">
+      <div class="voice holo-mic" id="voice" data-voice="off">
+        <button class="talk" type="button" id="talk" aria-describedby="voice-note">
+          <span class="talk-led holo-mic-orb" aria-hidden="true"></span><span id="talk-word">Falar</span><span class="talk-stop" aria-hidden="true">parar</span>
+        </button>
+        <p class="voice-note" id="voice-note" role="status" aria-live="polite"></p>
+      </div>
       <div class="agent-switch" role="group" aria-label="Com quem falar">
         <button type="button" class="seg" id="to-byte" aria-pressed="true">Byte</button>
         <button type="button" class="seg" id="to-lynus" aria-pressed="false" title="Passar uma tarefa de programação ao Lynus">Lynus</button>
@@ -128,13 +134,9 @@
         <input id="chat-input" maxlength="4000" autocomplete="off" placeholder="Escreva para o Byte…">
         <button class="btn primary" type="submit" id="chat-send">Enviar</button>
       </form>
+      <span class="state-dot" aria-hidden="true"></span>
     </div>
-    <div class="voice holo-mic" id="voice" data-voice="off">
-      <button class="talk" type="button" id="talk" aria-describedby="voice-note">
-        <span class="talk-led holo-mic-orb" aria-hidden="true"></span><span id="talk-word">Falar</span><span class="talk-stop" aria-hidden="true">parar</span>
-      </button>
-      <p class="voice-note" id="voice-note" role="status" aria-live="polite"></p>
-    </div>
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden><p class="toast-text"></p><button type="button" class="icon-btn toast-x" aria-label="Fechar resposta"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   </section>
 
   <!-- Home launcher: the ring of shortcuts under the atom, with live previews in side columns. -->
