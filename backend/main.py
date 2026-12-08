@@ -33,6 +33,7 @@ from app.api.deps import (
     get_live_port,
     get_logger,
     get_lynus,
+    get_muse_hub,
     get_music,
     get_notion,
     get_project_session,
@@ -67,6 +68,7 @@ from app.application.briefing import run_briefing
 from app.application.diagnostics import run_diagnostic_alerts
 from app.application.document_hub import run_document_hub
 from app.application.knowledge_indexer import run_indexer
+from app.application.muse_hub import run_muse_hub
 from app.application.routine_nudge import run_routine_nudge
 from app.application.routine_sync import run_routine_sync
 from app.application.scheduled_actions import run_actions
@@ -111,6 +113,12 @@ def _documents_loop() -> Coroutine[None, None, None] | None:
     if (hub := get_document_hub()) is None:
         return None
     return run_document_hub(hub, get_logger())
+
+
+def _muse_loop() -> Coroutine[None, None, None] | None:
+    if (hub := get_muse_hub()) is None:
+        return None
+    return run_muse_hub(hub, get_logger())
 
 
 def _start(
@@ -207,6 +215,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     _start(background, "server_alerts", _server_alerts)
     _start(background, "diagnostic_alerts", _diagnostic_alerts)
     _start(background, "documents", _documents_loop)
+    _start(background, "muse", _muse_loop)
     _start(background, "indexer", lambda: _indexer_loop(settings))
     _start(background, "routine_sync", lambda: _routine_sync_loop(settings))
     yield

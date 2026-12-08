@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from app.application.server_status import server_report
 from app.domain.documents import stalled
-from app.domain.exceptions import DocumentError, MusicOfflineError
+from app.domain.exceptions import DocumentError, MuseError, MusicOfflineError
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Sequence
@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from app.ports.light import LightPort
     from app.ports.lists import TaskListsPort
     from app.ports.live_video import LiveVideoPort
+    from app.ports.muse_queue import MuseQueuePort
     from app.ports.music import MusicPort
     from app.ports.routine_source import RoutineSourcePort
     from app.ports.speech import SpeechPort
@@ -181,6 +182,17 @@ def host(
             return OK
         # degraded, not error: the server has its own phone alert
         return "degraded", "; ".join(report.problems)[:MAX_REASON]
+
+    return probe
+
+
+def muse(queue: MuseQueuePort) -> Callable[[], Awaitable[ProbeResult]]:
+    async def probe() -> ProbeResult:
+        try:
+            await queue.recent(1)
+        except MuseError:
+            return "error", "fila do Muse indisponível"
+        return OK
 
     return probe
 

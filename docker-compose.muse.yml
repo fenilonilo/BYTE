@@ -1,0 +1,43 @@
+# Opt-in: Muse bridge, the MCP server Muse (Meta's agent) polls for tasks queued by Byte.
+# Fill deploy/muse-bridge/.env (see deploy/muse-bridge/README.md), then in the root .env:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.muse.yml
+# The bridge holds no Byte secret and sits on its own network; Byte reaches it only through
+# the shared SQLite queue volume.
+services:
+  muse-bridge:
+    build: ./deploy/muse-bridge
+    env_file:
+      - deploy/muse-bridge/.env
+    ports:
+      - "127.0.0.1:8765:8765"
+    networks:
+      - muse
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    volumes:
+      - muse-queue:/data/muse
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  api:
+    volumes:
+      - muse-queue:/data/muse
+    environment:
+      BYTE_MUSE_QUEUE_PATH: /data/muse/queue.db
+
+networks:
+  muse: {}
+
+volumes:
+  muse-queue: {}

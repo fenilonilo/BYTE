@@ -19,9 +19,9 @@ repos:
     hooks:
       - id: ruff
         args: [--fix, --exit-non-zero-on-fix]
-        files: ^(backend|voice)/
+        files: ^(backend|voice|deploy/muse-bridge)/
       - id: ruff-format
-        files: ^(backend|voice)/  # ruff finds the nearest pyproject.toml per file
+        files: ^(backend|voice|deploy/muse-bridge)/  # ruff finds the nearest pyproject.toml per file
 
   - repo: https://github.com/compilerla/conventional-pre-commit
     rev: v3.6.0
@@ -55,6 +55,13 @@ repos:
         types: [python]
         files: ^voice/
         exclude: ^voice/training/
+        pass_filenames: false
+      - id: pyright-bridge
+        name: pyright muse bridge (project environment)
+        entry: bash -c "cd deploy/muse-bridge && pyright"
+        language: system
+        types: [python]
+        files: ^deploy/muse-bridge/
         pass_filenames: false
       - id: pytest-fast
         name: pytest (unit only)

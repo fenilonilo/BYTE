@@ -1,0 +1,22 @@
+[project]
+name = "muse-bridge"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["mcp>=1.30,<2", "uvicorn"]
+
+[project.optional-dependencies]
+dev = ["pytest", "httpx", "httpx2", "ruff", "pyright"]
+
+[tool.setuptools]
+py-modules = ["bridge", "task_queue"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = [".venv"]
+
+[tool.pyright]
+typeCheckingMode = "strict"
+include = ["bridge.py", "task_queue.py", "tests"]
+venvPath = "."
+venv = ".venv"

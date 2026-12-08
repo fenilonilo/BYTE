@@ -47,6 +47,7 @@ from app.adapters.onvif.onvif_camera import CameraSettings as OnvifCameraSetting
 from app.adapters.openai.chat_model import OpenAIChatModel
 from app.adapters.openai.live_session import OpenAILiveSessionAdapter
 from app.adapters.saude.saude_health import SaudeHealth
+from app.adapters.sqlite.muse_queue import SqliteMuseQueue
 from app.api.live_slot import LiveSlot
 from app.application import diagnostic_probes as probes
 from app.application.block_alerts import BlockAlerts
@@ -59,6 +60,7 @@ from app.application.diagnostics import CheckSpec, Diagnostics
 from app.application.document_hub import DocumentHub
 from app.application.knowledge_indexer import KnowledgeIndexer
 from app.application.lynus import Lynus, LynusLimits
+from app.application.muse_hub import MuseHub
 from app.application.music_ducker import MusicDucker
 from app.application.pending_actions import PendingActionStore
 from app.application.phone_location import PhoneLocation
@@ -111,6 +113,7 @@ if TYPE_CHECKING:
     from app.ports.live_video import LiveVideoPort
     from app.ports.logger import LoggerPort
     from app.ports.memory import MemoryStorePort
+    from app.ports.muse_queue import MuseQueuePort
     from app.ports.music import MusicPort
     from app.ports.plans import PlansPort
     from app.ports.reminders import ReminderStorePort
@@ -680,10 +683,26 @@ def get_documents() -> DocumentStorePort | None:
 
 
 @lru_cache
+def get_muse_queue() -> MuseQueuePort | None:
+    """Task queue shared with the Muse bridge; off unless BYTE_MUSE_QUEUE_PATH is set."""
+    s = get_settings()
+    if not s.muse_queue_path:
+        return None
+    return SqliteMuseQueue(Path(s.muse_queue_path), Path(s.muse_history_path), get_wall_clock())
+
+
+@lru_cache
 def get_document_hub() -> DocumentHub | None:
     if (store := get_documents()) is None:
         return None
     return DocumentHub(store, get_reminder_store(), get_push(), get_wall_clock(), get_logger())
+
+
+@lru_cache
+def get_muse_hub() -> MuseHub | None:
+    if (queue := get_muse_queue()) is None:
+        return None
+    return MuseHub(queue, get_reminder_store(), get_push(), get_wall_clock(), get_logger())
 
 
 @lru_cache
@@ -968,6 +987,13 @@ def get_diagnostics() -> Diagnostics:
             if (docs := get_documents()) and s.docs_dir
             else None,
         ),
+        CheckSpec(
+            "muse",
+            "Muse (ponte)",
+            core,
+            "deploy/muse-bridge; BYTE_MUSE_QUEUE_PATH",
+            probes.muse(queue) if (queue := get_muse_queue()) else None,
+        ),
         *_schedule_specs(s),
     ]
     return Diagnostics(
@@ -1018,6 +1044,7 @@ def get_tools() -> Registry[Tool]:
         else None,
         camera_hub=get_camera_hub(),
         camera_live=get_camera_live(),
+        muse=get_muse_queue(),
     )
 
 
