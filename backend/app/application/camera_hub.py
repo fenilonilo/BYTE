@@ -18,7 +18,9 @@ class CameraListener(ABC):
 
 
 class CameraHub:
-    """Takes snapshots and keeps the latest frame of each camera for the panel."""
+    """Takes snapshots and keeps the latest frame of each camera for the panel; moves cameras.
+
+    Six public methods: the listener pair is the hub pattern, `move` a PTZ pass-through."""
 
     def __init__(self, camera: CameraPort) -> None:
         self._camera = camera
@@ -37,6 +39,9 @@ class CameraHub:
 
     def latest(self, name: str) -> CameraFrame | None:
         return self._latest.get(name)
+
+    async def move(self, name: str, pan: float, tilt: float, zoom: float) -> None:
+        await self._camera.move(name, pan, tilt, zoom)
 
     async def snapshot(self, name: str) -> CameraFrame:
         frame = await self._camera.snapshot(name)

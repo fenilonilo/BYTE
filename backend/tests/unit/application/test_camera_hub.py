@@ -51,3 +51,9 @@ async def test_unavailable_propagates_and_stores_nothing() -> None:
     with pytest.raises(CameraUnavailableError):
         await hub.snapshot("quintal")
     assert hub.latest("quintal") is None
+
+
+async def test_move_passes_through() -> None:
+    port = FakeCameraPort({"garagem": b"\xff\xd8\xff"}, clock=wall)
+    await CameraHub(port).move("garagem", 0.5, 0.0, -0.5)
+    assert port.moves == [("garagem", 0.5, 0.0, -0.5)]
