@@ -42,6 +42,7 @@ from app.application.tools.lights import ListLights, SetLight
 from app.application.tools.lists import AddToList, CheckOff, ShowList, ShowLists
 from app.application.tools.lynus import LynusStatus, StartLynus
 from app.application.tools.memory import Forget, ListMemories, Remember
+from app.application.tools.muse import DelegateToMuse, MuseTaskStatusTool
 from app.application.tools.music import (
     ControlMusic,
     KnownUris,
@@ -90,6 +91,7 @@ if TYPE_CHECKING:
     from app.ports.lists import TaskListsPort
     from app.ports.logger import LoggerPort
     from app.ports.memory import MemoryStorePort
+    from app.ports.muse_queue import MuseQueuePort
     from app.ports.music import MusicPort
     from app.ports.plans import PlansPort
     from app.ports.push import PushPort
@@ -132,6 +134,7 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
     documents: tuple[DocumentStorePort, WeekData | None, Callable[[], datetime]] | None = None,
     camera_hub: CameraHub | None = None,
     camera_live: CameraLive | None = None,
+    muse: MuseQueuePort | None = None,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     wall_clock: Callable[[], datetime] | None = None,
 ) -> Registry[Tool]:
@@ -158,6 +161,7 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
     `documents` is the store, the week's data and the clock; without it, no `create_document`.
     `camera_hub` is the camera frames and PTZ; without it, no `camera_snapshot`/`move_camera`.
     `camera_live` is the live video view; without it, no `open_camera_live`/`close_camera_live`.
+    `muse` is the task queue shared with the Muse bridge; without it, no Muse tools.
     `sleep` waits while a camera moves (tests pass a fake).
     `wall_clock` is the owner's clock for the money tools; defaults to the reminders' clock."""
     known = known or KnownUris()
@@ -239,6 +243,8 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
         tools += (CameraSnapshot(camera_hub), MoveCamera(camera_hub, sleep))
     if camera_live is not None:
         tools += (OpenCameraLive(camera_live), CloseCameraLive(camera_live))
+    if muse is not None:
+        tools += (DelegateToMuse(muse), MuseTaskStatusTool(muse))
     if weekly is not None:
         tools += (WeeklyReportTool(weekly),)
     if knowledge is not None:
