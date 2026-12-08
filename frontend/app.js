@@ -13,6 +13,7 @@ import { createTerminal } from './terminal.js';
 import { countdown, elapsed, urgency } from './time.js';
 import { KIND, TASK_STATUSES, billsLine, billsSoon, clockText, isPast, markerIndex, nextLine } from './today.js';
 import { CONDITION_WORD, chart, dayLabel, hourLabel, rangeBar } from './weather.js';
+import { SCREEN_EL, areaOf, screenOf } from './nav.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -35,6 +36,18 @@ const svg = (d, solid = false) => {
   s.innerHTML = solid ? `<path d="${d}" fill="currentColor" stroke="none"/>` : `<path d="${d}"/>`;
   return s;
 };
+// A line icon on the 24-unit grid the redesign uses.
+const icon = (inner) => {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 24 24');
+  s.setAttribute('class', 'i');
+  s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = inner;
+  return s;
+};
+const WARN = '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>';
+const BELL = '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>';
+const ALARM = '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3"/>';
 const ICON = {
   play: 'M4.5 2.8v10.4L13 8z', pause: 'M4 3h3v10H4zM9 3h3v10H9z',
   next: 'M3.5 3v10L10 8zM11 3h1.6v10H11z', prev: 'M12.5 3v10L6 8zM3.4 3H5v10H3.4z',
@@ -632,7 +645,7 @@ function renderToday(data) {
   }
   list.replaceChildren(...rows);
   state.todayItems = data.items;
-  renderActivity();
+  renderPreviews();
   // A re-render drops focus; give it back to the same control so the keyboard keeps its place.
   if (focused) [...list.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === focused)?.focus();
 }
@@ -794,7 +807,7 @@ function renderSummary({ income_cents: inc, expense_cents: out, balance_cents: b
 
 function renderBills({ bills }) {
   state.bills = bills;
-  renderActivity();
+  renderPreviews();
   const sorted = [...bills].sort((a, b) => a.due.localeCompare(b.due));
   $('#bills-list').replaceChildren(...(sorted.length ? sorted.map((b) => h('li', { class: 'expense' },
     h('span', { class: 'day' }, dueText(b.due)),
@@ -1062,11 +1075,11 @@ function tickAlerts() {
   if (next) {
     const ms = new Date(next.at) - now;
     const level = urgency(ms);
-    chip.className = `next-alert ${level}`;
+    chip.className = `st next-alert ${level}`;
     // Built once per kind and then only retexted, so its bell keeps swinging across ticks.
     if (chip.dataset.kind !== next.kind) {
       chip.dataset.kind = next.kind;
-      chip.replaceChildren(art.reminderArt(next.kind), h('span', { class: 'na-text' }), h('span', { class: 'na-left' }));
+      chip.replaceChildren(icon(next.kind === 'alarme' ? ALARM : BELL), h('b', { class: 'na-text' }), h('span', { class: 'na-left mono' }));
     }
     $('.na-text', chip).textContent = next.text;
     $('.na-left', chip).textContent = level === 'due' ? dueWord(next) : countdown(ms);
@@ -1205,9 +1218,11 @@ async function loadDiagnostics(refresh = false) {
     state.diag = reasons(report.items);
     renderDiagnostics(report);
     const view = chipView(report.items);
-    chip.hidden = false;
+    // Quiet when all is well; a compact count when something fails (the tooltip names them).
+    chip.hidden = view.ok;
     chip.classList.toggle('bad', !view.ok);
-    chip.textContent = view.text;
+    chip.replaceChildren(icon(WARN), h('b', {}, String(view.text.match(/\d+/)?.[0] ?? '!')));
+    chip.setAttribute('aria-label', `Diagnóstico: ${view.text}`);
     chip.title = view.title;
   } catch {
     chip.hidden = true;
@@ -1226,7 +1241,7 @@ function renderChip(now) {
   const word = now.raining ? 'chovendo' : CONDITION_WORD[now.condition];
   chip.classList.toggle('raining', now.raining);
   chip.setAttribute('aria-label', `Tempo em ${homeCity || 'casa'}: ${deg(now.temperature)}, ${word}`);
-  chip.replaceChildren(art.weather(now.condition, now.is_day), h('span', {}, deg(now.temperature)));
+  chip.replaceChildren(h('b', {}, deg(now.temperature)));
   if (now.raining) chip.append(h('span', { class: 'wet' }, 'chuva'));
 }
 
@@ -1952,7 +1967,7 @@ function enter(initial) {
   startProjectTerm();
   startPanelLink();
   const tick = () => {
-    $('#clock').textContent = new Date().toLocaleTimeString('pt-BR');
+    $('#clock').textContent = hm(new Date());
     // Hands as angles since local midnight: they only ever turn forward (except once at midnight).
     const t = (Date.now() / 1000 - new Date().getTimezoneOffset() * 60) % 86_400;
     const hands = $('#clock-art').style;
@@ -1962,7 +1977,7 @@ function enter(initial) {
     tickMusic();
     tickAlerts();
     renderAgent();
-    renderActivity();
+    renderPreviews();
   };
   tick();
   timers.push(
@@ -1978,73 +1993,49 @@ function enter(initial) {
 
 // ---------------------------------------------------------------- wiring
 
-// Marks the section nav link whose section sits in the upper band of the Funções pane.
-function trackSections() {
-  const links = [...document.querySelectorAll('.index a')];
-  const seen = new Set();
-  const io = new IntersectionObserver((entries) => {
-    for (const e of entries) (e.isIntersecting ? seen.add(e.target.id) : seen.delete(e.target.id));
-    const current = links.find((a) => seen.has(a.hash.slice(1)));
-    if (!current) return;
-    links.forEach((a) => (a === current ? a.setAttribute('aria-current', 'location') : a.removeAttribute('aria-current')));
-  }, { root: $('#pane-fn'), rootMargin: '-56px 0px -55% 0px' });
-  links.forEach((a) => io.observe($(a.hash)));
-}
-
-// The side nav opens one drawer filtered to a view; "home" closes it. Panes stay mounted (voice
-// and timers keep running).
-const VIEW_TITLE = { devices: 'Dispositivos', apps: 'Aplicativos', memory: 'Memória', settings: 'Configurações' };
+// The nav opens one area in the sheet; "home" closes it. Screens stay mounted (voice and timers
+// keep running), only the one on shows.
 function showView(name, target = null) {
   const app = $('#app');
-  const changed = app.dataset.view !== name;
   app.dataset.view = name;
-  $('#drawer-title').textContent = VIEW_TITLE[name] || '';
   document.querySelectorAll('#holo-nav a').forEach((a) => {
     if (a.dataset.view === name) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
+  placePill();
   if (name === 'home') return;
-  if (target) $(target)?.scrollIntoView({ block: 'start' });
-  else if (changed) $('#pane-fn').scrollTop = 0;
-  if (name === 'memory' && matchMedia('(pointer: fine)').matches) $('#term-input').focus({ preventScroll: true });
+  const el = target && $(target);
+  const screen = screenOf(target, name, el?.closest('.view')?.id);
+  app.dataset.screen = screen;
+  document.querySelectorAll('#rail [data-area]').forEach((g) => { g.hidden = g.dataset.area !== name; });
+  document.querySelectorAll('#rail .item').forEach((b) => b.classList.toggle('on', b.dataset.screen === screen));
+  const view = $(`#${SCREEN_EL[screen]}`);
+  const changed = !view.classList.contains('on');
+  document.querySelectorAll('#console .view').forEach((v) => v.classList.toggle('on', v === view));
+  if (changed) {
+    $('.vb', view).scrollTop = 0;
+    view.querySelectorAll('.rise').forEach((r) => { r.style.animation = 'none'; void r.offsetHeight; r.style.animation = ''; });
+  }
+  if (el && el !== view) el.scrollIntoView({ block: 'start' });
+  if (screen === 'music' && token.get() && Date.now() - devicesAt > 15_000) loadDevices();
+  if (screen === 'term' && matchMedia('(pointer: fine)').matches) $('#term-input').focus({ preventScroll: true });
 }
 
-// The Atividades panel: one line per area, read from the state the sections already hold.
-function renderActivity() {
-  const set = (id, text) => { const el = $(`#${id} small`); if (el.textContent !== text) el.textContent = text; };
-  const m = state.music;
-  set('act-music', m === null ? 'indisponível' : !m ? '—' : m.item ? `${m.playing ? 'Tocando' : 'Pausado'} · ${m.item.name}` : 'Nada tocando');
-  $('#act-music').classList.toggle('playing', Boolean(m?.playing));
-  const lights = state.lights || [];
-  const acs = state.climates || [];
-  const away = [...lights, ...acs].filter((x) => x.available === false).length;
-  const lit = lights.filter((l) => l.power && l.available !== false).length;
-  const cool = acs.filter((c) => c.power && c.available !== false).length;
-  const home = [
-    lights.length && `${lit} de ${lights.length} luz${lights.length > 1 ? 'es' : ''} acesa${lit === 1 ? '' : 's'}`,
-    acs.length && `ar ${cool ? 'ligado' : 'desligado'}`,
-    away && `${away} indisponível`,
-  ].filter(Boolean).join(' · ');
-  set('act-home', state.lights || state.climates ? home || 'nenhum aparelho' : '—');
-  set('act-today', state.todayItems ? nextLine(state.todayItems, clockText(new Date())) || 'nada mais hoje' : '—');
-  set('act-bills', state.bills ? billsLine(billsSoon(state.bills, localDate()).length) : '—');
-  const total = $('#finance-total').textContent;
-  set('act-finance', total === '—' ? '—' : `Total do mês ${total}`);
-  const now = state.weather?.home_now;
-  set('act-weather', now ? `${deg(now.temperature)} · ${now.raining ? 'chovendo' : CONDITION_WORD[now.condition]}${homeCity ? ` em ${homeCity}` : ''}` : '—');
+const showScreen = (screen) => showView(areaOf(screen), `#${SCREEN_EL[screen]}`);
+
+// The glass pill under the current nav item.
+function placePill() {
+  const on = $('#holo-nav a[aria-current]');
+  const pill = $('#holo-nav .pill');
+  if (!on || !pill) return;
+  pill.style.left = `${on.offsetLeft}px`;
+  pill.style.width = `${on.offsetWidth}px`;
 }
 
-// Connect devices come and go (a Chromecast sleeps), so the list reloads whenever Música comes
-// into view, at most every 15 s.
-function watchMusicSection() {
-  new IntersectionObserver(([e]) => {
-    if (e.isIntersecting && token.get() && Date.now() - devicesAt > 15_000) loadDevices();
-  }).observe($('#sec-music'));
-}
+// ponytail: Task 4 fills the orbit previews from the same state.
+function renderPreviews() {}
 
 function wire() {
-  trackSections();
-  watchMusicSection();
   wireLive();
   $('#devices-refresh').addEventListener('click', loadDevices);
   $('#briefing-btn').addEventListener('click', async () => {
@@ -2062,9 +2053,11 @@ function wire() {
     const view = a.dataset.view;
     showView($('#app').dataset.view === view ? 'home' : view); // the open item closes it again
   }));
-  document.querySelectorAll('.holo-act [data-go]').forEach((b) => b.addEventListener('click', () => showView(b.dataset.go, b.dataset.sec)));
-  $('#next-alert').addEventListener('click', () => showView('apps'));
-  $('#wx-chip').addEventListener('click', () => showView('apps'));
+  document.querySelectorAll('#rail .item').forEach((b) => b.addEventListener('click', () => showScreen(b.dataset.screen)));
+  addEventListener('resize', placePill);
+  document.fonts?.ready.then(placePill);
+  $('#next-alert').addEventListener('click', (e) => { e.preventDefault(); showScreen('alerts'); });
+  $('#wx-chip').addEventListener('click', (e) => { e.preventDefault(); showScreen('weather'); });
   $('#srv-chip').addEventListener('click', () => showView('settings', '#sec-diag'));
   $('#diag-refresh').addEventListener('click', () => loadDiagnostics(true));
   $('#drawer-close').addEventListener('click', () => showView('home'));
