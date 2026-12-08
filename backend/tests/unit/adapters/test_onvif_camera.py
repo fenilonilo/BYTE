@@ -41,9 +41,13 @@ class _Resp:
 class _Http:
     """Scripted stand-in for aiohttp.ClientSession; `gets` are consumed in order."""
 
-    def __init__(self, gets: list[_Resp | BaseException]) -> None:
+    def __init__(
+        self, gets: list[_Resp | BaseException], replies: list[_Resp | BaseException] | None = None
+    ) -> None:
         self.gets = gets
+        self.replies = replies or []
         self.get_urls: list[str] = []
+        self.sent: list[tuple[str, str]] = []
         self.posts = 0
 
     def __call__(self, **_: object) -> Self:
@@ -55,9 +59,15 @@ class _Http:
     async def __aexit__(self, *_: object) -> None:
         return None
 
-    def post(self, url: str, **_: object) -> _Resp:
+    def post(self, url: str, *, data: str = "", **_: object) -> _Resp:
         self.posts += 1
-        return _Resp(200, SOAP.encode())
+        self.sent.append((url, data))
+        if not self.replies:
+            return _Resp(200, SOAP.encode())
+        item = self.replies.pop(0)
+        if isinstance(item, BaseException):
+            raise item
+        return item
 
     def get(self, url: str) -> _Resp:
         self.get_urls.append(url)
@@ -114,3 +124,87 @@ async def test_unknown_name_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(UnknownCameraError):
         await adapter.snapshot("nope")
     assert adapter.names() == ("garagem",)
+
+
+RTSP_SOAP = (
+    "<e><tt:Uri>rtsp://192.168.0.47:554/user=admin&amp;password=&amp;onvif=0.sdp?real_stream"
+    "</tt:Uri></e>"
+)
+
+
+def _ptz(
+    monkeypatch: pytest.MonkeyPatch, *replies: _Resp | BaseException, password: str = "pw"
+) -> tuple[OnvifCamera, _Http, RecordingLogger]:
+    http = _Http([], list(replies))
+    monkeypatch.setattr(onvif_camera.aiohttp, "ClientSession", http)
+    logger = RecordingLogger()
+    cam = CameraSettings("Portão", "192.168.0.47", 8899, "admin", password)
+    return OnvifCamera([cam], wall, logger), http, logger
+
+
+async def test_move_sends_continuous_move_with_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    adapter, http, _ = _ptz(monkeypatch, _Resp(200, b"<ok/>"))
+    await adapter.move("Portão", 0.5, 0.0, 0.0)
+    url, body = http.sent[0]
+    assert url == "http://192.168.0.47:8899/onvif/ptz_service"
+    assert "ContinuousMove" in body and 'x="0.5"' in body
+    assert "<Timeout>PT1S</Timeout>" in body
+
+
+async def test_move_zero_sends_stop(monkeypatch: pytest.MonkeyPatch) -> None:
+    adapter, http, _ = _ptz(monkeypatch, _Resp(200, b"<ok/>"))
+    await adapter.move("Portão", 0.0, 0.0, 0.0)
+    body = http.sent[0][1]
+    assert "<Stop" in body and "ContinuousMove" not in body
+
+
+async def test_move_network_error_wraps(monkeypatch: pytest.MonkeyPatch) -> None:
+    adapter, _, _ = _ptz(monkeypatch, aiohttp.ClientConnectionError())
+    with pytest.raises(CameraUnavailableError) as ei:
+        await adapter.move("Portão", 0.5, 0.0, 0.0)
+    assert isinstance(ei.value.__cause__, aiohttp.ClientConnectionError)
+
+
+async def test_move_refused_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    adapter, _, _ = _ptz(monkeypatch, _Resp(500, b"<fault/>"))
+    with pytest.raises(CameraUnavailableError):
+        await adapter.move("Portão", 0.5, 0.0, 0.0)
+
+
+async def test_move_unknown_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    adapter, http, _ = _ptz(monkeypatch)
+    with pytest.raises(UnknownCameraError):
+        await adapter.move("nope", 0.5, 0.0, 0.0)
+    assert http.sent == []
+
+
+async def test_stream_uri_hd_injects_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
+    adapter, http, _ = _ptz(monkeypatch, _Resp(200, RTSP_SOAP.encode()), password="p@ss:w")
+    uri = await adapter.stream_uri("Portão", "hd")
+    assert uri.startswith("rtsp://admin:p%40ss%3Aw@192.168.0.47:554/")
+    assert "&amp;" not in uri and uri.endswith("onvif=0.sdp?real_stream")
+    assert http.sent[0][0].endswith("/onvif/media_service")
+    await adapter.stream_uri("Portão", "hd")
+    assert len(http.sent) == 1
+
+
+async def test_stream_uri_sd_uses_substream_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    adapter, http, _ = _ptz(monkeypatch)
+    uri = await adapter.stream_uri("Portão", "sd")
+    assert uri == (
+        "rtsp://admin:pw@192.168.0.47:554/user=admin&password=pw&channel=1&stream=1.sdp?real_stream"
+    )
+    assert http.sent == []
+
+
+async def test_stream_uri_never_logged(monkeypatch: pytest.MonkeyPatch) -> None:
+    adapter, _, logger = _ptz(monkeypatch, _Resp(200, RTSP_SOAP.encode()))
+    await adapter.stream_uri("Portão", "hd")
+    await adapter.move("Portão", 0.0, 0.0, 0.0)
+    assert "rtsp://" not in repr(logger.events) and "pw" not in repr(logger.events)
+
+
+async def test_stream_uri_without_uri_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    adapter, _, _ = _ptz(monkeypatch, _Resp(200, b"<fault/>"))
+    with pytest.raises(CameraUnavailableError):
+        await adapter.stream_uri("Portão", "hd")

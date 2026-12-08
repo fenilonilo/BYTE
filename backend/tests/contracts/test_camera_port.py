@@ -57,3 +57,22 @@ async def test_unavailable_camera_raises(camera: CameraPort) -> None:
 
 def test_names_lists_configured(camera: CameraPort) -> None:
     assert "garagem" in camera.names()
+
+
+async def test_move_unknown_raises(camera: CameraPort) -> None:
+    with pytest.raises(UnknownCameraError):
+        await camera.move("inexistente", 0.5, 0.0, 0.0)
+
+
+async def test_stream_uri_unknown_raises(camera: CameraPort) -> None:
+    with pytest.raises(UnknownCameraError):
+        await camera.stream_uri("inexistente", "hd")
+
+
+async def test_stream_uri_known_is_rtsp(camera: CameraPort) -> None:
+    assert (await camera.stream_uri("garagem", "hd")).startswith("rtsp://")
+
+
+async def test_move_unavailable_raises(camera: CameraPort) -> None:
+    with pytest.raises(CameraUnavailableError):
+        await camera.move("quintal", 0.0, 0.0, 0.0)

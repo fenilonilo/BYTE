@@ -214,3 +214,7 @@ class UnknownCameraError(DomainError):
 
 class CameraUnavailableError(DomainError):
     """Raised when a camera is off, unreachable or returns no usable frame."""
+
+
+class LiveVideoUnavailableError(DomainError):
+    """Raised when the live video relay (go2rtc) is down or refuses the stream."""
