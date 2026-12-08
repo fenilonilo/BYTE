@@ -1,10 +1,10 @@
 """SQLite task queue shared with Byte's backend (schema.sql is the contract)."""
 
 import sqlite3
+from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
-from collections.abc import Iterator
 
 MAX_ATTEMPTS = 3
 RESERVATION = timedelta(minutes=30)
