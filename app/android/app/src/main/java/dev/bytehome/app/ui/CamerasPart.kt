@@ -112,6 +112,7 @@ pc.addTransceiver('video', { direction: 'recvonly' });
 pc.ontrack = (e) => { v.srcObject = e.streams[0] || new MediaStream([e.track]); };
 pc.onconnectionstatechange = () => Byte.state(pc.connectionState);
 function answer(sdp) { pc.setRemoteDescription({ type: 'answer', sdp }); }
+const hevc = (RTCRtpReceiver.getCapabilities('video')?.codecs || []).some((c) => c.mimeType === 'video/H265');
 (async () => {
   await pc.setLocalDescription(await pc.createOffer());
   await new Promise((r) => {
@@ -119,20 +120,20 @@ function answer(sdp) { pc.setRemoteDescription({ type: 'answer', sdp }); }
     pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && r();
     setTimeout(r, 2000);
   });
-  Byte.offer(pc.localDescription.sdp);
+  Byte.offer(pc.localDescription.sdp, hevc);
 })();
 </script>
 """.trimIndent()
 
 private class Bridge(private val web: WebView, private val ui: Ui, private val view: LiveView, private val status: (String) -> Unit) {
     @JavascriptInterface
-    fun offer(sdp: String) {
+    fun offer(sdp: String, hevc: Boolean) {
         ui.scope.launch {
             try {
                 val answer = ui.api.cameraWebrtc(view.camera, sdp, view.quality)
                 web.evaluateJavascript("answer(${JSONObject.quote(answer)})", null)
             } catch (e: ApiError) {
-                status(when (e.code) { 404 -> "Vídeo ao vivo desligado no servidor."; 503 -> "Câmera fora do ar."; else -> e.message ?: "Erro" })
+                status(when (e.code) { 404 -> "Vídeo ao vivo desligado no servidor."; 503 -> if (hevc) "Câmera fora do ar." else "Sem imagem: a câmera envia H.265 e este aparelho não decodifica. Mude a câmera para H.264."; else -> e.message ?: "Erro" })
             }
         }
     }

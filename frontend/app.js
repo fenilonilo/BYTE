@@ -1413,6 +1413,8 @@ async function startLive(name, quality, fromServer = false) {
   live.fromServer = fromServer;
   $('#cam-live-name').textContent = name;
   $('#cam-live').hidden = false;
+  // the view opens above the cards: bring it on screen, past the drawer's sticky head
+  requestAnimationFrame(() => $('#cam-live').scrollIntoView({ block: 'start', behavior: reducedMotion.matches ? 'auto' : 'smooth' }));
   liveStatus('Conectando…');
   const video = $('#cam-live-video');
   if (MOCK) { video.srcObject = mockStream(name); liveStatus(''); return; }
@@ -1422,7 +1424,7 @@ async function startLive(name, quality, fromServer = false) {
   pc.ontrack = (e) => { video.srcObject = e.streams[0] || new MediaStream([e.track]); };
   pc.onconnectionstatechange = () => {
     if (run !== live.run) return;
-    if (pc.connectionState === 'connected') liveStatus('');
+    if (pc.connectionState === 'connected') { liveStatus(''); setTimeout(() => checkFrames(pc, run), 5000); }
     else if (pc.connectionState === 'failed') liveStatus('Sem vídeo: a conexão com a câmera caiu.', true);
   };
   try {
@@ -1436,8 +1438,25 @@ async function startLive(name, quality, fromServer = false) {
     if (run !== live.run) return;
     if (err.status === 401) return handleError('cameras', err);
     liveStatus(err.status === 404 ? 'Vídeo ao vivo desligado no servidor.'
+      : err.status === 503 && !hevc() ? H265_HELP
       : err.status === 503 ? 'Câmera fora do ar.' : err.message || 'Não consegui abrir o vídeo.', true);
   }
+}
+
+// The cameras stream H.265; Edge and Firefox offer no H.265 over WebRTC, so the server finds no
+// common codec and answers 503.
+const hevc = () => RTCRtpReceiver.getCapabilities?.('video')?.codecs.some((c) => c.mimeType === 'video/H265') ?? false;
+const H265_HELP = 'Sem imagem: a câmera envia H.265 e este navegador não decodifica. Use o Chrome ou mude a câmera para H.264.';
+
+// Connected but no picture: usually a codec the browser cannot decode (H.265 on Edge and Firefox).
+async function checkFrames(pc, run) {
+  if (run !== live.run || $('#cam-live-video').videoWidth) return;
+  let codec = '';
+  (await pc.getStats()).forEach((s, _, all) => {
+    if (s.type === 'inbound-rtp' && s.kind === 'video') codec = all.get(s.codecId)?.mimeType?.split('/')[1] || '';
+  });
+  if (run !== live.run || $('#cam-live-video').videoWidth) return;
+  liveStatus(codec === 'H265' ? H265_HELP : `Conectado, mas sem imagem${codec ? ` (${codec})` : ''}.`, true);
 }
 
 // Reads the server's live view; a view opened from a card stays until closed here.

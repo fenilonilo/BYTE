@@ -1100,7 +1100,7 @@ button.srv-chip { cursor: pointer; }
 
 /* ---------- Live camera (Spec 11) ----------
    One WebRTC view above the snapshots; the pad moves the camera while a button is held. */
-.cam-live { display: grid; gap: 10px; margin-bottom: 16px; }
+.cam-live { display: grid; gap: 10px; margin-bottom: 16px; scroll-margin-top: 16px; }
 .cam-live[hidden] { display: none; }
 .cam-live-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .cam-live-head strong { font: 500 13px/1.4 var(--mono); letter-spacing: 0.06em; }
@@ -1108,7 +1108,7 @@ button.srv-chip { cursor: pointer; }
 @keyframes cam-rec { 50% { opacity: 0.3; } }
 .cam-live-status { flex: 1; font: 400 12px/1.4 var(--mono); color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cam-live-status.error { color: var(--danger, #e0473a); }
-.cam-live-stage { position: relative; aspect-ratio: 16 / 9; background: #000; border: 1px solid var(--line-2); overflow: hidden; }
+.cam-live-stage { position: relative; aspect-ratio: 16 / 9; max-height: calc(100dvh - 340px); min-height: 200px; width: 100%; margin-inline: auto; background: #000; border: 1px solid var(--line-2); overflow: hidden; }
 .cam-live-stage video { display: block; width: 100%; height: 100%; object-fit: contain; }
 .ptz {
   position: absolute; right: 12px; bottom: 12px;
