@@ -203,6 +203,11 @@ fun MainScreen(link: String? = null, onLink: () -> Unit = {}) {
     var docs by rememberSaveable { mutableStateOf(false) }
     var pulling by remember { mutableStateOf(false) }
     var openDoc by rememberSaveable { mutableStateOf<String?>(null) }
+    // The app holds no /ws/panel: it rereads the live camera view on every resume (Spec 11).
+    androidx.lifecycle.compose.LifecycleResumeEffect(ui) {
+        ui.syncLive()
+        onPauseOrDispose {}
+    }
     LaunchedEffect(ui.loading) { if (ui.loading == 0) pulling = false }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         Where.report(context, ui.scope)
@@ -263,6 +268,7 @@ fun MainScreen(link: String? = null, onLink: () -> Unit = {}) {
             }
         }
         PendingDialog(ui)
+        ui.live?.let { CameraLiveDialog(it) }
         if (leaving) AlertDialog(
             onDismissRequest = { leaving = false }, containerColor = Bg3,
             title = { Text("Sair deste aparelho?") },

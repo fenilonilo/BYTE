@@ -172,8 +172,29 @@ class Ui(val api: Api, val scope: CoroutineScope, val snack: SnackbarHostState) 
     fun changed() {
         revision++
         onChanged()
+        syncLive()
+    }
+
+    /** The live camera on screen (Spec 11); null = none. */
+    var live by mutableStateOf<LiveView?>(null)
+
+    /** Follows the live view the owner asked Byte for; one opened from a card stays until closed. */
+    fun syncLive() = scope.launch {
+        val view = runCatching { api.cameraLive().live }.getOrElse { return@launch }
+        when {
+            view != null && live?.camera != view.camera -> live = LiveView(view.camera, if (view.quality == "hd") "hd" else "sd", true)
+            view == null && live?.fromServer == true -> live = null
+        }
+    }
+
+    fun closeLive() {
+        val shown = live ?: return
+        live = null
+        if (shown.fromServer) scope.launch { runCatching { api.closeCameraLive() } }
     }
 }
+
+data class LiveView(val camera: String, val quality: String, val fromServer: Boolean)
 
 val LocalUi = staticCompositionLocalOf<Ui> { error("no Ui") }
 
