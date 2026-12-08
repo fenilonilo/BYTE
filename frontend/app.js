@@ -553,6 +553,26 @@ function artOf(name) {
   for (const ch of name || '') n = (n * 31 + ch.charCodeAt(0)) >>> 0;
   return `--a1:hsl(${n % 360} 80% 62%);--a2:hsl(${(n >> 8) % 360} 70% 28%)`;
 }
+// Real cover art from Spotify's public oEmbed (no token): the API's MusicItem carries no image.
+const COVERS = new Map();
+const CDN = /^https:\/\/[\w.-]+\.(spotifycdn|scdn)\.(com|co)\/[\w/.-]+$/;
+function coverOf(uri) {
+  if (!COVERS.has(uri)) {
+    COVERS.set(uri, fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(uri)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => (CDN.test(j?.thumbnail_url || '') ? j.thumbnail_url : null))
+      .catch(() => null));
+  }
+  return COVERS.get(uri);
+}
+function paintArt(el, item) {
+  el.setAttribute('style', artOf(item?.name));
+  el.dataset.uri = item?.uri || '';
+  if (MOCK || !item?.uri?.startsWith('spotify:')) return;
+  coverOf(item.uri).then((url) => {
+    if (url && el.dataset.uri === item.uri) el.style.setProperty('--img', `url("${url}")`);
+  });
+}
 const MUSIC_ICON = {
   shuffle: '<path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>',
   prev: '<path d="M19 20 9 12l10-8zM5 19V5"/>',
@@ -572,7 +592,7 @@ function renderMusic() {
   }
   cover.hidden = false;
   const item = m.item;
-  cover.setAttribute('style', artOf(item?.name));
+  if (cover.dataset.uri !== (item?.uri || '')) paintArt(cover, item);
   cover.classList.toggle('playing', m.playing);
   if (box.matches(':active')) return; // mid-drag on the volume
   const out = h('b', { class: 'mono vol-out' });
@@ -665,7 +685,7 @@ async function loadResults(fetcher, emptyText) {
     const { items } = await withAgent(fetcher());
     if (!items.length) return list.replaceChildren(empty(emptyText, 'Tente outro termo ou outro tipo.'));
     list.replaceChildren(...items.map((it) => h('div', { class: 'track' },
-      h('div', { class: 'art', style: artOf(it.name) }),
+      (() => { const a = h('div', { class: 'art' }); paintArt(a, it); return a; })(),
       h('div', { style: 'min-width:0' }, h('b', {}, it.name), h('span', { class: 'muted' }, [it.artist, KINDS[it.kind]].filter(Boolean).join(' · '))),
       h('button', {
         class: 'pl', type: 'button', 'aria-label': `Tocar ${it.name}`,
@@ -1008,9 +1028,10 @@ function renderCards({ cards }) {
     const pct = c.used_pct == null ? null : Math.min(100, Math.round(c.used_pct));
     const rgb = BRAND.find(([re]) => re.test(c.name))?.[1];
     return h('div', { class: `cc${rgb ? '' : ' plain'}`, style: rgb ? `--c:${rgb}` : '' },
-      h('div', { class: 'cc-top' }, h('b', {}, c.name), h('span', { class: 'mono' }, pct == null ? 'sem limite' : `${pct}% do limite`)),
-      h('div', {},
-        h('div', { class: 'cc-line' }, h('span', {}, `fatura ${brl(c.invoice_cents)}`), h('span', { class: 'mono' }, c.due ? `vence ${dueText(c.due)}` : '')),
+      h('div', { class: 'cc-top' }, h('b', {}, c.name), h('span', { class: 'cc-chip', 'aria-hidden': 'true' })),
+      h('div', { class: 'cc-mid' }, h('small', {}, 'fatura atual'), h('strong', { class: 'mono' }, brl(c.invoice_cents))),
+      h('div', { class: 'cc-bot' },
+        h('div', { class: 'cc-line' }, h('span', {}, c.due ? `vence ${dueText(c.due)}` : 'sem vencimento'), h('span', { class: 'mono' }, pct == null ? 'sem limite' : `${pct}% do limite`)),
         h('div', { class: 'lim', role: pct == null ? null : 'img', 'aria-label': pct == null ? null : `${pct}% do limite usado` }, h('i', { style: `--w:${pct ?? 0}%` }))));
   }) : [empty('Nenhum cartão.', 'Cadastre os cartões no FinFlow.')]));
 }
@@ -1313,10 +1334,23 @@ function renderDocs() {
   const list = $('#docs-list');
   const filter = $('#docs-filter').value;
   const shown = (docs.all ?? []).filter((d) => filter === 'all' || (filter === 'ready' ? d.status === 'ready' : d.status === 'working' || d.status === 'queued'));
-  const ask = h('div', { class: 's12 newdoc rise', style: `--i:${shown.length}` },
+  const keep = $('#doc-ask')?.value || '';
+  const topic = h('input', { class: 'in', id: 'doc-ask', maxlength: 300, required: true, placeholder: 'Ex.: um resumo sobre energia solar para eu ler amanhã', 'aria-label': 'Sobre o que é o documento' });
+  topic.value = keep;
+  const ask = h('form', {
+    class: 'card s12 newdoc rise', style: `--i:${shown.length}`, autocomplete: 'off',
+    onsubmit: async (e) => {
+      e.preventDefault();
+      const text = topic.value.trim();
+      if (!text) return;
+      if (await sendChat(`Escreve um documento: ${text}`) != null) topic.value = '';
+    },
+  },
     h('div', { class: 'ico' }, icon('<path d="M12 5v14M5 12h14"/>')),
-    h('b', {}, 'Peça um documento ao Byte'),
-    h('span', { class: 'muted' }, '“Byte, escreve um resumo sobre energia solar para eu ler amanhã”'));
+    h('div', { class: 'grow' }, h('b', {}, 'Novo documento'), h('small', { class: 'muted' }, 'O Claude Code escreve em HTML e PDF; aparece aqui quando ficar pronto.')),
+    topic,
+    h('button', { class: 'btn pri', type: 'submit' }, 'Pedir ao Byte'));
+  if (inUse($('#docs-list'))) return; // typing in the form: keep it
   list.replaceChildren(...shown.map(docCard), ask);
 }
 
@@ -2475,7 +2509,11 @@ const PREVIEW = {
       right: h('button', { class: `sw2${l.power ? ' on' : ''}`, type: 'button', disabled: l.available === false, 'aria-pressed': String(l.power), 'aria-label': `${l.name}: alternar`,
         onclick: () => runAction('lights', () => api.setLight(l.name, { power: !l.power })) }),
     }));
-    rows.push(...acs.map((c) => prow({ title: c.name, sub: c.available === false ? 'indisponível' : c.power ? `ligado · ${deg(c.target_temperature)}` : 'desligado', onclick: go('climate') })));
+    rows.push(...acs.map((c) => prow({
+      title: c.name, sub: c.available === false ? 'indisponível' : c.power ? `ligado · ${deg(c.target_temperature)}` : 'desligado',
+      right: h('button', { class: `sw2${c.power ? ' on' : ''}`, type: 'button', disabled: c.available === false, 'aria-pressed': String(c.power), 'aria-label': `${c.name}: alternar`,
+        onclick: () => runAction('climate', () => api.setClimate(c.name, { power: !c.power })) }),
+    })));
     return { small: lights.length ? `${lit} de ${lights.length} acesas` : '—', body: rows.length ? rows : [nothing('nenhum aparelho')] };
   },
   music() {
