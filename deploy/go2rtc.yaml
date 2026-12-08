@@ -1,0 +1,16 @@
+# Live camera video (Spec 11). go2rtc pulls each camera's RTSP only while someone watches and
+# serves it over WebRTC on 8555. Byte registers the streams at runtime (credentials stay in
+# BYTE_CAMERAS) and relays the viewer's SDP; nothing but the api container reaches :1984.
+app:
+  # no exec/echo/expr/ffmpeg modules: an `exec:` source would run commands (PUT is refused, 400)
+  modules: [api, rtsp, webrtc, streams]
+api:
+  listen: ":1984"  # not published; the compose network is the only path in
+  allow_paths: [/api/streams, /api/webrtc]
+rtsp:
+  listen: ""  # client only: no RTSP server
+webrtc:
+  listen: ":8555"
+  candidates:
+    - ${WEBRTC_LAN}:8555
+    - ${WEBRTC_TAILNET}:8555

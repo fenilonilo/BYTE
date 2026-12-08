@@ -96,7 +96,7 @@ filter (`segment` omitted or `auto` = all tools; unknown segment = `404`).
 | `agenda` | Events (Google Calendar), reminders and alarms, named by title (never by id), and the owner's routine (`BYTE_ROUTINE_PATH`, indexed with the project docs, searched by `search_routine`) | `CalendarPort`, `ReminderStorePort` |
 | `finance` | Expenses, income, bills and cards (FinFlow over MCP) | `ExpensesPort` |
 | `weather` | Current weather and forecast for the home city, any city or `"aqui"`; where the owner's phone is (`where_am_i`, reported by the Android app only while open, kept in memory) | `WeatherPort`, `PhoneLocation` |
-| `cameras` | Still JPEG from a named home camera (ONVIF snapshot over HTTP), shown in the panel; the model never sees the image (`camera_snapshot`, `BYTE_CAMERAS`) | `CameraPort` |
+| `cameras` | Still JPEG from a named home camera (ONVIF snapshot over HTTP), shown in the panel; the model never sees the image (`camera_snapshot`, `BYTE_CAMERAS`). Live WebRTC view through the go2rtc sidecar (`open_camera_live`, `close_camera_live`, `BYTE_GO2RTC_URL`) and PTZ (`move_camera`, ONVIF) | `CameraPort`, `LiveVideoPort` |
 | `lists` | Shopping and to-do lists by title (Google Tasks, editable from the phone) | `TaskListsPort` |
 | `health` | The owner's exam results, read-only (Saúde app, `docker-compose.saude.yml`) | `HealthPort` |
 | `projects` | Owner's programming projects: RAG over their `CLAUDE.md`; open/close `claude` in the panel terminal; hand a task to Lynus (`start_lynus`, `lynus_status`); write a document with Claude Code (`create_document`) | `KnowledgeStorePort`, `EmbedderPort`, `DocumentSourcePort`, `ProjectTerminalPort`, `DocumentStorePort` |
@@ -288,6 +288,7 @@ Prefix `/api/v1`. FastAPI. Everything async.
 | `WS /ws/panel` | Panel only: server pushes `{"type":"weather"}` when the shown city changes, `{"type":"documents"}` whenever a document appears, changes status or is deleted, and `{"type":"camera"}` whenever a snapshot is captured. One panel; a new one replaces the old (4000). |
 | `GET /documents`, `GET /documents/{id}/html`, `GET /documents/{id}/pdf`, `DELETE /documents/{id}` | Owner's generated documents (Spec 9); `{"type":"documents"}` pushed on `/ws/panel`. |
 | `GET /cameras`, `GET /cameras/{name}/latest.jpg` | Camera names; the latest snapshot as `image/jpeg` (404 for an unknown camera or no frame yet). Spec 10; `{"type":"camera"}` pushed on `/ws/panel`. |
+| `GET`/`DELETE /cameras/live`, `POST /cameras/{name}/webrtc`, `/move`, `/stop`, `/snapshot` | Spec 11: the one live view, SDP relay to go2rtc (media on port 8555, owner-approved exception to "only Caddy is published"; go2rtc's API never published), PTZ. `{"type":"camera_live"}` pushed on `/ws/panel`. |
 | `GET /lynus`, `POST /lynus/messages`, `POST /lynus/stop` | Panel: Lynus's state and conversation; `{"type":"lynus"}` pushed on `/ws/panel`. 503 without terminal or Gemini key. |
 | `POST /claude/hooks` | Only the `claude` process Byte runs: Claude Code hooks, per-session bridge token (owner token refused). |
 | `WS /ws/notifications` | Proactive pushes: `{"type":"reminder","id","kind"}` + one binary PCM frame; the device replies `{"type":"ack","id"}`. One listener; a new one replaces the old (4000). |
@@ -429,6 +430,7 @@ expense adapters. What is left is replacing those adapters with real ones.
 | Android app + widget over Tailscale (`app/android/`) | done (emulator smoke only; real phone, widget and voice not yet checked by hand) |
 | Documents by Claude Code (Spec 9) | done (worker install and real `claude` run not yet checked by hand) |
 | Camera snapshot (Spec 10, segment `cameras`, ONVIF) | backend done; panel/app view pending (PC) |
+| Camera live view + PTZ (Spec 11, go2rtc + WebRTC) | backend + go2rtc deployed; real stream blocked on the cameras' RTSP password and H.264 setting; panel/app viewer pending (PC) |
 
 ## Before you finish
 

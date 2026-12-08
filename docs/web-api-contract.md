@@ -40,6 +40,12 @@ routes. Never send raw device or spreadsheet ids; an unknown name is `422`.
 | `GET /diagnostics?refresh=1` | `{checked_at, ok, items: [{key, label, area, status, reason, hint}]}`: one row per integration and schedule, plus one `error` row per invalid setting (`key` `config.<field>`) and per feature that could not be built at boot. `status`: `ok`, `off` (not configured on purpose), `degraded` (works partly, e.g. 1 of 2 lamps) or `error` (configured but failing). `reason` is short pt-BR, `hint` names the env vars or the doc; never a secret or a value. Checks run concurrently (5 s each), cached 60 s; `refresh=1` bypasses the cache. `ok` is false while any item is `degraded` or `error`. No model call. |
 | `GET /cameras` | `{cameras: string[]}`: names of the configured home cameras (`BYTE_CAMERAS`); empty list when none. |
 | `GET /cameras/{name}/latest.jpg` | The latest snapshot of that camera, body `image/jpeg` (raw bytes; fetch with the bearer header, not an `<img src>` URL). `404` if the camera is unknown or no frame was captured yet. A snapshot is taken only when the owner asks Byte (`camera_snapshot`); this route never triggers one. Same auth as every route. |
+| `GET /cameras/live` | `{live: {camera, quality} \| null}`: the one live view the owner asked for (`quality` is `auto`, `hd` or `sd`; `auto` = the viewer picks: panel `hd`, app `sd`). Spec 11. |
+| `DELETE /cameras/live` | Closes it (runs `close_camera_live` through `ToolRunner`); `204`, also when nothing is open or live video is off. |
+| `POST /cameras/{name}/webrtc` | `{sdp, quality: "hd"\|"sd"}` (SDP offer, recvonly video, 1–20000 chars) → `{sdp}` (answer). Media then flows straight from the server's port 8555 (UDP/TCP; candidates: LAN and Tailscale IPs). `404` unknown camera or live video off (`BYTE_GO2RTC_URL` unset), `503` camera or relay down, `422` bad body. |
+| `POST /cameras/{name}/move` | `{pan, tilt, zoom}` velocities, each −1..1 (default 0, `422` outside) → `204`. Continuous move that the camera stops by itself after ~1 s: while an arrow is held, resend every ~500 ms. `404` unknown, `503` camera down. |
+| `POST /cameras/{name}/stop` | Stops the move; `204`. Send it on release, pointer leave and blur. |
+| `POST /cameras/{name}/snapshot` | Runs `camera_snapshot` through `ToolRunner`: `{message}`; the frame then arrives like any snapshot (`{"type":"camera"}`). `404` unknown camera. |
 | `GET /memories` | `{memories: [{id, text, created_at}]}`, newest first: the facts Byte remembers about the owner (`BYTE_MEMORY_PATH`). |
 | `GET /lists` | `{lists: [{title, items: [{id, title}]}]}`: every Google Tasks list with its open items (in-memory "compras" and "tarefas" without Google credentials). |
 | `POST /lists/{title}/items` | `{items: "leite, café"}` (comma or " e " separated). Adds the ones not already open; message like `compras: +leite`. Unknown list is `422`. |
@@ -217,6 +223,12 @@ against the project's specs and plans, and stops when the task is done.
 - Server → panel: text `{"type":"camera"}` whenever a snapshot is captured. No name or data: the
   panel reloads `GET /cameras` and each `GET /cameras/{name}/latest.jpg`. Do the same on every
   (re)connect.
+- Server → panel: text `{"type":"camera_live"}` whenever the live view opens, switches camera or
+  closes (voice, chat, `DELETE /cameras/live`). The viewer reads `GET /cameras/live`: a view →
+  show "Conectando…", create an `RTCPeerConnection` (recvonly video), `POST` the offer to
+  `/cameras/{name}/webrtc` and play the answer's track; `null` → close the peer connection. The
+  app, which holds no `/ws/panel`, reads `GET /cameras/live` after each of its own chat or voice
+  turns and on resume. Camera names carry spaces and accents: URL-encode them in every path.
 - `DELETE /weather/display` runs `show_weather` with no city through `ToolRunner` (back to home)
   and answers with the `GET /weather` body.
 
