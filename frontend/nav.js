@@ -2,7 +2,7 @@
 // values app.js already uses.
 
 export const AREAS = {
-  apps: { label: 'Aplicativos', screens: ['today', 'agenda', 'finance', 'alerts', 'music', 'weather', 'lists', 'docs', 'health'] },
+  apps: { label: 'Aplicativos', screens: ['today', 'agenda', 'finance', 'alerts', 'music', 'weather', 'lists', 'docs', 'health', 'muse'] },
   devices: { label: 'Casa', screens: ['lights', 'climate', 'cameras'] },
   memory: { label: 'Memória', screens: ['memory', 'agent', 'term'] },
   settings: { label: 'Ajustes', screens: ['diag', 'settings'] },
@@ -14,7 +14,7 @@ export const SCREEN_EL = {
   music: 'sec-music', weather: 'sec-weather', lists: 'sec-lists', docs: 'sec-docs',
   health: 'sec-health', lights: 'sec-lights', climate: 'sec-climate', cameras: 'sec-cameras',
   memory: 'sec-memory', agent: 'sec-agent', term: 'pane-term', diag: 'sec-diag',
-  settings: 'sec-settings',
+  settings: 'sec-settings', muse: 'sec-muse',
 };
 
 const BY_EL = Object.fromEntries(Object.entries(SCREEN_EL).map(([s, id]) => [id, s]));

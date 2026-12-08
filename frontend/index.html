@@ -187,6 +187,7 @@
       <button class="item" type="button" data-screen="lists"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg><span>Listas</span><span class="n" data-count="lists"></span></button>
       <button class="item" type="button" data-screen="docs"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg><span>Documentos</span><span class="n" data-count="docs"></span></button>
       <button class="item" type="button" data-screen="health"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21.2l8.8-8.8a5.5 5.5 0 0 0 0-7.8z"/></svg><span>Saúde</span><span class="n" data-count="health"></span></button>
+      <button class="item" type="button" data-screen="muse"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg><span>Muse</span><span class="n" data-count="muse"></span></button>
     </div>
     <div data-area="devices" hidden>
       <h3>Casa</h3>
@@ -354,6 +355,28 @@
   <div class="vb">
     <div class="grid" id="docs-list"></div>
     <p class="note" role="status" data-note="docs"></p>
+  </div>
+</section>
+<section class="view" id="sec-muse" data-screen="muse" aria-labelledby="h-muse">
+  <header class="head"><div><h2 id="h-muse">Muse</h2><p>Tarefas demoradas entregues ao Muse da Meta · resposta em minutos</p></div><div class="actions"></div></header>
+  <div class="vb">
+    <div class="grid">
+      <article class="card s8 rise" style="--i:0;--c:150,88,255"><div class="card-h"><span class="eyebrow"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>Nova tarefa</span></div>
+        <form class="card-b muse-form" id="muse-form" autocomplete="off">
+          <div class="muse-chips"><button class="chip-btn" type="button" data-muse="Compara o preço de ">Comparar preço</button><button class="chip-btn" type="button" data-muse="Procura passagem aérea de ">Passagem aérea</button><button class="chip-btn" type="button" data-muse="Procura ingressos para ">Ingressos</button><button class="chip-btn" type="button" data-muse="Acompanha o pedido de ">Acompanhar pedido</button></div>
+          <textarea class="in" id="muse-task" rows="4" maxlength="3900" required placeholder="Ex.: compara o preço da geladeira Brastemp 400 L nas lojas parceiras" aria-label="Tarefa para o Muse"></textarea>
+          <div class="muse-foot"><small class="muted">O Byte avisa por voz e no celular quando o Muse responder.</small><button class="btn pri" type="submit" id="muse-send"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg>Enviar ao Muse</button></div>
+        </form></article>
+      <div class="s4 stack">
+        <article class="card rise" style="--i:1;--c:150,88,255"><div class="card-h"><span class="eyebrow">Tarefas</span><button class="btn sm" type="button" id="muse-status-btn">Ver tarefas</button></div>
+          <div class="card-b"><p class="muse-text muted" id="muse-status">Pergunte ao Byte como estão as últimas tarefas.</p></div></article>
+        <article class="card rise" style="--i:2;--c:255,122,138"><div class="card-h"><span class="eyebrow">Não delegue</span></div>
+          <div class="card-b"><ul class="muse-no"><li>Controle da casa</li><li>Coisas urgentes</li><li>Senhas e dados de cartão</li><li>Documentos pessoais</li></ul></div></article>
+      </div>
+      <article class="card s12 rise" style="--i:3" id="muse-last" hidden><div class="card-h"><span class="eyebrow">Resposta do Byte</span></div>
+        <div class="card-b"><p class="muse-text" id="muse-reply"></p></div></article>
+    </div>
+    <p class="note" role="status" data-note="muse"></p>
   </div>
 </section>
 <section class="view" id="sec-health" data-screen="health" aria-labelledby="h-health" hidden>

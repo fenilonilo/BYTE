@@ -1470,6 +1470,7 @@ const DIAG_ICON = {
   finance: 'M3 3v18h18M8 17v-4M13 17V8M18 17v-7',
   push: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9',
   cameras: 'M23 7l-7 5 7 5zM1 5h15v14H1z',
+  muse: 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z',
 };
 const diagRow = (item, i) => h('div', { class: 'dg rise', style: `--i:${i};--c:${DIAG_RGB[item.status]}` },
   h('span', { class: 'ico' }, icon(`<path d="${DIAG_ICON[item.key] || 'M2 12h3l3-7 4 14 3-7h7'}"/>`)),
@@ -1949,12 +1950,13 @@ async function speak(text) {
   idleOrListening();
 }
 
-async function sendChat(text) {
+/** Sends `text` to Byte (optionally limited to one tool segment); returns the reply, or null. */
+async function sendChat(text, segment) {
   const box = $('#transcript');
   clearPending(document); // any new utterance drops the agent's pending action
   addMsg('me', text);
   try {
-    const res = await withAgent(api.chat(text, state.conversationId));
+    const res = await withAgent(api.chat(text, state.conversationId, segment));
     state.conversationId = res.conversation_id;
     await speak(res.content);
     if (res.pending_confirmation) {
@@ -1965,13 +1967,45 @@ async function sendChat(text) {
       box.scrollTop = box.scrollHeight;
     }
     refreshAll(null, true);
+    return res.content;
   } catch (err) {
     if (err.status === 401) {
-      if (!token.get()) return;
-      return signOut('Token recusado. Entre de novo.');
+      if (!token.get()) return null;
+      signOut('Token recusado. Entre de novo.');
+      return null;
     }
     addMsg('error', err.status === 502 ? 'O modelo não respondeu. Tente de novo.' : err.message);
+    return null;
   }
+}
+
+// ---------------------------------------------------------------- muse
+// Muse (Spec 12) has no direct route: the panel asks Byte with segment "muse". Each click costs
+// one model call, so nothing here polls.
+
+async function museSend(e) {
+  e.preventDefault();
+  const input = $('#muse-task'), text = input.value.trim(), btn = $('#muse-send');
+  if (!text || btn.disabled) return;
+  btn.disabled = true;
+  const reply = await sendChat(text, 'muse');
+  btn.disabled = false;
+  if (reply == null) return;
+  input.value = '';
+  $('#muse-reply').textContent = reply;
+  $('#muse-last').hidden = false;
+}
+
+async function museStatus() {
+  const btn = $('#muse-status-btn');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  const reply = await sendChat('Como estão as tarefas do Muse?', 'muse');
+  btn.disabled = false;
+  if (reply == null) return;
+  const out = $('#muse-status');
+  out.textContent = reply;
+  out.classList.remove('muted');
 }
 
 // ---------------------------------------------------------------- lynus
@@ -2658,6 +2692,14 @@ function wire() {
   mountSeg($('#docs-filter'));
   $('#docs-filter').addEventListener('change', renderDocs);
   $('#mem-search').addEventListener('input', renderMemories);
+  $('#muse-form').addEventListener('submit', museSend);
+  $('#muse-status-btn').addEventListener('click', museStatus);
+  document.querySelectorAll('[data-muse]').forEach((b) => b.addEventListener('click', () => {
+    const input = $('#muse-task');
+    input.value = b.dataset.muse;
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+  }));
   $('#music-kind').addEventListener('change', () => { if ($('#music-q').value.trim()) $('#music-search').requestSubmit(); });
 
   $('#agenda-date').value = localDate();

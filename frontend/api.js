@@ -174,8 +174,9 @@ export const api = {
   lynus: () => request('GET', '/lynus'),
   lynusSay: (content) => request('POST', '/lynus/messages', { content }),
   lynusStop: () => request('POST', '/lynus/stop'),
-  chat: (content, conversationId) => request('POST', '/messages', {
+  chat: (content, conversationId, segment) => request('POST', '/messages', {
     content, client: 'panel', ...(conversationId ? { conversation_id: conversationId } : {}),
+    ...(segment ? { segment } : {}),
   }),
 };
 
@@ -289,6 +290,7 @@ const db = {
   chatPending: null,
   lastToggle: {},
   seq: 100,
+  museTasks: [],
 };
 if (!db.devices.length) Object.assign(db.music, { device: null, playing: false });
 
@@ -386,6 +388,7 @@ async function mockRoute(method, path, body) {
       ['weather', 'Clima (Open-Meteo)', 'Dados', 'ok', '', ''],
       ['finance', 'FinFlow', 'Dados', 'off', 'não configurado', 'docs/jarvis/finflow.md'],
       ['push', 'Notificação no celular (ntfy)', 'Núcleo', 'off', 'não configurado', 'docs/jarvis/ntfy.md; BYTE_NTFY_URL'],
+      ['muse', 'Muse (Meta)', 'Núcleo', 'ok', '', ''],
     ].map(([key, label, area, status, reason, hint]) => ({ key, label, area, status, reason, hint }));
     return ok({ checked_at: new Date().toISOString(), ok: false, items });
   }
@@ -652,12 +655,20 @@ function nextTrack(m, carryMs, step = 1) {
   m.progress_ms = Math.min(carryMs, m.duration_ms - 1);
 }
 
-function mockChat({ content, conversation_id: cid }) {
+function mockChat({ content, conversation_id: cid, segment }) {
   const text = content.toLowerCase();
   const reply = (msg, pending = null) => ok({
     id: `msg_${db.seq++}`, role: 'assistant', content: msg,
     conversation_id: cid || 'web_mock', pending_confirmation: pending,
   });
+  if (segment === 'muse') {
+    if (!/\b(como est|status)/.test(text)) {
+      db.museTasks.unshift(content.slice(0, 80));
+      return reply('Mandei para o Muse. Ele responde em alguns minutos; eu aviso por voz e no celular.');
+    }
+    if (!db.museTasks.length) return reply('Nenhuma tarefa com o Muse ainda.');
+    return reply(db.museTasks.slice(0, 5).map((t) => `• ${t}: aguardando o Muse`).join('\n'));
+  }
   const p = db.chatPending;
   db.chatPending = null;
   if (p && /\b(sim|pode|confirmo|confirma|isso)\b/.test(text)) return reply(p.run());

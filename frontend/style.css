@@ -911,3 +911,16 @@ button.row:hover b{color:rgb(var(--c))}
 @media (max-height:799px){
   .sheet{top:76px}
 }
+
+/* Muse */
+.muse-form{display:flex;flex-direction:column;gap:14px}
+.muse-chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip-btn{height:32px;padding:0 14px;border-radius:999px;border:1px solid rgba(var(--c),.3);background:rgba(var(--c),.08);color:var(--fg);font-size:13px;transition:background .2s,border-color .2s}
+.chip-btn:hover{background:rgba(var(--c),.18);border-color:rgba(var(--c),.55)}
+.muse-form textarea.in{height:auto;min-height:110px;padding:12px 14px;resize:vertical;line-height:1.5}
+.muse-form textarea.in:focus{border-color:rgba(var(--c),.6);box-shadow:0 0 0 4px rgba(var(--c),.1)}
+.muse-foot{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.muse-text{white-space:pre-wrap;font-size:14px;line-height:1.6}
+.muse-no{list-style:none;padding:0;margin:0;display:grid;gap:8px;font-size:13px;color:var(--fg2)}
+.muse-no li{display:flex;align-items:center;gap:10px}
+.muse-no li::before{content:'';width:6px;height:6px;border-radius:50%;background:rgb(var(--c));flex:none}
