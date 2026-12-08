@@ -439,7 +439,12 @@ expense adapters. What is left is replacing those adapters with real ones.
 
 ## Before you finish
 
-Run `ruff check`, `pyright`, `pytest`. Three green = ship. Read
+Run `ruff check`, `pyright`, `pytest`. Three green = ship.
+
+**Owner's rule (2026-12-08):** every new feature or fix that a client can notice (route, tool,
+segment, auth, push, behaviour, error) updates `docs/byte-api.md` — the integration guide for
+other agents and projects — and adds a line to its Changelog, in the same commit. Route-level
+detail still goes in `docs/web-api-contract.md`. Read
 `docs/ARCHITECTURE.md` for the *why* (some ADRs are superseded by the spec) and
 `docs/CONVENTIONS.md` for the *how*.
 
