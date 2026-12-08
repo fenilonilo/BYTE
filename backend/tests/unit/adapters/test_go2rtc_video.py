@@ -81,7 +81,7 @@ async def test_answer_patches_source_then_relays(monkeypatch: pytest.MonkeyPatch
         ("PATCH", "http://go2rtc:1984/api/streams"),
         ("POST", "http://go2rtc:1984/api/webrtc"),
     ]
-    assert http.calls[0][2] == {"name": "cam0_hd", "src": SOURCE}
+    assert http.calls[0][2] == {"name": "cam0_hd", "src": f"ffmpeg:{SOURCE}#video=h264"}
     assert http.calls[1][2] == {"src": "cam0_hd"} and http.calls[1][3] == "v=0 offer"
 
 
@@ -92,7 +92,10 @@ async def test_answer_reapplies_a_changed_source(monkeypatch: pytest.MonkeyPatch
     await video.answer("cam0_hd", SOURCE, "v=0 offer")
     await video.answer("cam0_hd", "rtsp://admin:new@192.168.0.9:554/x", "v=0 offer")
     patches = [p["src"] for m, _, p, _ in http.calls if m == "PATCH"]
-    assert patches == [SOURCE, "rtsp://admin:new@192.168.0.9:554/x"]
+    assert patches == [
+        f"ffmpeg:{SOURCE}#video=h264",
+        "ffmpeg:rtsp://admin:new@192.168.0.9:554/x#video=h264",
+    ]
 
 
 async def test_answer_timeout_raises_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -430,7 +430,7 @@ expense adapters. What is left is replacing those adapters with real ones.
 | Android app + widget over Tailscale (`app/android/`) | done (emulator smoke only; real phone, widget and voice not yet checked by hand) |
 | Documents by Claude Code (Spec 9) | done (worker install and real `claude` run not yet checked by hand) |
 | Camera snapshot (Spec 10, segment `cameras`, ONVIF) | backend done; panel/app view pending (PC) |
-| Camera live view + PTZ (Spec 11, go2rtc + WebRTC) | backend + go2rtc deployed; real stream blocked on the cameras' RTSP password and H.264 setting; panel/app viewer pending (PC) |
+| Camera live view + PTZ (Spec 11, go2rtc + WebRTC) | backend + go2rtc deployed, both cameras streaming (H.265 re-encoded to H.264 by go2rtc's ffmpeg); panel/app viewer pending (PC) |
 
 ## Before you finish
 

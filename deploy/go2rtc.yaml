@@ -2,13 +2,14 @@
 # serves it over WebRTC on 8555. Byte registers the streams at runtime (credentials stay in
 # BYTE_CAMERAS) and relays the viewer's SDP; nothing but the api container reaches :1984.
 app:
-  # no exec/echo/expr/ffmpeg modules: an `exec:` source would run commands (PUT is refused, 400)
-  modules: [api, rtsp, webrtc, streams]
+  # exec + ffmpeg: the cameras only encode H.265, ffmpeg re-encodes to H.264 (libx264, CPU).
+  # go2rtc still refuses `exec:` sources and ffmpeg `#raw` args through the API (400)
+  modules: [api, rtsp, webrtc, streams, exec, ffmpeg]
 api:
   listen: ":1984"  # not published; the compose network is the only path in
   allow_paths: [/api/streams, /api/webrtc]
 rtsp:
-  listen: ""  # client only: no RTSP server
+  listen: "127.0.0.1:8554"  # container-local: ffmpeg hands its H.264 back here, never published
 webrtc:
   listen: ":8555"
   ice_servers: []  # no public STUN: viewers reach us on the LAN or the tailnet only

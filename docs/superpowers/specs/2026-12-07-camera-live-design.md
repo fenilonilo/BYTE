@@ -60,6 +60,12 @@ analysis of the still frame is a future feature, not this spec; keeping the fram
   found by hand (XiongMai usually `…&channel=1&stream=1.sdp`) and checked before relying on it; PTZ service `/onvif/ptz_service` with
   `ContinuousPanTiltVelocitySpace` + `ContinuousZoomVelocitySpace`; owner confirms both
   physically move. Server LAN IP `192.168.0.44`, Tailscale IP `100.78.231.62`.
+- Correction 2026-12-08: the profiles report H.264 but both cameras stream **H.265 only**
+  (encoder mask 0x100; DVRIP refuses H.264 with `Ret 606`). By the owner's call go2rtc
+  re-encodes to H.264 (`ffmpeg:<rtsp>#video=h264`, libx264 superfast/zerolatency, video only,
+  no audio). Measured on the server (Ryzen 3 3200U, no AMD VA-API driver in the image): HD
+  2304×1296 ~12 fps ≈ 75% of one core, only while someone watches. go2rtc still refuses
+  `exec:` sources and ffmpeg `#raw` through its API (400).
 
 ## Approaches considered
 

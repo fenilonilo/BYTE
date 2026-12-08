@@ -29,8 +29,10 @@ class Go2rtcVideo(LiveVideoPort):
                 timeout=aiohttp.ClientTimeout(total=self._timeout)
             ) as session:
                 # every time: a changed BYTE_CAMERAS order or password must replace the old source.
-                # PATCH stays in memory; PUT also writes the source (credentials) to the config
-                await self._call(session, "PATCH", "/api/streams", {"name": key, "src": source})
+                # PATCH stays in memory; PUT also writes the source (credentials) to the config.
+                # the cameras only encode H.265: go2rtc's ffmpeg re-encodes it to H.264
+                src = f"ffmpeg:{source}#video=h264"
+                await self._call(session, "PATCH", "/api/streams", {"name": key, "src": src})
                 sdp = await self._call(session, "POST", "/api/webrtc", {"src": key}, offer)
         except (TimeoutError, aiohttp.ClientError, ValueError) as exc:
             self._log(key, "error", started)
