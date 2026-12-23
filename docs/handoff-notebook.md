@@ -1,14 +1,41 @@
 # Passagem para o notebook
 
-Para a sessão do Claude Code no notebook Windows. Cada etapa de trabalho tem a sua seção; as
-próximas entram no fim.
+Para a sessão do Claude Code no notebook Windows: o que o painel e o app (e o treino do "Ei Byte")
+ainda precisam fazer depois de quatro etapas de trabalho no servidor:
+
+1. **Correções de voz** (Spec 13): regra de despertar, filtro "só a minha voz", treino.
+2. **Um Byte que fala primeiro** (Spec 14): presença, feriados, perguntas.
+3. **Personalidade e pequenas alegrias** (Spec 15): humor, foco, diário, recados, atalhos.
+4. **Encomendas** (Spec 16): lista de pedidos, rastreio e avisos das lojas.
+
+O servidor das quatro está escrito e testado em software. **Quando este texto foi escrito, nada
+disso estava implantado**: as rotas novas só existem depois do deploy; até lá, use o mock do
+painel. Contratos completos: `docs/byte-api.md` e `docs/web-api-contract.md`.
+
+## Ordem de trabalho
+
+1. Treinar o "Ei Byte" (1.D). Ele pede antes o dono e uma sessão do servidor (rótulos e pacote,
+   com o código desta branch lá). Enquanto espera, siga para os itens abaixo, menos o 1.A.
+2. 1.A (medido com o modelo que ficar), 1.B e 1.C.
+3. Etapas 2, 3 e 4, na ordem das seções; cada uma termina com a sua lista.
+
+## Permissões
+
+| Item | Permissão | Quem concede | Sem ela |
+|---|---|---|---|
+| 1.A e 1.C no painel, 3.E no painel | microfone do navegador | o dono, no navegador | não há escuta nem gravação |
+| 1.C e 3.E no app | `RECORD_AUDIO` (já existe) | o dono, ao ser perguntado | não há conversa nem recado |
+| 2.A presença | localização precisa (`ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, já existem) | o dono, ao ser perguntado | não há presença |
+| 2.A presença | `ACCESS_BACKGROUND_LOCATION` | o dono, nos ajustes ("Permitir o tempo todo") | o `Switch` fica desligado |
+| 2.A presença | `RECEIVE_BOOT_COMPLETED` | só o manifesto | some ao reiniciar, até abrir o app |
+| 3.F tocar o celular | `POST_NOTIFICATIONS` (já existe) | o dono, ao ser perguntado | o celular não toca |
+| 3.H bloco rápido | `BIND_QUICK_SETTINGS_TILE` no serviço | só o manifesto; o dono arrasta o bloco para a barra | não há bloco |
+| 4.D avisos das lojas | `BIND_NOTIFICATION_LISTENER_SERVICE` no serviço, mais o "acesso a notificações" | o manifesto e o dono, à mão nos ajustes | nenhum aviso é repassado |
 
 ## Antes de começar
 
-- O trabalho está na branch `feat/personality`, que contém tudo o que havia em `feat/voice-fixes`
-  e `feat/proactive` (etapas 1, 2 e 3). Quando este texto foi escrito ela **não aparecia no
-  GitHub** (pelas referências do clone do servidor): o dono faz o push no servidor. Depois, no
-  notebook: `git fetch` e `git switch feat/personality`.
+- Tudo (as quatro etapas) está na branch `feat/parcels`. Ela só chega ao GitHub quando o dono faz
+  o push no servidor. Depois, no notebook: `git fetch` e `git switch feat/parcels`.
 - O `.claude/hooks/env_guard.py` deixa o notebook editar só as pastas dele (`frontend/`, `app/`,
   `voice/training/`, `voice/models/`) e os arquivos compartilhados (`docs/`, `CLAUDE.md`, ...).
   `backend/`, `voice/` (o resto), `firmware/` e `deploy/` mudam só no servidor. Se algo lá precisar
@@ -16,10 +43,9 @@ próximas entram no fim.
 
 ## Etapa 1: correções de voz (Spec 13)
 
-Desenho: `docs/superpowers/specs/2026-12-22-voice-fixes-design.md`. A parte do servidor está
-escrita e testada em software. Nada foi implantado nem testado à mão: nem conversa real com o
-Gemini, nem a placa. O filtro do dono não foi treinado no serviço. As linhas citadas abaixo são as
-desta branch.
+Desenho: `docs/superpowers/specs/2026-12-22-voice-fixes-design.md`. Nada foi testado à mão: nem
+conversa real com o Gemini, nem a placa. O filtro do dono não foi treinado no serviço. As linhas
+citadas neste arquivo são as desta branch.
 
 ### A. Regra de despertar do painel
 
@@ -70,8 +96,7 @@ Rotas (Bearer como as outras; detalhes em `docs/web-api-contract.md`):
 Logo depois que o cliente de voz conecta, `ready` e `on` vêm `false` até ele informar.
 
 O filtro vale só para o microfone do servidor, não para a "Escuta ativa" do painel. Ele é uma
-comodidade contra TV e visitas, não uma tranca. A rota só existe no servidor depois que esta
-branch for implantada; até lá, teste com o mock do painel.
+comodidade contra TV e visitas, não uma tranca.
 
 Painel, na tela Ajustes (`#sec-settings` em `frontend/index.html`), perto do volume do servidor:
 
@@ -144,7 +169,7 @@ servidor segura o relógio dele por até 120 s por vez de fala.
 
 ### Checklist da etapa 1
 
-- [ ] Branch `feat/personality` baixada
+- [ ] Branch `feat/parcels` baixada
 - [ ] A: medição com a voz do dono, regra, testes (`node --test frontend/tests/*.test.mjs`),
       `docs/web-api-contract.md`
 - [ ] B: botão no painel (e mock)
@@ -157,10 +182,7 @@ servidor segura o relógio dele por até 120 s por vez de fala.
 
 ## Etapa 2: um Byte que fala primeiro (Spec 14)
 
-Desenho: `docs/superpowers/specs/2026-12-22-proactive-design.md`. O servidor está escrito e testado
-em software; nada foi implantado. As rotas abaixo só existem no servidor depois do deploy desta
-branch; até lá, use o mock do painel. Contratos completos: `docs/byte-api.md` e
-`docs/web-api-contract.md`.
+Desenho: `docs/superpowers/specs/2026-12-22-proactive-design.md`.
 
 ### A. App: presença por geofence
 
@@ -340,12 +362,9 @@ Conferir: compare com o que o app de presença enviou por último.
 
 ## Etapa 3: personalidade e pequenas alegrias (Spec 15)
 
-Desenho: `docs/superpowers/specs/2026-12-22-personality-design.md`. O servidor está escrito e testado
-em software; nada foi implantado. As rotas abaixo só existem no servidor depois do deploy desta
-branch; até lá, use o mock do painel. Contratos completos: `docs/byte-api.md` e
-`docs/web-api-contract.md`. O corpo (ESP32) já mostra humor, foco e atenção e abre o microfone
-depois de uma pergunta, mas isso só foi conferido pela compilação e pelos testes no servidor,
-nunca na placa.
+Desenho: `docs/superpowers/specs/2026-12-22-personality-design.md`. O corpo (ESP32) já mostra humor,
+foco e atenção e abre o microfone depois de uma pergunta, mas isso só foi conferido pela
+compilação e pelos testes no servidor, nunca na placa.
 
 **Nenhum item abaixo precisa de nada novo no servidor.** A única ressalva está em "I. Modo mesa".
 
@@ -486,10 +505,13 @@ Ou seja: hoje é um aviso alto, uma vez só.
 
 ### G. Compartilhar com o Byte
 
-Em outros apps, "Compartilhar → Byte" com texto ou link.
+Em outros apps, texto ou link vai para o Byte por uma de duas entradas: "Byte: conversar" (aqui) e
+"Byte: rastrear" (4.C).
 
-- `AndroidManifest.xml`: `intent-filter` com `android.intent.action.SEND` e `text/plain` na
-  `MainActivity`; leia `Intent.EXTRA_TEXT` no `onCreate` e no `onNewIntent`, como o `Push.LINK`.
+- `AndroidManifest.xml`: dois `activity-alias` da `MainActivity` (`targetActivity`), cada um com o
+  seu `android:label` e um `intent-filter` com `android.intent.action.SEND`, a categoria `DEFAULT`
+  e `text/plain`. Leia `Intent.EXTRA_TEXT` no `onCreate` e no `onNewIntent`, como o `Push.LINK`, e
+  veja em `intent.component` qual entrada foi usada.
 - Só depois do desbloqueio: abra o chat (`ByteSheet`) com o texto **no campo, sem enviar**. O dono
   completa ("anota no diário: ...", "põe na lista ...") e envia por `POST /api/v1/messages`
   (`content` de 1 a 4000 caracteres; corte antes). Texto de outro app nunca vai sozinho ao Byte.
@@ -509,7 +531,8 @@ Um `TileService` "Falar com o Byte".
 
 - Um modo do painel (ex.: `?mesa=1` ou um botão): tela cheia, átomo grande com humor e atenção,
   hora, contagem do foco e o que já houver no Hoje e no tempo. Sem diário, sem finanças, sem
-  saúde e sem terminal: o tablet fica à vista de quem passa.
+  saúde, sem encomendas e sem terminal: o tablet fica à vista de quem passa. No Hoje, tire os
+  itens `bill` e `parcel`.
 - **Não abra o `/ws/panel` nesse modo:** ele tem um painel só, e o tablet e o PC se derrubariam
   (fechamento 4000). Consulte `GET /api/v1/status` a cada 15 a 30 s. Se o dono quiser aviso na
   hora nas duas telas, aí sim é pedido para uma sessão do servidor.
@@ -529,3 +552,150 @@ Um `TileService` "Falar com o Byte".
 - [ ] G: compartilhar com o Byte
 - [ ] H: bloco nos ajustes rápidos
 - [ ] I: modo mesa
+
+## Etapa 4: encomendas (Spec 16)
+
+Desenho: `docs/superpowers/specs/2026-12-22-parcels-design.md`. Os padrões que leem e-mails e
+avisos das lojas foram escritos **sem nenhuma mensagem real**: espere avisos não reconhecidos.
+
+Contratos (Bearer em todas; `Parcel` = `{id, label, product, store, order, code, url, status, eta,
+updated, delivered_at, note, sources}`; detalhes em "Parcels" do `docs/web-api-contract.md`):
+
+| Rota | Resposta e erros |
+|---|---|
+| `GET /api/v1/parcels` | `200 {items: Parcel[], sources: [{name, ok, checked_at}], attribution: {text, url} \| null}` |
+| `POST /api/v1/parcels` `{value, label?}` | `200 Parcel`; `422` com `detail`. `value` até 2000, `label` até 80. Pode levar 6 s com link |
+| `DELETE /api/v1/parcels/{id}` | `204`; `404` |
+| `POST /api/v1/parcels/refresh` | igual ao `GET`, até 30 s; `429` menos de 1 min depois do anterior |
+| `POST /api/v1/parcels/notification` | 4.D |
+
+Sem token: `401`. Arquivo ilegível no servidor: `500`.
+
+### A. Tela "Encomendas" (painel e app)
+
+Mantenha a ordem de `items` (o servidor já põe a mais perto de chegar primeiro; entregues ficam 14
+dias). `product`, `store` e `note` vêm de fora: mostre como texto, nunca como HTML. Qualquer texto
+pode vir `""`.
+
+Em cada encomenda, nesta ordem:
+
+1. Nome: `label`, senão `product`, senão `store`, senão `code`, senão `url`.
+2. Situação (tabela abaixo) e, se houver, `note` ("aguardando retirada", "essa página pede login").
+3. "Previsto para <`eta`>" (só se não entregue) e "Última novidade: <`updated`>".
+4. Loja (`store`: `amazon`, `mercadolivre`, `magalu` ou nome livre), pedido (`order`), código
+   (`code`, copiável), "Abrir link" (`url`) e de onde veio (`sources`).
+
+| `status` | Mostrar |
+|---|---|
+| `pedido` | Pedido feito |
+| `enviado` | Enviada |
+| `em_transito` | Em trânsito |
+| `saiu_para_entrega` | Saiu para entrega, em destaque |
+| `entregue` | Entregue, com a data de `delivered_at` |
+| `problema` | Problema na entrega, em destaque de alerta |
+| `desconhecido` ou outro valor | Sem informação ainda |
+
+Nomes das origens: `manual` "digitado", `gmail` "e-mail", `pacotevicio` "PacoteVício", `link`
+"link", `notificacao` "celular".
+
+- Abaixo da lista, para cada item de `sources` com `ok: false`: "Sem resposta: <nome>". A lista
+  continua valendo; `checked_at` é a última leitura boa (`null`: ainda não leu).
+- Quando `attribution` não é `null`, mostre `text` como **link visível** para `url`. É exigência do
+  plano gratuito do PacoteVício, em toda tela que mostra encomendas.
+- Apagar: peça confirmação na tela (o servidor apaga na hora). `404`: só recarregue.
+- Atualizar: `POST /parcels/refresh`, com indicador (até 30 s). No `429` mostre o `detail`. Pode não
+  trazer nada novo: cada origem tem o seu intervalo.
+- Painel: tela nova (`sec-parcels`, `data-screen="parcels"`) com item de menu como o de Listas, o
+  ramo em `refreshAll` e em `SECTION_TAG`, as chamadas e o mock em `frontend/api.js`.
+- App: tela nova aberta por um botão na `HomeTab`, como `DocumentsScreen`; `Parcel` em `Models.kt`,
+  as chamadas em `Api.kt`.
+- O push de um aviso de encomenda chega com `link: "agenda"`: tocar nele abre a Agenda, não esta
+  tela. Abrir a tela certa pede mudança no servidor.
+
+### B. Campo "Rastrear"
+
+No alto da tela, nos dois: um campo para o código ou o link `https`, um campo opcional de nome
+(`label`) e o botão. O servidor recusa texto em volta.
+
+- `422`: mostre o `detail` (texto em pt-BR; corte o nome em 80 e o valor em 2000 no campo, senão o
+  `detail` vem como lista técnica).
+- `200` com `note` preenchida: o link entrou na lista mas não dá para ler. Mostre a `note` na hora:
+  ela só vem nesta resposta.
+- O mesmo código ou link de novo devolve a mesma encomenda.
+- Pronto quando: um código e um link entram pelos dois, e os três erros aparecem.
+
+### C. Compartilhar "Byte: rastrear" (app)
+
+A segunda entrada do 3.G. Depois do desbloqueio, abre a tela Encomendas com o campo preenchido,
+**sem enviar**. Extraia no celular o único link ou código do texto compartilhado:
+
+- Um só `https://...` no texto: use o link (sem pontuação no fim).
+- Sem link, um só código: 8 a 40 letras e dígitos com pelo menos 4 dígitos, ou o formato dos
+  Correios com espaços (`AB 123 456 789 BR`).
+- Nenhum ou mais de um: ponha o texto inteiro no campo e deixe o dono cortar.
+
+Faça como função pura, com teste JVM em `app/android/app/src/test/`.
+
+### D. Avisos das lojas (app, `NotificationListenerService`)
+
+O app repassa ao Byte os avisos dos apps da Amazon, do Mercado Livre e do Magalu.
+
+`POST /api/v1/parcels/notification` com
+`{"store": "amazon"|"mercadolivre"|"magalu", "title": "...", "text": "...", "at": "<ISO 8601>"}`.
+Os quatro campos são obrigatórios e não pode haver outro.
+
+| Resposta | O que o app faz |
+|---|---|
+| `204` | nada; vale tanto para entendido quanto para não entendido |
+| `422` (fora do formato, ou `at` com mais de 24 h ou 5 min adiantado) | descarta |
+| `429` (mais de 60 na hora) | descarta |
+| sem conexão ou `5xx` | descarta. **Não guarde nem reenvie aviso antigo** |
+
+- **Só três pacotes.** O nome de cada um tem de ser conferido no celular do dono antes de entrar no
+  código (ex.: `adb shell pm list packages` com os apps instalados). Todo outro pacote é ignorado
+  antes de qualquer leitura.
+- **Vai:** a loja (pelo pacote), `EXTRA_TITLE` cortado em 200, `EXTRA_BIG_TEXT` (senão
+  `EXTRA_TEXT`) cortado em 500 e `at` = `sbn.postTime` com fuso
+  (`Instant.ofEpochMilli(...).toString()`).
+- **Nunca vai:** aviso de outro app, imagem, ação, outro campo do aviso. Nada é gravado no celular
+  nem escrito em log.
+- Ignore resumo de grupo (`FLAG_GROUP_SUMMARY`), aviso fixo (`FLAG_ONGOING_EVENT`) e os que já
+  estavam na tela quando o serviço conectou. O mesmo aviso reenviado pelo sistema o servidor já
+  descarta.
+- **`Switch` "Repassar avisos de lojas" no app, desligado de fábrica** (`Vault.kt`,
+  `ui/HouseTab.kt`). Desligado ou sem sessão, o serviço não lê nada. Ao ligar, explique o que é
+  enviado (inclusive qualquer outro aviso desses três apps, como mensagem de vendedor, que o Byte
+  descarta sem guardar) e abra `Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS`: o dono concede o
+  acesso à mão.
+- Manifesto: serviço com `android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"`
+  e o `intent-filter` `android.service.notification.NotificationListenerService`.
+- Confira no celular se o Android bloqueia o acesso por ser um app instalado fora da loja
+  ("configuração restrita"); se bloquear, o caminho está na tela "Informações do app".
+- O Tailscale precisa estar ligado.
+- Conferir: `GET /parcels` passa a listar `notificacao` em `sources` depois do primeiro aviso, e o
+  diagnóstico "Avisos das lojas (celular)" conta os não reconhecidos. Guarde dois ou três avisos
+  reais de cada loja (sem dados pessoais) para uma sessão do servidor acertar os padrões.
+
+### E. Encomendas no Hoje
+
+`GET /api/v1/today` pode trazer
+`{"time": null, "kind": "parcel", "title": "<nome>", "detail": "<situação>", "status": null,
+"id": "<id da encomenda>"}`, e `unavailable` pode trazer `"parcels"`. Não é tarefa: nos mesmos
+lugares do `holiday` (2.B):
+
+- Painel: `KIND.parcel` (`word: 'encomenda'`), um desenho em `ICON`, uma cor em `KIND_RGB`,
+  `parcels: 'encomendas'` em `SOURCE_WORD`, fora do "Falta:", do progresso e das contagens. Item de
+  mock em `/today`.
+- App: `"parcel"` em `kindIcon` (`Icons.Filled.LocalShipping`) e em `kindTint`; "encomendas" na
+  linha "Sem resposta:".
+
+### Checklist da etapa 4
+
+- [ ] A: tela Encomendas no painel (e mock)
+- [ ] A: tela Encomendas no app
+- [ ] B: campo Rastrear nos dois
+- [ ] C: compartilhar para rastrear
+- [ ] D: pacotes conferidos no celular
+- [ ] D: repasse dos avisos, desligado de fábrica, acesso concedido e testado
+- [ ] D: amostras reais guardadas para o servidor
+- [ ] E: `parcel` no Hoje, nos dois
