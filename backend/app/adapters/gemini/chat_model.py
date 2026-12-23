@@ -62,7 +62,7 @@ def _only_responses(content: types.Content) -> bool:
     return all(p.function_response is not None for p in content.parts or ())
 
 
-def to_gemini_tools(tools: Sequence[ToolSpec]) -> list[types.Tool]:
+def to_gemini_tools(tools: Sequence[ToolSpec], *, search: bool = True) -> list[types.Tool]:
     """Our function tools plus Google Search, which Gemini runs on its own servers."""
     declarations = [
         types.FunctionDeclaration(
@@ -70,15 +70,17 @@ def to_gemini_tools(tools: Sequence[ToolSpec]) -> list[types.Tool]:
         )
         for t in tools
     ]
-    if not declarations:
-        return [WEB_SEARCH]
-    return [types.Tool(function_declarations=declarations), WEB_SEARCH]
+    ours = [types.Tool(function_declarations=declarations)] if declarations else []
+    return [*ours, WEB_SEARCH] if search else ours
 
 
 class GeminiChatModel(ChatModelPort):
     """generateContent with function tools. The google-genai SDK never leaves this package."""
 
-    def __init__(self, client: genai.Client, model: str, *, thinking: str = "minimal") -> None:
+    def __init__(
+        self, client: genai.Client, model: str, *, thinking: str = "minimal", search: bool = True
+    ) -> None:
+        self._search = search  # off for text from strangers: no tool of any kind
         self._client = client
         self._model = model
         self._thinking = types.ThinkingConfig(thinking_level=types.ThinkingLevel(thinking.upper()))
@@ -87,12 +89,15 @@ class GeminiChatModel(ChatModelPort):
         self, messages: Sequence[ModelMessage], tools: Sequence[ToolSpec]
     ) -> ModelTurn:
         system = "\n\n".join(m.content for m in messages if m.role == "system")
+        offered = to_gemini_tools(tools, search=self._search)
         config = types.GenerateContentConfig(
             system_instruction=system or None,
-            tools=[*to_gemini_tools(tools)],  # genai widens the list type when mcp is installed
+            tools=[*offered] or None,  # genai widens the list type when mcp is installed
             thinking_config=self._thinking,
             # Required to mix Google Search with function calling.
-            tool_config=types.ToolConfig(include_server_side_tool_invocations=True),
+            tool_config=types.ToolConfig(include_server_side_tool_invocations=True)
+            if self._search
+            else None,
             automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
         )
         try:

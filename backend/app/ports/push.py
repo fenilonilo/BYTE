@@ -10,4 +10,5 @@ class PushPort(ABC):
     async def send(self, title: str, body: str, priority: str, link: str | None = None) -> bool:
         """`priority` is `default` or `urgent`. Never raises: returns False if not delivered.
 
-        `link` is what a tap opens: `document:<id>`, `agenda`, `system`, or None (home)."""
+        `link` is what a tap opens: `document:<id>`, `agenda`, `system`, `ring` (find
+        the phone), or None (home)."""

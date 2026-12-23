@@ -3,15 +3,18 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
+import numpy as np
 import pytest
 
 from tests.fakes.clock import FakeClock
 from tests.fakes.logger import RecordingLogger
 from tests.fakes.voice import FakeSocket, FakeSpeaker
 from voice.notifications import BEEPS, CHIME, RING_PAUSE_SECONDS, Notifier
+from voice.owner import FEATURES, OwnerGate, OwnerModel
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
 SPEECH = b"\x01\x00" * 10
 
@@ -21,7 +24,12 @@ class StopError(Exception):
 
 
 class Rig:
-    def __init__(self, ring_seconds: float = 300.0, card: int | None = 80) -> None:
+    def __init__(
+        self,
+        ring_seconds: float = 300.0,
+        card: int | None = 80,
+        owner: OwnerGate | None = None,
+    ) -> None:
         self.socket = FakeSocket()
         self.speaker = FakeSpeaker()
         self.clock = FakeClock()
@@ -38,6 +46,7 @@ class Rig:
             sleep=self._sleep,
             ring_seconds=ring_seconds,
             mixer=self._mixer,
+            owner=owner,
         )
         self.card = card  # None: amixer fails
         self.mixer_calls: list[int | None] = []
@@ -239,3 +248,86 @@ async def test_a_failing_mixer_reports_nothing_and_logs() -> None:
     await rig.serve()
     assert volumes(rig) == []
     assert rig.log.names().count("voice.mixer_failed") == 2  # on link and on the request
+
+
+def owner_reports(rig: Rig) -> list[tuple[object, object]]:
+    return [(e["on"], e["ready"]) for e in rig.socket.events() if e["type"] == "owner_only"]
+
+
+async def test_the_owner_choice_is_reported_on_link_and_after_each_change(tmp_path: Path) -> None:
+    ones = np.ones(FEATURES)
+    gate = OwnerGate(OwnerModel(ones, 0.0, ones, ones, 0.5), tmp_path / "owner_only.json")
+    rig = Rig(owner=gate)
+    rig.socket.push({"type": "reminder", "id": "r1", "kind": "lembrete"})
+    rig.socket.push({"type": "owner_only", "on": True})
+    rig.socket.push({"type": "owner_only", "on": "false"})  # not a boolean: ignored
+    rig.socket.push(b"\x01\x00")
+    await rig.serve()
+    assert owner_reports(rig) == [(False, True), (True, True)]
+    assert gate.enabled
+    assert {"type": "ack", "id": "r1"} in rig.socket.events()  # the header survived
+
+
+async def test_without_a_model_the_client_reports_it_is_off_and_not_ready(tmp_path: Path) -> None:
+    rig = Rig(owner=OwnerGate(None, tmp_path / "owner_only.json"))
+    rig.socket.push({"type": "owner_only", "on": True})
+    await rig.serve()
+    assert owner_reports(rig) == [(False, False), (False, False)]
+
+
+def asked(rig: Rig) -> list[str]:
+    """Wire a listen callback that records the ack state at the moment it is called."""
+    calls: list[str] = []
+    rig.notifier._listen = lambda: calls.append(str(acks(rig)))  # pyright: ignore[reportPrivateUsage]
+    return calls
+
+
+def ask(rig: Rig, rid: str = "q1") -> None:
+    rig.socket.push({"type": "reminder", "id": rid, "kind": "lembrete", "ask": True})
+    rig.socket.push(SPEECH)
+
+
+@pytest.mark.unit
+async def test_a_question_is_acked_and_then_listened_for() -> None:
+    rig = Rig()
+    calls = asked(rig)
+    rig.send("r1", "lembrete")
+    ask(rig)
+    await rig.serve()
+    assert calls == ["['r1', 'q1']"]
+
+
+@pytest.mark.unit
+async def test_a_silenced_question_is_not_listened_for() -> None:
+    rig = Rig()
+    calls = asked(rig)
+    rig.speaker.is_busy = True
+
+    def silence() -> None:
+        rig.notifier.stop()
+
+    rig.hook = silence
+    ask(rig)
+    await rig.serve()
+    assert calls == []
+    assert acks(rig) == ["q1"]
+
+
+@pytest.mark.unit
+async def test_a_question_sent_again_after_a_lost_ack_is_not_listened_for() -> None:
+    rig = Rig()
+    calls = asked(rig)
+    ask(rig)
+    ask(rig)
+    await rig.serve()
+    assert len(calls) == 1
+    assert acks(rig) == ["q1", "q1"]
+
+
+@pytest.mark.unit
+async def test_a_service_that_does_not_listen_just_plays_and_acks() -> None:
+    rig = Rig()
+    ask(rig)
+    await rig.serve()
+    assert rig.speaker.played == [CHIME + SPEECH]
+    assert acks(rig) == ["q1"]

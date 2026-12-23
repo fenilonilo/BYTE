@@ -22,8 +22,10 @@ from tests.fakes.logger import RecordingLogger
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+    from pathlib import Path
 
     from app.application.live_transport import ClientFrame
+    from app.application.questions import Questions
     from app.application.registry import Registry
     from app.application.tool import Tool
     from app.domain.live import LiveEvent
@@ -50,6 +52,8 @@ class ScriptedLiveSession(LiveSession):
         self.tool_results: list[list[ToolResult]] = []
         self.response_requests = 0
         self.truncations: list[tuple[str, int]] = []
+        self.pauses = 0
+        self.pause_error: Exception | None = None
         self.closed = False
 
     def push(self, *events: LiveEvent) -> None:
@@ -76,6 +80,11 @@ class ScriptedLiveSession(LiveSession):
 
     async def send_audio(self, data: bytes) -> None:
         self.audio_in.append(data)
+
+    async def pause_audio(self) -> None:
+        if self.pause_error is not None:
+            raise self.pause_error
+        self.pauses += 1
 
     async def send_tool_results(self, results: Sequence[ToolResult]) -> None:
         self.tool_results.append(list(results))
@@ -154,6 +163,9 @@ class LiveWorld:
         projects: Sequence[str] = (),
         memory: MemoryStorePort | None = None,
         memory_chars: int = 1500,
+        now: Callable[[], float] = time.monotonic,
+        questions: Questions | None = None,
+        persona_path: Path | None = None,
     ) -> None:
         self.light = InMemoryLight()
         self.calendar = InMemoryCalendar()
@@ -169,6 +181,7 @@ class LiveWorld:
             self.calendar,
             InMemoryExpenses(),
             on_volume=self.ducker.note_volume,
+            questions=questions,
         )
         for tool in extra_tools:
             registry.register(tool.spec.name, tool)
@@ -182,13 +195,15 @@ class LiveWorld:
             self.runner,
             self.pending,
             self.log,
-            now=time.monotonic,
+            now=now,
             clock=wall,
             limits=limits or LiveLimits(),
             ducker=self.ducker,
             projects=projects,
             memory=memory,
             memory_chars=memory_chars,
+            persona_path=persona_path,
+            questions=questions,
         )
 
     def start(self, segment: str | None = None) -> asyncio.Task[None]:

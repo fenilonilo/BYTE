@@ -10,6 +10,7 @@ if TYPE_CHECKING:
     from datetime import date, datetime
 
     from app.domain.finance import Bill
+    from app.domain.holidays import Holiday
     from app.domain.reminders import Reminder
     from app.domain.routine import RoutineTask
     from app.domain.weather import Forecast
@@ -51,6 +52,12 @@ def greeting(now: datetime, owner: str = "") -> str:
 
 def date_words(day: date) -> str:
     return f"{WEEKDAYS[day.weekday()]}, {day.day} de {MONTHS[day.month - 1]}"
+
+
+def holiday_line(holiday: Holiday, today: date) -> str:
+    if holiday.day == today:
+        return f"Hoje é feriado: {holiday.name}."
+    return f"Próximo feriado: {holiday.name}, {date_words(holiday.day)}."
 
 
 def weather_line(forecast: Forecast, today: date) -> str:

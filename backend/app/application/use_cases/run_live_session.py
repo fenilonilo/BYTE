@@ -7,7 +7,14 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
-from app.application.prompts import SYSTEM_PROMPT, now_line, projects_line, stored_memory_line
+from app.application.persona import persona_line
+from app.application.prompts import (
+    base_prompt,
+    now_line,
+    projects_line,
+    stored_memory_line,
+    stored_question_line,
+)
 from app.application.tool_runner import CONFIRM_ACTION
 from app.domain.entities import Message
 from app.domain.exceptions import LiveSessionError
@@ -17,6 +24,7 @@ from app.domain.live import (
     LiveError,
     ResponseDone,
     ResponseStarted,
+    UserActivity,
     UserSpeechStarted,
     UserTranscript,
 )
@@ -24,10 +32,12 @@ from app.domain.tools import ToolResult
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
+    from pathlib import Path
 
     from app.application.live_transport import LiveTransport
     from app.application.music_ducker import MusicDucker
     from app.application.pending_actions import PendingActionStore
+    from app.application.questions import Questions
     from app.application.tool_runner import ToolRunner
     from app.domain.live import LiveEvent
     from app.domain.tools import ToolCall
@@ -38,7 +48,7 @@ if TYPE_CHECKING:
 
 AUDIO_FORMAT: Mapping[str, object] = {"format": "pcm16", "rate": 24000, "channels": 1}
 AUDIO_BYTES_PER_SECOND = 24000 * 2
-LIVE_INSTRUCTIONS = f"{SYSTEM_PROMPT} Você está numa conversa por voz: seja breve."
+_BY_VOICE = "Você está numa conversa por voz: seja breve."
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,6 +56,8 @@ class LiveLimits:
     idle_seconds: float = 60.0
     max_seconds: float = 600.0
     transcript_wait_seconds: float = 2.0
+    pause_seconds: float = 1.0
+    max_user_turn_seconds: float = 120.0
 
 
 class RunLiveSession:
@@ -66,8 +78,12 @@ class RunLiveSession:
         projects: Sequence[str] = (),
         memory: MemoryStorePort | None = None,
         memory_chars: int = 1500,
+        questions: Questions | None = None,
+        persona_path: Path | None = None,
     ) -> None:
+        self._persona_path = persona_path
         self._memory = memory
+        self._questions = questions
         self._memory_chars = memory_chars
         self._projects_line = projects_line(projects)
         self._clock = clock
@@ -91,11 +107,10 @@ class RunLiveSession:
         try:
             # sessions last minutes, so the time at the start is close enough
             known = await stored_memory_line(self._memory, self._memory_chars)
-            instructions = " ".join(
-                p
-                for p in (LIVE_INSTRUCTIONS, now_line(self._clock()), known, self._projects_line)
-                if p
-            )
+            asked = await stored_question_line(self._questions, self._log)
+            prompt = base_prompt(await persona_line(self._persona_path, log=self._log))
+            parts = (prompt, _BY_VOICE, now_line(self._clock()), known, self._projects_line, asked)
+            instructions = " ".join(p for p in parts if p)
             session = await self._live.open(instructions, self._runner.specs(segment, panel=panel))
         except LiveSessionError:
             await transport.send_event({"type": "error", "code": "model_unavailable"})
@@ -170,6 +185,10 @@ class LiveRun:
         self._limits = limits
         self._now = now
         self._last_activity = now()
+        # first sign of speech since the last answer or transcript: a TV must not hold a session
+        self._user_turn_since: float | None = None
+        self._last_audio = 0.0
+        self._unpaused_audio = asyncio.Event()
         self._item: str | None = None
         self._speaking = False
         # the provider generates faster than real time: the client keeps playing a reply for
@@ -190,6 +209,7 @@ class LiveRun:
             asyncio.create_task(self._from_client(), name="client"),
             asyncio.create_task(self._from_provider(), name="provider"),
             asyncio.create_task(self._watch_idle(), name="idle"),
+            asyncio.create_task(self._watch_pause(), name="pause"),
         }
         try:
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
@@ -211,10 +231,14 @@ class LiveRun:
         async for frame in self._transport.incoming():
             if isinstance(frame, bytes):
                 self.counts["audio_in"] += 1
+                self._last_audio = self._now()
+                self._unpaused_audio.set()
                 await self._session.send_audio(frame)
             elif frame.get("type") == "played":
                 self._playing_until = 0.0  # the device stopped playing
                 await self._truncate(frame.get("audio_end_ms"))
+            elif frame.get("type") == "speaking":
+                self._user_activity()
 
     async def _truncate(self, audio_end_ms: object) -> None:
         if (
@@ -240,13 +264,30 @@ class LiveRun:
             await asyncio.sleep(remaining)
         await self._transport.send_event({"type": "closed", "reason": "idle"})
 
+    async def _watch_pause(self) -> None:
+        while True:
+            await self._unpaused_audio.wait()
+            remaining = self._last_audio + self._limits.pause_seconds - self._now()
+            if remaining > 0:
+                await asyncio.sleep(remaining)
+                continue
+            self._unpaused_audio.clear()  # first, so audio arriving meanwhile arms the next pause
+            await self._session.pause_audio()
+
     def _touch(self) -> None:
         self._last_activity = self._now()
+
+    def _user_activity(self) -> None:
+        if self._user_turn_since is None:
+            self._user_turn_since = self._now()
+        if self._now() - self._user_turn_since <= self._limits.max_user_turn_seconds:
+            self._touch()
 
     async def _handle(self, event: LiveEvent) -> None:
         match event:
             case AssistantAudio(data=data, item_id=item_id):
                 self._touch()
+                self._user_turn_since = None
                 self.counts["audio_out"] += 1
                 self._item = item_id
                 self._speaking = True
@@ -264,8 +305,11 @@ class LiveRun:
                     await self._transport.send_event({"type": "interrupt"})
                 else:
                     self._transcript_ready.clear()
+            case UserActivity():
+                self._user_activity()
             case UserTranscript(item_id=item_id, text=text):
                 self._touch()
+                self._user_turn_since = None
                 self.counts["user_turns"] += 1
                 await self._transport.send_event(
                     {"type": "transcript", "role": "user", "text": text, "final": True}
@@ -275,6 +319,7 @@ class LiveRun:
                     self._pending.on_user_utterance(self._cid, text)
                     self._transcript_ready.set()
             case AssistantTranscript(text=text):
+                self._user_turn_since = None
                 await self._transport.send_event(
                     {"type": "transcript", "role": "assistant", "text": text, "final": True}
                 )

@@ -3,12 +3,14 @@ from __future__ import annotations
 import datetime as dt
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 from app.domain.actions import Repeat as ActionRepeat
 from app.domain.climate import ClimateMode, FanSpeed
 from app.domain.light import LightMode
+from app.domain.mood import Mood
 from app.domain.music import MediaKind, Repeat, Skip
+from app.domain.parcels import ParcelStatus
 from app.domain.reminders import ReminderKind
 from app.domain.weather import Condition
 
@@ -245,6 +247,16 @@ class ServerSchema(BaseModel):
     problems: list[str]
 
 
+class StatusSchema(BaseModel):
+    mood: Mood
+    focus_until: str | None  # ISO 8601 with offset; screens count down by themselves
+    attention: str | None
+
+
+class VoiceMessageSchema(BaseModel):
+    id: str
+
+
 class SpeakerSchema(BaseModel):
     linked: bool  # the voice client on the server is connected and can set its speaker
     volume: int | None
@@ -252,6 +264,16 @@ class SpeakerSchema(BaseModel):
 
 class SpeakerVolumeSchema(_Body):
     volume: int = Field(ge=0, le=100)
+
+
+class OwnerOnlySchema(BaseModel):
+    linked: bool  # the voice client on the server is connected
+    on: bool  # only the owner's voice wakes Byte
+    ready: bool  # the voice client has a model trained on the owner's voice
+
+
+class OwnerOnlyRequestSchema(_Body):
+    on: StrictBool
 
 
 class PhoneTokenSchema(_Body):
@@ -265,6 +287,15 @@ class PhoneLocationSchema(_Body):
     region: str = Field("", max_length=80)
     country: str = Field("", max_length=80)
     address: str = Field("", max_length=200)
+
+
+class PresenceReportSchema(_Body):
+    state: Literal["home", "away"]
+
+
+class PresenceSchema(BaseModel):
+    state: Literal["home", "away", "unknown"]
+    since: dt.datetime | None
 
 
 class NoticeSchema(BaseModel):
@@ -287,6 +318,17 @@ class MemorySchema(_View):
 
 class MemoriesSchema(BaseModel):
     memories: list[MemorySchema]
+
+
+class DiaryEntrySchema(_View):
+    id: str
+    at: dt.datetime
+    text: str
+    summary: str
+
+
+class DiarySchema(BaseModel):
+    entries: list[DiaryEntrySchema]
 
 
 class ScenesSchema(BaseModel):
@@ -481,6 +523,56 @@ class TodaySchema(BaseModel):
     date: dt.date
     items: list[TodayItemSchema]
     unavailable: list[str]
+
+
+class ParcelSchema(_View):
+    id: str
+    label: str
+    product: str
+    store: str
+    order: str
+    code: str
+    url: str
+    status: ParcelStatus
+    eta: dt.date | None
+    updated: dt.datetime
+    delivered_at: dt.datetime | None
+    note: str
+    sources: list[str]
+
+    @field_validator("sources", mode="before")
+    @classmethod
+    def _sorted(cls, value: frozenset[str]) -> list[str]:
+        return sorted(value)
+
+
+class ParcelSourceSchema(_View):
+    name: str
+    ok: bool
+    checked_at: dt.datetime | None
+
+
+class AttributionSchema(_View):
+    text: str
+    url: str
+
+
+class ParcelsSchema(BaseModel):
+    items: list[ParcelSchema]
+    sources: list[ParcelSourceSchema]
+    attribution: AttributionSchema | None
+
+
+class ParcelCreateSchema(_Body):
+    value: str = Field(min_length=1, max_length=2000)
+    label: str = Field(default="", max_length=80)
+
+
+class ParcelNotificationSchema(_Body):
+    store: Literal["amazon", "mercadolivre", "magalu"]
+    title: str = Field(max_length=200)
+    text: str = Field(max_length=500)
+    at: AwareDatetime = Field(strict=True)  # an ISO string, never a number
 
 
 class TaskStatusSchema(_Body):

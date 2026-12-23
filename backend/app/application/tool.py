@@ -22,6 +22,10 @@ class Tool(ABC):
         """Code-generated, human-readable description used to ask for confirmation."""
         return self.spec.name
 
+    async def confirm_text(self, args: Mapping[str, object]) -> str:
+        """What is asked. Override when it must read first; NothingToConfirmError asks nothing."""
+        return self.summarize(args)
+
     def needs_confirmation(self, args: Mapping[str, object]) -> bool:
         """Static by default. Override when only some calls of the tool are sensitive."""
         return self.spec.requires_confirmation

@@ -22,6 +22,7 @@ from app.domain.exceptions import (
     DomainError,
     MusicError,
     MusicOfflineError,
+    NothingToConfirmError,
     ToolArgumentError,
     UnknownMusicDeviceError,
     UnknownUriError,
@@ -371,3 +372,118 @@ async def test_panel_only_runs_for_panel() -> None:
     tool = panel_tool()
     runner, _, _ = build(tool)
     assert (await runner.run(call("open_thing"), CID, None, panel=True)).output == "ok"
+
+
+class Hook:
+    def __init__(self, *, fail: bool = False) -> None:
+        self.calls: list[tuple[str, Mapping[str, object], str]] = []
+        self._fail = fail
+
+    def __call__(self, tool: str, args: Mapping[str, object], conversation_id: str) -> None:
+        self.calls.append((tool, args, conversation_id))
+        if self._fail:
+            raise RuntimeError("secreto")
+
+
+def hooked(tool: Tool, hook: Hook) -> tuple[ToolRunner, PendingActionStore, RecordingLogger]:
+    tools: Registry[Tool] = Registry()
+    tools.register(tool.spec.name, tool)
+    pending, log = PendingActionStore(FakeClock()), RecordingLogger()
+    return ToolRunner(tools, pending, log, tool_timeout=0.01, on_success=hook), pending, log
+
+
+async def test_the_hook_sees_a_run_that_worked() -> None:
+    hook = Hook()
+    runner, _, _ = hooked(RecordingTool("t"), hook)
+    await runner.run(ToolCall("1", "t", '{"a": 1}'), CID, None)
+    assert hook.calls == [("t", {"a": 1}, CID)]
+
+
+@pytest.mark.parametrize(
+    "tool",
+    [
+        RecordingTool("t", error=ToolArgumentError("x")),
+        RecordingTool("t", error=RuntimeError("x")),
+        RecordingTool("t", output="erro: x"),
+        RecordingTool("t", gate=asyncio.Event()),  # times out
+    ],
+)
+async def test_the_hook_does_not_see_a_run_that_failed(tool: Tool) -> None:
+    hook = Hook()
+    await hooked(tool, hook)[0].run(ToolCall("1", "t", "{}"), CID, None)
+    assert hook.calls == []
+
+
+async def test_a_raising_hook_changes_nothing_and_logs_no_arguments() -> None:
+    runner, _, log = hooked(RecordingTool("t"), Hook(fail=True))
+    result = await runner.run(ToolCall("1", "t", '{"a": "segredo"}'), CID, None)
+    assert result.output == "ok"
+    assert "segredo" not in str(log.events)
+    assert "secreto" not in str(log.events)
+
+
+async def test_the_hook_sees_a_confirmed_action() -> None:
+    hook = Hook()
+    runner, pending, _ = hooked(RecordingTool("t", confirm=True), hook)
+    await runner.run(ToolCall("1", "t", "{}"), CID, None)
+    assert hook.calls == []
+    pending.on_user_utterance(CID, "sim")
+    await runner.run(ToolCall("2", CONFIRM_ACTION, "{}"), CID, None)
+    assert [c[0] for c in hook.calls] == ["t"]
+
+
+class Reading(RecordingTool):
+    """Builds its summary from a source."""
+
+    def __init__(self, error: Exception | None = None, *, hang: bool = False) -> None:
+        super().__init__("reading", confirm=True)
+        self._failure = error
+        self._hang = hang
+
+    async def confirm_text(self, args: Mapping[str, object]) -> str:
+        if self._hang:
+            await asyncio.sleep(60)
+        if self._failure is not None:
+            raise self._failure
+        return "Fazer 2 coisas"
+
+
+@pytest.mark.parametrize(
+    ("tool", "said"),
+    [
+        (Reading(NothingToConfirmError("Nada a fazer.")), "Nada a fazer."),
+        (Reading(DomainError("fora do ar")), "erro: fora do ar"),
+        (Reading(KeyError("x")), "erro: falha interna na ferramenta"),
+        (Reading(hang=True), "erro: demorou demais, nada foi alterado"),
+    ],
+)
+async def test_a_summary_that_reads_first_may_refuse_to_ask(tool: Reading, said: str) -> None:
+    registry: Registry[Tool] = Registry()
+    registry.register("reading", tool)
+    pending = PendingActionStore(FakeClock())
+    runner = ToolRunner(registry, pending, RecordingLogger(), tool_timeout=0.01)
+    result = await runner.run(ToolCall("1", "reading", "{}"), CID, None)
+    assert result.output == said
+    assert pending.peek(CID) is None
+    assert tool.calls == []
+
+
+async def test_the_summary_it_read_is_the_one_asked() -> None:
+    registry: Registry[Tool] = Registry()
+    registry.register("reading", Reading())
+    pending = PendingActionStore(FakeClock())
+    runner = ToolRunner(registry, pending, RecordingLogger())
+    result = await runner.run(ToolCall("1", "reading", "{}"), CID, None)
+    assert '"Fazer 2 coisas"' in result.output
+
+
+async def test_a_bad_argument_while_deciding_to_ask_is_an_error_not_a_crash() -> None:
+    class Picky(RecordingTool):
+        def needs_confirmation(self, args: Mapping[str, object]) -> bool:
+            raise ToolArgumentError("falta o alvo")
+
+    registry: Registry[Tool] = Registry()
+    registry.register("picky", Picky("picky"))
+    runner = ToolRunner(registry, PendingActionStore(FakeClock()), RecordingLogger())
+    result = await runner.run(ToolCall("1", "picky", "{}"), CID, None)
+    assert result.output == "erro: falta o alvo"

@@ -7,7 +7,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
-from app.domain.actions import next_occurrence
+from app.domain.actions import Repeat, next_occurrence
 from app.domain.reminders import ACTION_PREFIX, Reminder, ReminderKind
 from app.domain.tools import ToolCall
 
@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
     from datetime import datetime
 
+    from app.application.holiday_calendar import HolidayCalendar
     from app.application.tool_runner import ToolRunner
     from app.domain.actions import ScheduledAction
     from app.ports.actions import ActionStorePort
@@ -36,12 +37,15 @@ class ActionScheduler:
         clock: Callable[[], datetime],
         log: LoggerPort,
         notices: ReminderStorePort | None = None,
+        *,
+        holidays: HolidayCalendar | None = None,
     ) -> None:
         self._store = store
         self._runner = runner
         self._clock = clock
         self._log = log
         self._notices = notices
+        self._holidays = holidays
 
     async def tick(self) -> None:
         now = self._clock()
@@ -62,6 +66,13 @@ class ActionScheduler:
             await self._store.put(replace(action, at=following))
         if action.is_stale(now):
             self._log.warning("actions.skipped_stale", action_id=action.id)
+            return
+        if (
+            self._holidays is not None
+            and action.repeat is Repeat.WEEKDAYS
+            and await self._holidays.skipped(action.at.astimezone(now.tzinfo).date())
+        ):
+            self._log.info("actions.skipped_holiday", action_id=action.id)
             return
         call = ToolCall(id=uuid4().hex, name=action.tool, arguments=json.dumps(action.args))
         output = (await self._runner.run(call, SCHEDULER, None)).output

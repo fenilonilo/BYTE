@@ -22,6 +22,7 @@ def _encode(r: Reminder) -> dict[str, str | bool | None]:
         "kind": r.kind.value,
         "expires_at": None if r.expires_at is None else r.expires_at.isoformat(),
         "phone_fallback": r.phone_fallback,
+        "ask": r.ask,
     }
 
 
@@ -34,6 +35,7 @@ def _decode(raw: dict[str, Any]) -> Reminder:
         kind=ReminderKind(raw["kind"]),
         expires_at=None if expires is None else datetime.fromisoformat(expires),
         phone_fallback=bool(raw.get("phone_fallback", True)),  # absent in older files
+        ask=bool(raw.get("ask", False)),
     )
 
 

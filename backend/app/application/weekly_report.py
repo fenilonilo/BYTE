@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 from typing import TYPE_CHECKING
 
 from app.application.briefing import POLL_SECONDS, SECTION_TIMEOUT
@@ -21,9 +21,10 @@ from app.domain.weekly import (
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
-    from datetime import date, datetime
+    from datetime import date
 
     from app.domain.weekly import WeeklySchedule
+    from app.ports.diary import DiaryPort
     from app.ports.expenses import ExpensesPort
     from app.ports.logger import LoggerPort
     from app.ports.reminders import ReminderStorePort
@@ -31,6 +32,7 @@ if TYPE_CHECKING:
 
 VALID_FOR = timedelta(hours=2)  # a report nobody heard by then is stale
 MAX_CHARS = 600
+DIARY_ITEMS = 3
 
 
 class WeeklyReport:
@@ -43,14 +45,17 @@ class WeeklyReport:
         clock: Callable[[], datetime],
         *,
         timeout: float = SECTION_TIMEOUT,
+        diary: DiaryPort | None = None,
     ) -> None:
         self._notion = notion
         self._expenses = expenses
         self._clock = clock
         self._timeout = timeout
+        self._diary = diary
 
     async def compose(self) -> str:
-        sections = (self._tasks, self._money, self._next)
+        # the diary last: at the cap it is the one cut
+        sections = (self._tasks, self._money, self._next, self._diary_lines)
         parts = await asyncio.gather(*(self._guarded(s) for s in sections))
         return cap(" ".join(["Resumo da semana.", *(p for p in parts if p)]), MAX_CHARS)
 
@@ -91,6 +96,15 @@ class WeeklyReport:
             return None
         monday = next_monday(self._today())
         return next_week_line(await self._notion.tasks(monday, monday + timedelta(days=1)))
+
+    async def _diary_lines(self) -> str | None:
+        if self._diary is None:
+            return None
+        now = self._clock()
+        monday = datetime.combine(week_start(now.date()), time.min, now.tzinfo)
+        latest = (await self._diary.list(monday))[:DIARY_ITEMS]
+        said = "; ".join(e.summary.rstrip(" .") for e in reversed(latest))
+        return f"No diário: {said}." if latest else None
 
 
 async def run_weekly_report(

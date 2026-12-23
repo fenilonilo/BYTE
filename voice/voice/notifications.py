@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from app.ports.logger import LoggerPort
+    from voice.owner import OwnerGate
     from voice.session import Socket, Speaker
 
 RATE = 24_000
@@ -56,9 +57,13 @@ class Notifier:
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         ring_seconds: float = 300.0,
         mixer: Callable[[int | None], Awaitable[int | None]] | None = None,
+        owner: OwnerGate | None = None,
+        listen: Callable[[], None] = lambda: None,
     ) -> None:
         self._connect = connect
         self._mixer = mixer
+        self._owner = owner
+        self._listen = listen
         self._speaker = speaker
         self._log = log
         self._idle = idle
@@ -94,6 +99,7 @@ class Notifier:
     async def _serve(self, ws: Socket) -> None:
         self._log.info("voice.notify_linked")
         await self._volume(ws, None)  # the server shows what the card holds from the start
+        await self._report_owner(ws)
         header: dict[str, object] | None = None
         # shortcut: a volume change waits while a reminder or alarm plays in this loop
         async for message in ws:
@@ -102,14 +108,33 @@ class Notifier:
                 if event.get("type") == "volume":
                     await self._volume(ws, event.get("level"))
                     continue  # between a reminder's header and its audio: keep the header
+                if event.get("type") == "owner_only":
+                    await self._set_owner(ws, event.get("on"))
+                    continue
                 header = event if event.get("type") == "reminder" else None
             elif header is not None:
                 rid = header.get("id")
+                heard = False
                 if rid != self._done:
                     await self._play(header.get("kind") == ALARM, message)
                     self._done = rid
+                    heard = not self._stopped
                 await ws.send(json.dumps({"type": "ack", "id": rid}))
+                if heard and header.get("ask") is True:  # after the ack: it starts the 15 minutes
+                    self._listen()
                 header = None
+
+    async def _set_owner(self, ws: Socket, on: object) -> None:
+        if self._owner is None or not isinstance(on, bool):
+            return
+        self._owner.set(on)
+        await self._report_owner(ws)
+
+    async def _report_owner(self, ws: Socket) -> None:
+        if self._owner is None:
+            return
+        report = {"type": "owner_only", "on": self._owner.enabled, "ready": self._owner.ready}
+        await ws.send(json.dumps(report))
 
     async def _volume(self, ws: Socket, level: object) -> None:
         """Set the speaker volume the server asked for (anything else only reads it); report it."""

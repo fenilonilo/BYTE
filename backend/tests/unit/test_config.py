@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import time
 from typing import TYPE_CHECKING
 
 import pytest
@@ -189,3 +190,14 @@ def test_cameras_default_empty(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BYTE_OPENAI_API_KEY", "sk-test")
     monkeypatch.delenv("BYTE_CAMERAS", raising=False)
     assert load_settings().camera_list() == ()
+
+
+@pytest.mark.unit
+def test_bad_quiet_hours_are_an_issue_not_a_boot_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BYTE_API_TOKEN", "x" * 32)
+    monkeypatch.setenv("BYTE_QUIET_HOURS", "22h")
+    settings = load_settings()
+    assert settings.quiet_window() is None
+    assert [i.field for i in settings.issues] == ["quiet_hours"]
+    monkeypatch.setenv("BYTE_QUIET_HOURS", "22:00-07:00")
+    assert load_settings().quiet_window() == (time(22), time(7))

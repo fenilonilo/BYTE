@@ -123,6 +123,9 @@ class OpenAILiveSession(LiveSession):
         with _provider_errors():
             await self._conn.input_audio_buffer.append(audio=base64.b64encode(data).decode("ascii"))
 
+    async def pause_audio(self) -> None:
+        """No-op: Realtime has no end-of-stream event; its input buffer just waits for more."""
+
     async def events(self) -> AsyncIterator[LiveEvent]:
         with _provider_errors():
             async for raw in self._conn:

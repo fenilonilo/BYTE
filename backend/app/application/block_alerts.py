@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Sequence
     from datetime import datetime
 
+    from app.application.holiday_calendar import HolidayCalendar
     from app.application.tool_runner import ToolRunner
     from app.domain.plans import BlockAlert
     from app.ports.logger import LoggerPort
@@ -42,6 +43,7 @@ class BlockAlerts:
         *,
         scenes: ScenesPort | None = None,
         runner: ToolRunner | None = None,
+        holidays: HolidayCalendar | None = None,
     ) -> None:
         self._alerts = alerts
         self._plans = plans
@@ -50,6 +52,7 @@ class BlockAlerts:
         self._log = log
         self._scenes = scenes
         self._runner = runner
+        self._holidays = holidays
         self._done: set[str] = set()
 
     async def tick(self) -> None:
@@ -69,6 +72,8 @@ class BlockAlerts:
     async def _fire(self, alert: BlockAlert, rid: str, now: datetime, start: datetime) -> None:
         if any(r.id == rid for r in await self._store.all()):
             self._done.add(rid)
+            return
+        if self._holidays is not None and await self._holidays.on(now.date()):
             return
         text = await self._plans.read(alert.front)
         card = (go_card if alert.front == "go" else run_session)(text, now.date())

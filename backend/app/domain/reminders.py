@@ -18,6 +18,13 @@ BLOCK_PREFIX = "block-"
 SAY_PREFIX = "say-"
 WEEK_PREFIX = "week-"
 MUSE_PREFIX = "muse-"
+DOCUMENT_PREFIX = "doc-"
+AUTO_PREFIX = "auto-"  # Byte's own initiative
+HELD_PREFIX = "held-"  # several held notices said as one
+FOCUS_PREFIX = "focus-"  # the end of a focus; the owner asked for it
+VOICE_PREFIX = "voice-"  # the owner's recording; never in the reminder store
+PARCEL_PREFIX = "parcel-"
+PARCEL_KIND = "encomenda"  # what "menos disso" silences for them
 
 
 class ReminderKind(StrEnum):
@@ -33,6 +40,7 @@ class Reminder:
     kind: ReminderKind
     expires_at: datetime | None = None
     phone_fallback: bool = True  # False: wait for a voice device, never text the phone
+    ask: bool = False  # a question: the voice device listens for the answer after it
 
     def is_due(self, now: datetime) -> bool:
         return self.at <= now
@@ -57,13 +65,19 @@ class Reminder:
                 SAY_PREFIX,
                 WEEK_PREFIX,
                 MUSE_PREFIX,
+                DOCUMENT_PREFIX,
+                AUTO_PREFIX,
+                HELD_PREFIX,
+                FOCUS_PREFIX,
+                PARCEL_PREFIX,
             )
         )
 
 
 def spoken_time(at: datetime) -> str:
     """Words Piper reads naturally ("às 15 e 30"), unlike "15:30"."""
-    return f"às {at.hour} horas" if at.minute == 0 else f"às {at.hour} e {at.minute}"
+    lead, unit = ("à", "hora") if at.hour == 1 else ("às", "horas")
+    return f"{lead} {at.hour} {unit}" if at.minute == 0 else f"{lead} {at.hour} e {at.minute}"
 
 
 def calendar_warnings(events: Iterable[CalendarEvent], lead: timedelta) -> tuple[Reminder, ...]:

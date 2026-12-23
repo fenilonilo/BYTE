@@ -32,10 +32,14 @@ routes. Never send raw device or spreadsheet ids; an unknown name is `422`.
 | `GET /weather` | `{is_home, home: {name, region, country, label}\|null, forecast: Forecast\|null, home_now: Current\|null, errors: string[]}`. `forecast` is the city the panel shows (home unless the owner asked Byte to show another); `home_now` is the home city's current weather, for the bar chip. Each fails on its own: `null` plus `"forecast"` / `"home"` in `errors`, still 200. |
 | `GET /actions` | `{actions: [{id, tool, label, at, repeat}]}`, soonest first. Scheduled device actions (`repeat`: `none`, `daily`, `weekdays`, `weekends`); the model creates them with `schedule_action`, code fires them with no model call. |
 | `GET /weekly-report` | `{text}`: the spoken week summary (Notion task counts and streak, running, money, next Monday), composed in code, no model call. |
-| `GET /briefing` | `{text}`: the spoken day summary (greeting, weather, agenda, reminders, Notion tasks), composed in code, no model call. Parts that fail are left out. |
+| `GET /briefing` | `{text}`: the spoken day summary (greeting, today's holiday or the next one within 7 days, weather, agenda, reminders, Notion tasks), composed in code, no model call. Parts that fail are left out. |
 | `GET /server` | `{ok, summary, problems: string[]}`: health of the host (containers, disks, memory, backup, Tailscale) from the snapshot `deploy/host-status` writes. `404` when `BYTE_HOST_STATUS_PATH` is unset; an unreadable or stale snapshot is `ok: false`. No model call. |
 | `GET /speaker`, `POST /speaker` | Volume of the server's own speaker (the voice client on the host). `GET` → `{linked, volume}` (`volume` 0–100 or null until the client reports it). `POST {volume: 0..100}` → `ActionSchema`; the server relays `{"type":"volume","level"}` on `/ws/notifications`, the client sets ALSA `Master` (mapped %, unmuted) and reports back the same message. `503` when no voice client is linked. |
-| `POST /phone/token`, `GET /phone/notices/{id}` | Byte app notifications (Firebase). `POST {token}` registers the phone's FCM token (`^[A-Za-z0-9:_-]+$`, ≤ 4096) → `ActionSchema`. FCM carries only `{id, link, priority}`; the app fetches `GET /phone/notices/{id}` → `{id, title, body, priority, link}` (`link`: `document:<id>`, `agenda`, `system` or null; last 50 notices, in memory). `404` unknown notice, `503` when Firebase is off. |
+| `POST /speaker/message[?now=true]` | Plays a recording on the house speaker. Body: raw PCM16 mono 24 kHz (`application/octet-stream`), 0.3 to 30 s; the client converts (the server checks only size and evenness). → `202 {id}`. `422` too short or odd, `413` too long, `429` five waiting, `503` no device linked. Held by quiet hours and focus unless `now=true`, always by a live conversation; dropped after 10 min. |
+| `GET /status`, `POST /status/attention/clear` | `GET` → `{mood, focus_until, attention}` (`attention`: `"lynus"`, `"claude"` or null; fields in `byte-api.md`). `POST`, no body, clears `attention` and answers the same shape: call it once the owner has seen the mark. |
+| `GET /voice/owner-only`, `POST /voice/owner-only` | "Only the owner's voice wakes Byte", stored by the server's voice client. `GET` → `{linked, on, ready}` (`ready`: a model was trained on the owner's voice). `POST {on: bool}` waits up to 2 s for the client's report → `ActionSchema`; `503` no voice client linked, `409` not trained yet, `504` state unknown (read `GET` again). The `detail` text is pt-BR, show it as is. |
+| `POST /phone/token`, `GET /phone/notices/{id}` | Byte app notifications (Firebase). `POST {token}` registers the phone's FCM token (`^[A-Za-z0-9:_-]+$`, ≤ 4096) → `ActionSchema`. FCM carries only `{id, link, priority}`; the app fetches `GET /phone/notices/{id}` → `{id, title, body, priority, link}` (`link`: `document:<id>`, `agenda`, `system`, `ring` (find the phone) or null; last 50 notices, in memory). `404` unknown notice, `503` when Firebase is off. |
+| `POST /presence`, `GET /presence` | The Byte app says whether the owner is home. `POST {state: "home"\|"away"}` → `204` (any other field `422`: no position is ever stored). Send it on each change, and repeat it every few hours while away: a report older than 24 h counts as home. `GET` → `{state: "home"\|"away"\|"unknown", since: datetime\|null}` (`unknown`: never reported or older than 24 h; `since`: when the state last changed). While away, notices Byte raises on its own go to the phone instead of the speaker. |
 | `PUT /phone/location` | The Byte app reports where the phone is while it is open (on opening, and when the owner talks or types to Byte; at most every 2 min). Body `{latitude, longitude, name?, region?, country?, address?}` (the phone names the place with its own geocoder; strings ≤ 80, address ≤ 200; unknown fields `422`) → `ActionSchema`. Only the last position is kept, in memory. Used by `where_am_i` and by `get_weather`/`show_weather` with `city: "aqui"`. |
 | `GET /diagnostics?refresh=1` | `{checked_at, ok, items: [{key, label, area, status, reason, hint}]}`: one row per integration and schedule, plus one `error` row per invalid setting (`key` `config.<field>`) and per feature that could not be built at boot. `status`: `ok`, `off` (not configured on purpose), `degraded` (works partly, e.g. 1 of 2 lamps) or `error` (configured but failing). `reason` is short pt-BR, `hint` names the env vars or the doc; never a secret or a value. Checks run concurrently (5 s each), cached 60 s; `refresh=1` bypasses the cache. `ok` is false while any item is `degraded` or `error`. No model call. |
 | `GET /cameras` | `{cameras: string[]}`: names of the configured home cameras (`BYTE_CAMERAS`); empty list when none. |
@@ -47,17 +51,18 @@ routes. Never send raw device or spreadsheet ids; an unknown name is `422`.
 | `POST /cameras/{name}/stop` | Stops the move; `204`. Send it on release, pointer leave and blur. |
 | `POST /cameras/{name}/snapshot` | Runs `camera_snapshot` through `ToolRunner`: `{message}`; the frame then arrives like any snapshot (`{"type":"camera"}`). `404` unknown camera. |
 | `GET /memories` | `{memories: [{id, text, created_at}]}`, newest first: the facts Byte remembers about the owner (`BYTE_MEMORY_PATH`). |
+| `GET /diary?days=30` | `{entries: [{id, at, text, summary}]}`, newest first, at most 200: the owner's diary (`days` 1 to 366, else `422`). Private: show it only behind the device's own lock. |
 | `GET /lists` | `{lists: [{title, items: [{id, title}]}]}`: every Google Tasks list with its open items (in-memory "compras" and "tarefas" without Google credentials). |
 | `POST /lists/{title}/items` | `{items: "leite, café"}` (comma or " e " separated). Adds the ones not already open; message like `compras: +leite`. Unknown list is `422`. |
 | `POST /lists/{title}/items/{id}/done` | none. Checks the item off; unknown list or item is `404`. |
 | `GET /scenes` | `{scenes: string[]}`: names of the saved scenes (`BYTE_SCENES_PATH`), empty when none. |
-| `GET /today` | `{date, items: TodayItem[], unavailable: string[]}`: the day's timeline (calendar events, Notion tasks, owner reminders and alarms, scheduled actions, configured block alerts, unpaid bills due today), sorted by time with untimed items first. Sources are read concurrently; one that fails is left out and named in `unavailable` (`calendar`, `reminders`, `actions`, `bills`, `notion`), still 200. No Notion configured: no tasks, nothing listed as unavailable. |
+| `GET /today` | `{date, items: TodayItem[], unavailable: string[]}`: the day's timeline (the holiday, calendar events, Notion tasks, owner reminders and alarms, scheduled actions, configured block alerts, unpaid bills due today, parcels arriving today), sorted by time with untimed items first (a `holiday` before all). Sources are read concurrently; one that fails is left out and named in `unavailable` (`holidays`, `calendar`, `reminders`, `actions`, `bills`, `notion`, `parcels`), still 200. A `parcel` item (out for delivery or promised today) has no time; `detail` is its status in pt-BR. No Notion configured: no tasks, nothing listed as unavailable. |
 | `GET /today/card?front=go\|corrida` | `{front, text}`: the spoken card of the day from the plan file (same text as the `today_card` tool). `text` says there is no card when the day has none. `503` without `BYTE_PLANS_DIR`, `502` when the plan file is unreadable, `422` for another `front`. |
 | `GET /documents` | `{documents: [{id, title, status: "queued"\|"working"\|"ready"\|"failed", created, reason, has_pdf}]}`, newest first: the documents Claude writes on the host (`BYTE_DOCS_DIR`). `503` `Documentos não configurados` when unset, `502` when the folder is unreadable. |
 | `GET /documents/{id}/html` | The ready document's `index.html` as `text/html; charset=utf-8`, with `Content-Security-Policy: sandbox` and `X-Content-Type-Options: nosniff` (it is model-written HTML: render it only in a sandboxed viewer). `id` is 12 lowercase hex chars (`422` otherwise); `404` when unknown or not ready; `503`/`502` as above. |
 | `GET /documents/{id}/pdf` | The ready document's `documento.pdf` as `application/pdf`, same headers. `404` when it has no PDF. |
 | `DELETE /documents/{id}` | none → `204`. `404` unknown, `409` while Claude is still writing it. |
-| `GET /reminders` | `{reminders: Reminder[]}`, soonest first. Calendar warnings are left out (the agenda shows the events). A reminder stays listed after its time until the device has played it and acked. |
+| `GET /reminders` | `{reminders: Reminder[]}`, soonest first. Calendar warnings (the agenda shows the events) and the notices Byte makes itself (`auto-`, `held-`, briefing, block alerts, ...) are left out. A reminder stays listed after its time until the device has played it and acked. |
 
 ```
 Light    {name, available, power, mode: "white"|"colour"|"scene"|"music", brightness 1-100,
@@ -70,7 +75,7 @@ Music    {playing, item: MusicItem|null, progress_ms, duration_ms, volume 0-100,
           repeat: "off"|"track"|"context", device}
 MusicItem {uri, name, kind, artist}
 Event    {id, title, start (ISO 8601), duration_minutes}
-TodayItem {time: "HH:MM"|null, kind: "event"|"task"|"reminder"|"alarm"|"action"|"alert"|"bill", title, detail: string|null,
+TodayItem {time: "HH:MM"|null, kind: "holiday"|"event"|"task"|"reminder"|"alarm"|"action"|"alert"|"bill", title, detail: string|null,
           status: string|null, id: string|null}  (a task's id is its Notion page id)
 Expense  {amount_cents, category, description, date (YYYY-MM-DD)}
 Reminder {id, text, at (ISO 8601), kind: "lembrete"|"alarme"}
@@ -81,6 +86,25 @@ Forecast {place: {name, region, country, label}, current: Current,
 Current  {temperature, feels_like, humidity, wind_kmh, condition, raining, is_day}
 condition: "clear"|"partly_cloudy"|"cloudy"|"fog"|"drizzle"|"rain"|"storm"
 ```
+
+## Parcels
+
+`Parcel`: `{id, label, product, store, order, code, url, status, eta, updated, delivered_at, note,
+sources: string[]}`. Show `label`, else `product`, else `store`. `product`, `store` and `note` come
+from outside: render as text, never HTML. Any text field may be `""`; `eta` is `YYYY-MM-DD` or
+null, `updated` (last news) and `delivered_at` are ISO 8601 with offset. `status`: `pedido`,
+`enviado`, `em_transito`, `saiu_para_entrega`, `entregue`, `problema`, `desconhecido`.
+
+| Route | Body / response |
+|---|---|
+| `GET /parcels` | `{items: Parcel[], sources: [{name, ok, checked_at}], attribution: {text, url}\|null}`. Closest to arriving first; delivered ones for 14 days. `sources` lists only configured ones (`pacotevicio` when its key is set, `gmail` when the read-only mail login is set, `link` when there is a chat model, `notificacao` once the phone sent a first notice, `checked_at` being the last one): `ok: false` means the last reading failed (also while it rests, is refused or out of budget), `checked_at` is the last good one (null before the first). `attribution` is `{"text": "Rastreio fornecido por PacoteVicio.dev", "url": "https://pacotevicio.dev"}` while that source is configured, else null. When it is not null, every screen that shows parcels must show `text` as a link to `url`. |
+| `POST /parcels` | `{value, label?}` (`value` up to 2000: a tracking code or an `https` link; `label` up to 80) → `200 Parcel`. The same code or link again returns the same parcel (a new `label` replaces the old). A link is read once before the answer (up to 6 s); when its page cannot be read the parcel is listed and `note` says why ("não consigo ler essa página" or "essa página pede login"), in this answer only. `422` `{"detail": "isso não é um código de rastreio nem um link https"}`, `"não abro esse link: ele não leva a uma página pública"` or `"a lista de encomendas está cheia (200); apague alguma antes"`; a body out of shape or length is `422` with FastAPI's `detail` list. |
+| `DELETE /parcels/{id}` | `204`. `404` `{"detail": "Encomenda não encontrada"}`. |
+| `POST /parcels/notification` | `{store, title, text, at}`: a notice of a store's app, forwarded by the phone. `store` is `"amazon"`, `"mercadolivre"` or `"magalu"`; `title` up to 200 and `text` up to 500 characters (either may be `""`); `at` is when the phone got it, an ISO 8601 string with offset, at most 24 h old and 5 min ahead. All four fields required, no others. `204` whether or not it was understood. `429` `{"detail": "muitos avisos; espere um pouco"}` after 60 in an hour. `422` `{"detail": "aviso fora do formato"}` or `"aviso fora do prazo"`; the input is never sent back. |
+| `POST /parcels/refresh` | No body. Reads every source now (up to 30 s) and answers like `GET /parcels`; a source keeps its own intervals (PacoteVício asks one code at most every 6 h, 2 h while out for delivery but not waiting for pickup, 12 h when not found), so it may read nothing new. `429` `{"detail": "acabei de atualizar; espere um minuto"}` within a minute of the previous one. |
+
+All five need the token (`401`) and answer `500` when the parcel file cannot be read or written
+(it is then left untouched). None asks confirmation.
 
 ## Actions
 
@@ -101,6 +125,7 @@ All send only the fields to change (omit the rest; unknown fields are `422`).
 | `DELETE /reminders/{id}` | none. Unknown id is `422`. |
 | `DELETE /actions/{id}` | none. Cancels a scheduled action. Unknown id is `422`. |
 | `DELETE /memories/{id}` | none. Forgets one fact at once, no confirmation. `204`; unknown id is `404`. |
+| `DELETE /diary/{id}` | none. Forgets one diary entry at once, no confirmation. `204`; unknown id is `404`. |
 
 Response (`200`), shape `Action`:
 
@@ -111,7 +136,8 @@ Response (`200`), shape `Action`:
 
 - `done`: it ran; `message` is the human text of the result. Refetch the relevant GET.
 - `pending_confirmation`: nothing ran. `summary` is generated by the server (for agenda deletes it names the event title, e.g. `Apagar o evento "Dentista"`); show it and offer
-  Confirm / Cancel. Asks for: `DELETE /agenda/*` and `POST /finance/expenses`. Lights, climate and music
+  Confirm / Cancel. Asks for: `DELETE /agenda/*`, `POST /finance/expenses` and
+  `POST /finance/bills/{id}/pay`. Lights, climate and music
   never ask.
 
 `POST /today/tasks/{id}/status` `{status: "Feita"|"Mínima"|"Furou"|"Planejada"}` → `204`. Checks a Notion task in (the panel's Hoje buttons; same write as the `checkin_task` tool, no confirmation, reversible in Notion). `422` for another status or a malformed id, `503` without Notion, `502` when Notion fails or does not know the page.
@@ -159,11 +185,15 @@ new WebSocket('wss://<host>/api/v1/live', ['bearer', token]);  // Sec-WebSocket-
   chat and voice share one conversation); mic audio is buffered (5 s cap) until `ready`; then
   PCM16 mono 24 kHz little-endian binary frames both ways (40 ms frames up). Events used:
   `ready`, `transcript {role, text}` (shown in the chat box), `interrupt` (flush playback, reply
-  `{"type":"played","audio_end_ms"}`), `turn_done`, `error {code}`, `closed`. Close 4000 means
+  `{"type":"played","audio_end_ms"}`), `turn_done`, `error {code}`, `closed`. Optional client message: `{"type":"speaking"}` while the
+  user talks, at most every 2 s (`voice/` sends it; unknown types are ignored); it holds the
+  server's idle clock for up to 120 s per user turn. Close 4000 means
   another client took over: the panel says so and does not reconnect.
-- Half-duplex by default like `voice/` (mic ignored while Byte talks; `BARGE_IN` in `frontend/live.js`).
+- Full duplex (`BARGE_IN = true` in `frontend/live.js`): the mic keeps streaming while Byte talks,
+  relying on the browser's echo cancellation, so speaking over Byte interrupts it. With `false`
+  the panel drops mic audio while Byte talks and for 0.3 s after.
   The panel closes the session 12 s (counted after Byte finishes speaking) after `ready` or `turn_done` with no speech; the server's own
-  60 s idle and 10 min cap still apply.
+  30 s idle and 10 min cap still apply.
 - Wake word "Ei Byte" runs in the browser: `frontend/models/{melspectrogram,embedding_model}.onnx`
   (from the openwakeword package) + `ei_byte.onnx` (copy of `models/ei_byte.onnx`, retrain means
   re-copy), threshold 0.5, onnxruntime-web loaded from jsDelivr when "escuta ativa" is turned on.
@@ -231,6 +261,16 @@ against the project's specs and plans, and stops when the task is done.
   turns and on resume. Camera names carry spaces and accents: URL-encode them in every path.
 - `DELETE /weather/display` runs `show_weather` with no city through `ToolRunner` (back to home)
   and answers with the `GET /weather` body.
+- Server → panel: text `{"type":"status","mood","focus_until","attention"}` on connect and when it
+  changes: what every screen draws (also `GET /api/v1/status`; fields in `byte-api.md`).
+
+## Notifications (`WS /api/v1/ws/notifications`): not for the panel
+
+It has one listener, the server's voice client; connecting the panel or the app would take it
+over (close 4000). Protocol in [`byte-api.md`](byte-api.md). A notice there may be a question
+(`"ask": true`), and several held ones arrive as one with an id starting `held-`. Neither the
+panel nor the app is told about a pending question: the phone only gets the notice's text, and
+the owner answers through `POST /messages` or `/live` within 15 minutes.
 
 ## Music ducking during voice
 

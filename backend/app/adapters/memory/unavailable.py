@@ -2,14 +2,16 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from app.domain.exceptions import ModelUnavailableError, WeatherUnavailableError
+from app.domain.exceptions import HolidayError, ModelUnavailableError, WeatherUnavailableError
 from app.ports.chat_model import ChatModelPort
+from app.ports.holidays import HolidayPort
 from app.ports.live_session import LiveSession, LiveSessionPort
 from app.ports.weather import WeatherPort
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from app.domain.holidays import Holiday
     from app.domain.model import ModelMessage, ModelTurn
     from app.domain.tools import ToolSpec
     from app.domain.weather import Forecast, Place
@@ -43,3 +45,10 @@ class UnavailableWeather(WeatherPort):
 
     async def forecast(self, place: Place) -> Forecast:
         raise WeatherUnavailableError("weather extra not installed")
+
+
+class UnavailableHolidays(HolidayPort):
+    """Stands in when aiohttp is not installed."""
+
+    async def national(self, year: int) -> tuple[Holiday, ...]:
+        raise HolidayError("holiday extra not installed")

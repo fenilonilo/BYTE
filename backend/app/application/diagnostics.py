@@ -93,6 +93,10 @@ class Diagnostics:
         self._cached = (now, report)
         return report
 
+    def latest(self) -> Report | None:
+        """The last report, however old; checks nothing."""
+        return None if self._cached is None else self._cached[1]
+
     def _keys(self) -> set[str]:
         return {s.key for s in self._specs}
 

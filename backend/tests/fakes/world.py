@@ -14,6 +14,7 @@ from app.application.tools.catalog import build_tool_registry
 from app.application.use_cases.process_chat_message import ProcessChatMessage
 from app.config import Settings
 from app.domain.model import ModelTurn
+from app.domain.phrases import Phrases
 from app.domain.tools import ToolCall
 from tests.fakes.chat_model import ScriptedChatModel
 from tests.fakes.clock import FakeClock, wall
@@ -21,7 +22,10 @@ from tests.fakes.logger import RecordingLogger
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+    from pathlib import Path
 
+    from app.application.owner_filter import OwnerFilter
+    from app.application.questions import Questions
     from app.ports.memory import MemoryStorePort
 
 TOKEN = "t" * 32
@@ -45,6 +49,9 @@ class World:
         memory: MemoryStorePort | None = None,
         memory_chars: int = 1500,
         fast_path: bool = False,
+        owner_filter: OwnerFilter | None = None,
+        questions: Questions | None = None,
+        persona_path: Path | None = None,
     ) -> None:
         self.light = InMemoryLight()
         self.calendar = InMemoryCalendar()
@@ -52,7 +59,13 @@ class World:
         self.pending = PendingActionStore(FakeClock())
         self.log = RecordingLogger()
         registry = build_tool_registry(
-            self.light, InMemoryClimate(), InMemoryMusic(), self.calendar, InMemoryExpenses()
+            self.light,
+            InMemoryClimate(),
+            InMemoryMusic(),
+            self.calendar,
+            InMemoryExpenses(),
+            owner_filter=owner_filter,
+            questions=questions,
         )
         self.runner = ToolRunner(registry, self.pending, self.log)
         self.model = ScriptedChatModel(turns)
@@ -69,7 +82,10 @@ class World:
             projects=projects,
             memory=memory,
             memory_chars=memory_chars,
+            persona_path=persona_path,
             fast_path=fast_path,
+            phrases=Phrases(lambda _n: 0),
+            questions=questions,
         )
 
 

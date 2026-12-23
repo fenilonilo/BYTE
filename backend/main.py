@@ -26,6 +26,8 @@ from app.api.deps import (
     get_climate,
     get_diagnostics,
     get_document_hub,
+    get_gmail_orders,
+    get_habit_log,
     get_host_status,
     get_indexer,
     get_knowledge,
@@ -35,9 +37,13 @@ from app.api.deps import (
     get_lynus,
     get_muse_hub,
     get_music,
+    get_notice_desk,
     get_notion,
+    get_pacotevicio,
+    get_parcels,
     get_project_session,
     get_push,
+    get_questions,
     get_reminder_hub,
     get_reminder_store,
     get_routine_nudge_time,
@@ -45,7 +51,9 @@ from app.api.deps import (
     get_runner,
     get_settings,
     get_speech,
+    get_status_hub,
     get_store,
+    get_triggers,
     get_wall_clock,
     get_weekly_report,
     get_weekly_schedule,
@@ -57,6 +65,7 @@ from app.api.live import router as live_router
 from app.api.lynus import router as lynus_router
 from app.api.notifications import router as notifications_router, run_reminders
 from app.api.panel import router as panel_router
+from app.api.parcels import router as parcels_router
 from app.api.phone import router as phone_router
 from app.api.router import router
 from app.api.session import router as session_router
@@ -67,12 +76,16 @@ from app.application.block_alerts import run_block_alerts
 from app.application.briefing import run_briefing
 from app.application.diagnostics import run_diagnostic_alerts
 from app.application.document_hub import run_document_hub
+from app.application.habits import run_habits
 from app.application.knowledge_indexer import run_indexer
 from app.application.muse_hub import run_muse_hub
+from app.application.parcels import run_parcels
+from app.application.proactive import run_proactive
 from app.application.routine_nudge import run_routine_nudge
 from app.application.routine_sync import run_routine_sync
 from app.application.scheduled_actions import run_actions
 from app.application.server_status import run_server_alerts
+from app.application.status import run_status, run_status_inputs
 from app.application.weekly_report import run_weekly_report
 
 if TYPE_CHECKING:
@@ -163,6 +176,17 @@ def _blocks_loop() -> Coroutine[None, None, None] | None:
     return run_block_alerts(alerts, get_logger())
 
 
+def _proactive_loop() -> Coroutine[None, None, None]:
+    return run_proactive(
+        get_triggers(),
+        get_reminder_store(),
+        get_notice_desk(),
+        get_logger(),
+        questions=get_questions(),
+        clock=get_wall_clock(),
+    )
+
+
 def _indexer_loop(settings: Settings) -> Coroutine[None, None, None] | None:
     if (indexer := get_indexer()) is None:
         return None
@@ -207,15 +231,20 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         "reminders",
         lambda: run_reminders(get_reminder_hub(), get_wall_clock(), get_logger()),
     )
+    _start(background, "status", lambda: run_status(get_status_hub(), get_logger()))
+    _start(background, "status_inputs", lambda: run_status_inputs(get_status_hub(), get_logger()))
     _start(background, "actions", lambda: run_actions(get_action_scheduler(), get_logger()))
     _start(background, "briefing", _briefing_loop)
     _start(background, "weekly_report", _weekly_loop)
     _start(background, "routine_nudge", _nudge_loop)
     _start(background, "block_alerts", _blocks_loop)
+    _start(background, "proactive", _proactive_loop)
+    _start(background, "habits", lambda: run_habits(get_habit_log()))
     _start(background, "server_alerts", _server_alerts)
     _start(background, "diagnostic_alerts", _diagnostic_alerts)
     _start(background, "documents", _documents_loop)
     _start(background, "muse", _muse_loop)
+    _start(background, "parcels", lambda: run_parcels(get_parcels(), get_logger()))
     _start(background, "indexer", lambda: _indexer_loop(settings))
     _start(background, "routine_sync", lambda: _routine_sync_loop(settings))
     yield
@@ -234,6 +263,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         await close()
     if (notion := get_notion()) is not None:
         await notion.aclose()
+    if (tracker := get_pacotevicio()) is not None:
+        await tracker.aclose()
+    if (mail := get_gmail_orders()) is not None:
+        await mail.aclose()
     if (phone := get_push()) is not None:
         await phone.aclose()
 
@@ -262,6 +295,7 @@ app.include_router(documents_router, prefix="/api/v1")
 app.include_router(session_router, prefix="/api/v1")
 app.include_router(diagnostics_router, prefix="/api/v1")
 app.include_router(phone_router, prefix="/api/v1")
+app.include_router(parcels_router, prefix="/api/v1")
 install_error_handlers(app)
 
 

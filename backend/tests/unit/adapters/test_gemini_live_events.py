@@ -1,15 +1,21 @@
 from __future__ import annotations
 
+from contextlib import AsyncExitStack
+from unittest.mock import AsyncMock
+
 import pytest
 from google.genai import types
 
 from app.adapters.gemini.live_events import GeminiEventMapper
+from app.adapters.gemini.live_session import GeminiLiveSession
+from app.domain.exceptions import LiveSessionError
 from app.domain.live import (
     AssistantAudio,
     AssistantTranscript,
     LiveError,
     ResponseDone,
     ResponseStarted,
+    UserActivity,
     UserSpeechStarted,
     UserTranscript,
 )
@@ -39,8 +45,11 @@ TURN_COMPLETE = content(turn_complete=True)
 @pytest.mark.unit
 def test_user_transcript_is_joined_and_released_when_the_turn_ends() -> None:
     m = GeminiEventMapper()
-    assert m.map(heard("liga a ")) == [UserSpeechStarted(item_id="user-1")]
-    assert m.map(heard("luz")) == []
+    assert m.map(heard("liga a ")) == [
+        UserSpeechStarted(item_id="user-1"),
+        UserActivity(),
+    ]
+    assert m.map(heard("luz")) == [UserActivity()]
     assert m.map(audio(b"\x01\x02")) == [
         ResponseStarted(),
         AssistantAudio(data=b"\x01\x02", item_id="turn-1"),
@@ -58,7 +67,7 @@ def test_a_late_transcript_during_the_answer_is_not_new_speech() -> None:
     m = GeminiEventMapper()
     m.map(heard("liga a"))
     m.map(audio(b"\x01"))
-    assert m.map(heard(" luz")) == []
+    assert m.map(heard(" luz")) == [UserActivity()]
     assert m.map(audio(b"\x02")) == [AssistantAudio(data=b"\x02", item_id="turn-1")]
     assert m.map(TURN_COMPLETE) == [
         UserTranscript(item_id="user-1", text="liga a luz"),
@@ -71,7 +80,10 @@ def test_a_late_transcript_while_a_tool_runs_is_released_at_once() -> None:
     m = GeminiEventMapper()
     m.map(heard("si"))
     m.map(types.LiveServerMessage(tool_call=types.LiveServerToolCall(function_calls=[])))
-    assert m.map(heard("m")) == [UserTranscript(item_id="user-1", text="m")]
+    assert m.map(heard("m")) == [
+        UserActivity(),
+        UserTranscript(item_id="user-1", text="m"),
+    ]
 
 
 @pytest.mark.unit
@@ -132,3 +144,18 @@ def test_go_away_is_an_error_and_empty_messages_are_ignored() -> None:
     assert m.map(away) == [LiveError(code="go_away")]
     assert m.map(types.LiveServerMessage()) == []
     assert m.map(types.LiveServerMessage(setup_complete=types.LiveServerSetupComplete())) == []
+
+
+@pytest.mark.unit
+async def test_an_audio_pause_tells_gemini_the_stream_ended() -> None:
+    sdk = AsyncMock()
+    await GeminiLiveSession(sdk, AsyncExitStack()).pause_audio()
+    sdk.send_realtime_input.assert_awaited_once_with(audio_stream_end=True)
+
+
+@pytest.mark.unit
+async def test_a_failed_audio_pause_is_a_domain_error() -> None:
+    sdk = AsyncMock()
+    sdk.send_realtime_input.side_effect = OSError("gone")
+    with pytest.raises(LiveSessionError):
+        await GeminiLiveSession(sdk, AsyncExitStack()).pause_audio()

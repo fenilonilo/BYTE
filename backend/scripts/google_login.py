@@ -71,7 +71,8 @@ def _save(values: dict[str, str]) -> None:
     env.write_text("\n".join([*kept, *(f"{k}={v}" for k, v in values.items())]) + "\n", "utf-8")
 
 
-def main() -> None:
+def login(scope: str) -> tuple[str, str, str]:
+    """The consent flow for one scope: client id, client secret and the new refresh token."""
     args = [a for a in sys.argv[1:] if a != "--colar"]
     paste = "--colar" in sys.argv or not (
         os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
@@ -92,7 +93,7 @@ def main() -> None:
                 "client_id": client_id,
                 "response_type": "code",
                 "redirect_uri": redirect,
-                "scope": SCOPE,
+                "scope": scope,
                 "state": state,
                 "access_type": "offline",
                 "prompt": "consent",
@@ -125,6 +126,11 @@ def main() -> None:
     req = urllib.request.Request(TOKEN_URL, data=data)
     with urllib.request.urlopen(req) as res:  # noqa: S310
         token = json.load(res)["refresh_token"]
+    return client_id, client_secret, token
+
+
+def main() -> None:
+    client_id, client_secret, token = login(SCOPE)
     _save(
         {
             "BYTE_GOOGLE_CLIENT_ID": client_id,

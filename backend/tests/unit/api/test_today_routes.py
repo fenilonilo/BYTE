@@ -11,14 +11,18 @@ from app.adapters.files.json_reminder_store import JsonReminderStore
 from app.adapters.memory.in_memory_actions import InMemoryActions
 from app.adapters.memory.in_memory_calendar import InMemoryCalendar
 from app.adapters.memory.in_memory_expenses import InMemoryExpenses
+from app.adapters.memory.in_memory_holidays import InMemoryHolidays
 from app.adapters.memory.in_memory_plans import InMemoryPlans
 from app.adapters.memory.in_memory_routine import InMemoryRoutine
+from app.adapters.memory.in_memory_state import InMemoryState
 from app.api import deps
 from app.api.today import router
+from app.application.holiday_calendar import HolidayCalendar
 from app.application.today import TodayTimeline
 from app.domain.actions import Repeat, ScheduledAction
-from app.domain.exceptions import CalendarError
+from app.domain.exceptions import CalendarError, ParcelStoreError
 from app.domain.finance import Bill
+from app.domain.parcels import Parcel, ParcelStatus
 from app.domain.plans import BlockAlert
 from app.domain.reminders import Reminder, ReminderKind
 from app.domain.routine import RoutineTask
@@ -196,3 +200,102 @@ def test_sort_puts_untimed_first_and_keeps_ties() -> None:
         TodayItem("10:00", "task", "c"),
     )
     assert sort_items([a, b, c]) == [b, a, c]
+
+
+async def test_a_holiday_comes_first_and_has_no_time(tmp_path: Path) -> None:
+    env = Env(tmp_path)
+    calendar = HolidayCalendar(InMemoryHolidays(), InMemoryState(), clock, env.log)
+    await calendar.teach(DAY, "Padroeira", yearly=False)
+    env.expenses.add_bill(Bill("b1", "Luz", 18690, DAY))
+    env.timeline = TodayTimeline(
+        env.calendar,
+        env.reminders,
+        env.actions,
+        env.expenses,
+        clock=clock,
+        log=env.log,
+        routine=env.routine,
+        holidays=calendar,
+    )
+    items = env.client.get(f"{P}/today", headers=AUTH).json()["items"]
+    assert items[0] == {
+        "time": None,
+        "kind": "holiday",
+        "title": "Padroeira",
+        "detail": None,
+        "status": None,
+        "id": None,
+    }
+    assert "bill" in [i["kind"] for i in items]
+
+
+class BrokenHolidays(HolidayCalendar):
+    async def on(self, day: date) -> None:
+        raise RuntimeError("down")
+
+
+@pytest.mark.parametrize(("source_down", "blocks"), [(False, []), (True, ["Bloco de Go"])])
+async def test_no_block_on_a_holiday_unless_the_source_fails(
+    tmp_path: Path, source_down: bool, blocks: list[str]
+) -> None:
+    env = Env(tmp_path)
+    kind = BrokenHolidays if source_down else HolidayCalendar
+    calendar = kind(InMemoryHolidays(), InMemoryState(), clock, env.log)
+    await calendar.teach(DAY, "Padroeira", yearly=False)
+    timeline = TodayTimeline(
+        env.calendar,
+        env.reminders,
+        env.actions,
+        env.expenses,
+        clock=clock,
+        log=env.log,
+        alerts=(BlockAlert("go", time(18, 55), frozenset({1})),),
+        holidays=calendar,
+    )
+    items = (await timeline.read()).items
+    assert [i.title for i in items if i.kind == "alert"] == blocks
+
+
+async def test_parcels_due_today_are_on_the_timeline(tmp_path: Path) -> None:
+    env = Env(tmp_path)
+    parcels = [
+        Parcel("p1", NOW, product="Fone", status=ParcelStatus.SAIU_PARA_ENTREGA),
+        Parcel("p2", NOW, status=ParcelStatus.ENVIADO, eta=DAY, store="amazon"),
+        Parcel("p3", NOW, status=ParcelStatus.ENVIADO),
+    ]
+
+    async def listed() -> list[Parcel]:
+        return parcels
+
+    env.timeline = TodayTimeline(
+        env.calendar,
+        env.reminders,
+        env.actions,
+        env.expenses,
+        clock=clock,
+        log=env.log,
+        parcels=listed,
+    )
+    items = env.client.get(f"{P}/today", headers=AUTH).json()["items"]
+    assert [(i["kind"], i["title"], i["detail"], i["id"]) for i in items] == [
+        ("parcel", "Fone", "saiu para entrega", "p1"),
+        ("parcel", "Encomenda da Amazon", "enviada, previsto para 8 de dezembro", "p2"),
+    ]
+
+
+async def test_a_broken_parcel_list_is_only_missing(tmp_path: Path) -> None:
+    env = Env(tmp_path)
+
+    async def listed() -> list[Parcel]:
+        raise ParcelStoreError("broken")
+
+    timeline = TodayTimeline(
+        env.calendar,
+        env.reminders,
+        env.actions,
+        env.expenses,
+        clock=clock,
+        log=env.log,
+        parcels=listed,
+    )
+    assert (await timeline.read()).unavailable == ["parcels"]

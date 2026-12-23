@@ -8,7 +8,7 @@ class TodayItem:
     """One line of the day's timeline in the panel."""
 
     time: str | None  # "HH:MM"; None when the item has no time of day
-    kind: str  # event, task, reminder, alarm, action, alert or bill
+    kind: str  # holiday, event, task, reminder, alarm, action, alert, bill or parcel
     title: str
     detail: str | None = None
     status: str | None = None

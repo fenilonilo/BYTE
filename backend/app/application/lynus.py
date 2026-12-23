@@ -27,6 +27,7 @@ if TYPE_CHECKING:
 
     from app.application.claude_bridge import ClaudeBridge
     from app.application.project_session import ProjectSession
+    from app.application.status import Attention
     from app.domain.projects import Project
     from app.domain.tools import ToolCall
     from app.ports.chat_model import ChatModelPort
@@ -132,6 +133,7 @@ class Lynus:
         limits: LynusLimits | None = None,
         trust_file: str | None = None,
         phone: PushPort | None = None,
+        attention: Attention | None = None,
     ) -> None:
         """`trust_file`: Claude Code's own state file, read only, to see the folders it trusts."""
         self._model = model
@@ -144,6 +146,7 @@ class Lynus:
         self._limits = limits or LynusLimits()
         self._trust_file = trust_file
         self._phone = phone
+        self._attention = attention
         self._phase = LynusPhase.OFF
         self._project: Project | None = None
         self._task = ""
@@ -181,6 +184,8 @@ class Lynus:
                 "painel, escolha 'Yes, I trust this folder' e chame o Lynus de novo"
             )
         await self._halt()
+        if self._attention is not None:
+            self._attention.clear("lynus")
         await self._session.open(chosen.name, STRICT_PERMISSIONS)
         guide = await self._read(chosen, "CLAUDE.md") or "(sem CLAUDE.md)"
         self._project, self._task, self._turns = chosen, task, 0
@@ -215,7 +220,7 @@ class Lynus:
         await self._halt()
         if self._session.current is not None:
             await self._session.write(INTERRUPT)
-        await self._finish(LynusPhase.STOPPED, "Parado pelo dono.")
+        await self._finish(LynusPhase.STOPPED, "Parado pelo dono.", by_owner=True)
         return self._phase
 
     async def aclose(self) -> None:
@@ -379,9 +384,16 @@ class Lynus:
         return answer
 
     async def _finish(
-        self, phase: LynusPhase, text: str, role: Literal["lynus", "system"] = "system"
+        self,
+        phase: LynusPhase,
+        text: str,
+        role: Literal["lynus", "system"] = "system",
+        *,
+        by_owner: bool = False,
     ) -> None:
         self._bridge.pilot = None
+        if self._attention is not None and not by_owner:
+            self._attention.mark("lynus")
         await self._set_phase(phase)
         await self._note(role, text)
         if self._phone is not None and phase in (LynusPhase.DONE, LynusPhase.FAILED):

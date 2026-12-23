@@ -8,9 +8,9 @@ Runs on the **server** and is changed only there, except `voice/training/` and
 `voice/` is a small daemon that runs on the machine with the microphone and speaker (an Ubuntu
 Server laptop). It listens for the wake word "Ei Byte" locally with openWakeWord; nothing leaves the
 machine while idle. After the wake word it opens `WS /live` on the Byte API, streams microphone
-audio, and plays the agent's reply. The microphone is muted while the agent speaks (half-duplex,
-no barge-in). Once the agent finishes a turn, the client closes the session after
-`BYTE_VOICE_IDLE_SECONDS` of silence (before the first finished turn, the server's own 60 s idle
+audio, and plays the agent's reply. The microphone is not sent while the agent speaks
+(half-duplex); saying "Ei Byte" over it cuts it off. Once the agent finishes a turn, the client closes the session after
+`BYTE_VOICE_IDLE_SECONDS` of silence (before the first finished turn, the server's own 30 s idle
 limit applies). A new wake word opens a new session. Design:
 `docs/superpowers/specs/2026-10-05-voice-client-wake-word-design.md`.
 
@@ -18,11 +18,149 @@ Settings (env, `BYTE_` prefix): `BYTE_API_TOKEN` (same token as the server, at l
 `BYTE_VOICE_WAKE_MODEL` (openWakeWord model name such as `hey_jarvis`, or a path to an `.onnx`),
 `BYTE_VOICE_URL` (default `ws://127.0.0.1:8000/api/v1/live`: the compose API on host loopback, plain
 ws:// because the audio never leaves the machine), `BYTE_VOICE_THRESHOLD` (0.5),
-`BYTE_VOICE_IDLE_SECONDS` (8), `BYTE_VOICE_SEGMENT` (`auto`), `BYTE_VOICE_INPUT_DEVICE`,
+`BYTE_VOICE_PATIENCE` (3 frames in a row), `BYTE_VOICE_COOLDOWN_SECONDS` (2),
+`BYTE_VOICE_VAD_THRESHOLD` (0.5, openWakeWord's own voice gate),
+`BYTE_VOICE_IDLE_SECONDS` (8), `BYTE_VOICE_NO_SPEECH_SECONDS` (6, `0` = never),
+`BYTE_VOICE_SPEECH_THRESHOLD` (0.7), `BYTE_VOICE_MIN_PEAK` (0.87, `0` = off), `BYTE_VOICE_SEGMENT` (`auto`), `BYTE_VOICE_INPUT_DEVICE`,
 `BYTE_VOICE_OUTPUT_DEVICE`, `BYTE_VOICE_LOG_LEVEL`.
 
-Known limitation: an utterance that starts after a turn and runs longer than the idle timeout is
-cut. Raise `BYTE_VOICE_IDLE_SECONDS` if that happens.
+The model retrained on 2026-12-23 (`novo2`, SHA-256 `dedf3683…`) needs `BYTE_VOICE_PATIENCE=2`: with
+3 it lost 2 of the owner's 9 test calls, with 2 it kept all 9 and opened 1 of 10 false ones (October
+model: 9 and 6). Change model and patience together; to go back, restore the October model and
+remove the variable.
+
+A local speech detector (Silero VAD, bundled with openWakeWord) decides what counts as speech:
+three 80 ms frames in a row at or above `BYTE_VOICE_SPEECH_THRESHOLD`. While you talk the idle clock
+does not run, for at most 90 s without any message from the server, and the client sends
+`{"type":"speaking"}` at most every 2 s. A wake with no speech, no transcript and no answer closes
+after `BYTE_VOICE_NO_SPEECH_SECONDS`, counted from the session going live or from the first short word
+(below), whichever is later. If the detector cannot load (`voice.vad_unavailable`) or fails
+(`voice.vad_failed`), the client keeps working without it: nothing closes for no speech, and an
+utterance longer than the idle timeout after a turn can be cut.
+
+Nothing is sent before someone speaks. After a wake the frames are held on the machine, the chime
+and what you say over it included; from the first speech on they are sent, with two frames of
+lead-in. A one-word command ("pausa", "sim") often fails the three-frame rule, so sending also
+starts on a softer one: two frames in a row at 0.5 (or at `BYTE_VOICE_SPEECH_THRESHOLD`, if lower).
+It does nothing else: no `speaking` message, no hold on the idle clock, and only its first hit moves
+the no-speech close, so a TV cannot keep a false wake open (about 12 s at most). Frames of the 0.3 s after Byte stops talking are held too, and sent only if the next two
+frames are both speech. Without the detector, audio is sent from the start and the chime and those
+0.3 s are dropped.
+
+When Byte asks something (a reminder with `ask`), the client listens for 6 s after playing it,
+0.3 s after the speaker stops, without the wake word. Two frames in a row at 0.5 open a
+conversation with what was heard and its lead-in: no chime and no wake clip. Silence returns to
+waiting (`voice.question_unanswered`), and other notices wait meanwhile. Saying "Ei Byte" in the
+window also opens the conversation and is sent with the rest, usually without the chime or a wake
+clip, since its first syllables already count as speech. There is no window without the speech detector, with "only my voice" on, or when the
+question was silenced: it is only spoken, and "Ei Byte, sim" still answers it for 15 minutes.
+
+A wake opens a conversation only if, besides the usual consecutive frames over the threshold, one of
+them reaches `BYTE_VOICE_MIN_PEAK`. Stopping an alarm and cutting Byte off ignore it.
+
+## What is recorded
+
+To train a better wake word, the service keeps WAV files (PCM16 mono 16 kHz) on this server. The
+service sends them nowhere. They leave it only when you listen to them on the labelling page or
+copy a training pack (both below).
+
+| Kind | Folder in `/var/lib/byte-voice/voice_clips` | What it holds |
+|---|---|---|
+| Wake | the folder itself | the `BYTE_VOICE_CLIP_SECONDS` (10) before each wake |
+| Near miss | `near/` | the same, each time the wake word almost fired (`voice.wake_rejected`) |
+| Command | `command/` | what was sent for one turn: from your first speech to Byte's answer or the end of the session, at most 30 s |
+
+Each folder keeps the newest `BYTE_VOICE_CLIP_KEEP` (500) files. Folders are `0700` and files
+`0600`; older files are fixed at start. A command is not recorded if the local speech detector heard
+nothing, not even by the softer rule, or is unavailable. `BYTE_VOICE_CLIP_DIR` moves the folder.
+
+To turn all three off, set `BYTE_VOICE_CLIP_SECONDS=0` and restart the service. That stops new
+recordings but deletes nothing. To delete them, together with your labels (`labels.json` is in the
+same folder; a training pack you already built is a separate file, delete it too, and so is the
+owner filter's model, `/var/lib/byte-voice/owner.npz`):
+
+```bash
+sudo rm -r /var/lib/byte-voice/voice_clips
+sudo systemctl restart byte-voice
+```
+
+## Labelling the recordings
+
+A page on the server plays each wake and near miss and asks whether it was you: "Era eu" (key 1),
+"Não era" (2) or "Descartar" (3); space plays it again, "Desfazer" undoes what you marked since the
+page was opened. Commands are not listed. The answers go to `labels.json` in the clip folder.
+
+```bash
+cd /opt/byte/voice
+sudo -u byte STATE_DIRECTORY=/var/lib/byte-voice .venv/bin/python -m voice.review \
+    --host-name <host>.ts.net
+```
+
+`STATE_DIRECTORY` points it at the service's recordings (systemd sets it only for the service).
+The page listens on `127.0.0.1:8099` (`--port` changes it) and answers only to the names
+`localhost`, `127.0.0.1` and `--host-name`. To open it on the phone or notebook, in another
+terminal:
+
+```bash
+tailscale serve --bg --https=8445 http://127.0.0.1:8099
+```
+
+and go to `https://<host>.ts.net:8445`. The page has no password: while it is served, every device
+in your tailnet can hear the recordings. When you finish, close it and stop the program (Ctrl+C):
+
+```bash
+tailscale serve --https=8445 off
+```
+
+Never publish it with `tailscale funnel`. The oldest recordings are still deleted when a folder
+passes `BYTE_VOICE_CLIP_KEEP`, labelled or not, so build the pack soon after labelling.
+
+## Training pack
+
+With at least 20 "era eu" and 10 "não era" recordings:
+
+```bash
+cd /opt/byte/voice
+sudo -u byte STATE_DIRECTORY=/var/lib/byte-voice .venv/bin/python -m voice.pack \
+    --out /var/lib/byte-voice/treino-ei-byte.zip
+sudo install -m 600 -o "$USER" /var/lib/byte-voice/treino-ei-byte.zip ~/
+sudo rm /var/lib/byte-voice/treino-ei-byte.zip
+```
+
+`--october <dir>` adds October's recordings (a folder with `real_positive/`, `real_negative/`,
+`synth_positive/` and `synth_negative/`, readable by the `byte` user). The clips of the newest
+fifth of the labelled days go whole to `teste/` and are never used to train. Copy the zip to the
+notebook and follow the `LEIA-ME.md` inside it.
+
+## Only my voice wakes it
+
+Off by default. When on, a wake that passes the usual rules is also checked against a small model
+of your voice; a refused one plays nothing, opens nothing, is kept in `near/` and logged as
+`voice.not_owner`. It never applies to stopping an alarm or cutting Byte off. It is a convenience
+against TV and visitors, not a lock: a recording of you can pass.
+
+Train it on the server, with at least 20 "era eu" and 10 "não era" recordings from two or more
+days, then restart:
+
+```bash
+cd /opt/byte/voice
+sudo -u byte STATE_DIRECTORY=/var/lib/byte-voice .venv/bin/python -m voice.owner train
+sudo systemctl restart byte-voice
+```
+
+It prints how many clips it got right, always scored by a model that had not seen them: first the
+training clips (5-fold), then the newest fifth of the days. Judge it by the second line, and leave
+the filter off if it recognised fewer than 9 in 10 of your calls. It is tuned to let you in rather
+than to keep others out: with this many recordings it blocks about half of the other voices. It needs `scikit-learn`, which the
+openWakeWord install below already brings; the running service uses numpy only. Pass
+`--model <path>` if `BYTE_VOICE_WAKE_MODEL` is not `models/ei_byte.onnx`, and train again after
+changing the wake model.
+
+Turn it on with "só me escuta" and off with "escuta todo mundo", or with
+`POST /api/v1/voice/owner-only {"on": true}`. The choice is kept in
+`/var/lib/byte-voice/owner_only.json` and survives restarts. Without a trained model it cannot be
+turned on. If the check itself fails, the wake is allowed and `voice.owner_failed` is logged. If
+it locks you out, turn it off by message or route, or delete `owner_only.json` and restart.
 
 ## Install on Ubuntu Server
 
@@ -74,8 +212,8 @@ Set `BYTE_VOICE_INPUT_DEVICE` and `BYTE_VOICE_OUTPUT_DEVICE` to an index or a na
 codecs often cannot capture at 16 kHz on raw `hw:` devices. Use a `plughw:CARD=...,DEV=0` name
 (or `default`) so ALSA converts the rate.
 
-With the built-in mic and speaker, half-duplex means you cannot interrupt the agent while it
-talks. A USB speakerphone or headset with hardware echo cancellation is the planned upgrade.
+With the built-in mic and speaker, half-duplex means you interrupt the agent only with the wake
+word, not by talking over it. A USB speakerphone or headset with hardware echo cancellation is the planned upgrade.
 
 ## Training the "Ei Byte" wake word (local)
 
@@ -176,6 +314,18 @@ overwrites earlier takes) and run `prepare` and `train` again.
 lower it if it misses you. Keep a one-day tally of false triggers and misses before judging the
 model.
 
+To see what a model and a minimum peak would do with recorded clips, label them in a JSON file
+(`{"<file>.wav": "eu" | "nao" | "descartar"}`) and replay them, from `voice/`:
+
+```bash
+.venv/bin/python -m voice.replay <clip dir> <labels.json> [--model PATH] [--min-peak X]
+```
+
+It needs no network, sound card or token, and counts how many of your calls and of the false wakes
+would still open a conversation, and how many labelled files were not found. Each clip ends at the
+frame that fired the wake when it was recorded, so a peak that would come later is not in it: your
+kept calls are a lower bound.
+
 ## Troubleshooting
 
 - "Invalid sample rate": the device cannot capture at 16 kHz. See the device notes above.
@@ -191,7 +341,7 @@ client as done:
 
 1. Idle: with the service running and nobody speaking, it stays silent and opens no `/live`
    connection.
-2. Wake and answer: say "Byte", ask something; the agent's spoken answer plays.
+2. Wake and answer: say "Ei Byte", ask something; the agent's spoken answer plays.
 3. Mute while speaking: the microphone is not picked up while the agent talks (no self-trigger,
    no feedback loop).
 4. Idle close: after the agent finishes and you stay silent, the session closes after about

@@ -17,12 +17,13 @@ from app.domain.live import (
     LiveError,
     ResponseDone,
     ResponseStarted,
+    UserActivity,
     UserSpeechStarted,
     UserTranscript,
 )
 from app.domain.memory import MemoryFact
 from app.domain.tools import ToolCall, ToolSpec
-from tests.fakes.clock import wall
+from tests.fakes.clock import FakeClock, wall
 from tests.fakes.events import events_on_day, seed_event
 from tests.fakes.live import LiveWorld, eventually
 
@@ -438,3 +439,161 @@ async def test_instructions_carry_the_memory_line() -> None:
     assert world.adapter.opened_with is not None
     assert "Memória do dono: prefere o ar em 23" in world.adapter.opened_with[0]
     await finish(world, task)
+
+
+# Fake time in milliseconds-for-seconds: the watchdog re-reads the fake clock after sleeping at
+# most one (tiny) idle limit of real time, so only the fake clock decides when a session is idle.
+MS = 0.001
+
+
+def timed_world() -> tuple[LiveWorld, FakeClock]:
+    clock = FakeClock()
+    limits = LiveLimits(idle_seconds=30 * MS, max_user_turn_seconds=120 * MS, pause_seconds=1000.0)
+    return LiveWorld(limits=limits, now=clock), clock
+
+
+async def talk(world: LiveWorld, clock: FakeClock, seconds: int, source: str) -> None:
+    """One sign of speech every 5 (fake) seconds."""
+    for _ in range(seconds // 5):
+        clock.advance(5 * MS)
+        if source == "provider":
+            world.session.push(UserActivity())
+        else:
+            world.transport.feed({"type": "speaking"})
+        await asyncio.sleep(0.002)
+
+
+async def silence(clock: FakeClock, seconds: int) -> None:
+    clock.advance(seconds * MS)
+    await asyncio.sleep(0.06)  # longer than the watchdog's longest sleep
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("source", ["provider", "client"])
+async def test_a_long_utterance_is_not_idle(source: str) -> None:
+    world, clock = timed_world()
+    task = await start_and_wait_ready(world)
+
+    await talk(world, clock, 40, source)
+    await silence(clock, 25)
+    assert not task.done()
+
+    await silence(clock, 10)
+    await asyncio.wait_for(task, timeout=1)
+    assert world.transport.sent("closed")[0]["reason"] == "idle"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("source", ["provider", "client"])
+async def test_a_turn_with_no_answer_stops_counting_after_the_cap(source: str) -> None:
+    world, clock = timed_world()
+    task = await start_and_wait_ready(world)
+
+    await talk(world, clock, 160, source)  # the last counted sign is at about 125 s
+    await asyncio.wait_for(task, timeout=1)
+
+    assert world.transport.sent("closed")[0]["reason"] == "idle"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "answer",
+    [
+        AssistantAudio(data=b"", item_id="a1"),
+        AssistantTranscript("oi"),
+        UserTranscript("u1", "oi"),
+    ],
+)
+async def test_an_answer_or_a_transcript_starts_a_new_turn(
+    answer: AssistantAudio | AssistantTranscript | UserTranscript,
+) -> None:
+    world, clock = timed_world()
+    task = await start_and_wait_ready(world)
+
+    await talk(world, clock, 100, "provider")
+    world.session.push(answer)
+    await asyncio.sleep(0.002)
+    await talk(world, clock, 100, "provider")
+    await silence(clock, 25)
+
+    assert not task.done()
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+
+@pytest.mark.unit
+async def test_an_unknown_client_message_is_ignored() -> None:
+    world, clock = timed_world()
+    task = await start_and_wait_ready(world)
+
+    clock.advance(20 * MS)
+    world.transport.feed({"type": "whatever"})
+    await asyncio.sleep(0.002)
+    await silence(clock, 15)
+
+    await asyncio.wait_for(task, timeout=1)
+    assert world.transport.sent("closed")[0]["reason"] == "idle"
+
+
+@pytest.mark.unit
+async def test_each_audio_pause_is_told_once() -> None:
+    world = LiveWorld(limits=LiveLimits(pause_seconds=0.03))
+    task = await start_and_wait_ready(world)
+    await asyncio.sleep(0.08)
+    assert world.session.pauses == 0  # nothing was sent yet
+
+    world.transport.feed(b"\x01")
+    await eventually(lambda: world.session.pauses == 1)
+    await asyncio.sleep(0.08)
+    assert world.session.pauses == 1
+
+    world.transport.feed(b"\x02")
+    await eventually(lambda: world.session.pauses == 2)
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+
+@pytest.mark.unit
+async def test_continuous_audio_is_not_a_pause() -> None:
+    clock = FakeClock()
+    world = LiveWorld(limits=LiveLimits(pause_seconds=20 * MS), now=clock)
+    task = await start_and_wait_ready(world)
+
+    for _ in range(20):
+        world.transport.feed(b"\x01")
+        await asyncio.sleep(0.005)
+        clock.advance(10 * MS)
+
+    assert world.session.pauses == 0
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+
+@pytest.mark.unit
+async def test_a_pause_is_not_activity() -> None:
+    clock = FakeClock()
+    limits = LiveLimits(idle_seconds=30 * MS, pause_seconds=1 * MS)
+    world = LiveWorld(limits=limits, now=clock)
+    task = await start_and_wait_ready(world)
+
+    world.transport.feed(b"\x01")
+    await asyncio.sleep(0.002)
+    clock.advance(20 * MS)
+    await eventually(lambda: world.session.pauses == 1)
+    clock.advance(15 * MS)
+
+    await asyncio.wait_for(task, timeout=1)
+    assert world.transport.sent("closed")[0]["reason"] == "idle"
+
+
+@pytest.mark.unit
+async def test_a_failed_pause_ends_the_session() -> None:
+    world = LiveWorld(limits=LiveLimits(pause_seconds=0.01))
+    world.session.pause_error = LiveSessionError("gone")
+    task = await start_and_wait_ready(world)
+
+    world.transport.feed(b"\x01")
+
+    with pytest.raises(LiveSessionError, match="gone"):
+        await asyncio.wait_for(task, timeout=1)
+    assert world.session.closed is True

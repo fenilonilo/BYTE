@@ -19,14 +19,23 @@ from app.adapters.logging.structlog_logger import StructlogLogger, configure_log
 from app.domain.exceptions import ConfigError
 from voice.audio import Speaker, microphone_frames
 from voice.clips import ClipStore
-from voice.config import load_voice_settings
+from voice.config import load_voice_settings, state_dir
 from voice.mixer import mixer_volume
 from voice.notifications import Notifier
+from voice.owner import CHOICE_FILE, MODEL_FILE, OwnerGate, OwnerModel
 from voice.session import SessionConfig, VoiceSession
+from voice.speech import load_gauge
 from voice.wake import WakeWord
 
 if TYPE_CHECKING:
     from voice.session import Socket
+
+# a notice is one frame, up to a minute of speech (2,880,000 bytes); the library stops at 1 MiB
+MAX_NOTICE_BYTES = 3 * 1024 * 1024
+
+
+async def connect_notifications(url: str, headers: dict[str, str]) -> Socket:
+    return await websockets.connect(url, additional_headers=headers, max_size=MAX_NOTICE_BYTES)
 
 
 async def run() -> None:
@@ -41,11 +50,19 @@ async def run() -> None:
         return await websockets.connect(settings.url, additional_headers=headers)
 
     async def connect_notify() -> Socket:
-        return await websockets.connect(notify_url, additional_headers=headers)
+        return await connect_notifications(notify_url, headers)
 
     with Speaker(settings.output_device) as speaker:
         log = StructlogLogger()
         session: VoiceSession | None = None
+        owner = OwnerGate(
+            OwnerModel.load(state_dir() / MODEL_FILE, log), state_dir() / CHOICE_FILE, log
+        )
+
+        def listen() -> None:
+            if session is not None:
+                session.listen()
+
         notifier = Notifier(
             connect=connect_notify,
             speaker=speaker,
@@ -53,12 +70,15 @@ async def run() -> None:
             idle=lambda: session is not None and session.state == "idle",
             clock=time.monotonic,
             mixer=mixer_volume,
+            owner=owner,
+            listen=listen,
         )
         clips = ClipStore(
             settings.clip_dir, keep=settings.clip_keep, log=log, now=lambda: datetime.now(UTC)
         )
+        wake_word = WakeWord(settings.wake_model, settings.vad_threshold)
         session = VoiceSession(
-            detector=WakeWord(settings.wake_model, settings.vad_threshold),
+            detector=wake_word,
             connect=connect,
             speaker=speaker,
             clock=time.monotonic,
@@ -68,24 +88,31 @@ async def run() -> None:
                 idle_seconds=settings.idle_seconds,
                 threshold=settings.threshold,
                 patience=settings.patience,
+                min_peak=settings.min_peak,
                 cooldown_seconds=settings.cooldown_seconds,
                 no_speech_seconds=settings.no_speech_seconds,
-                speech_rms=settings.speech_rms,
+                speech_threshold=settings.speech_threshold,
                 preroll_seconds=settings.clip_seconds,
             ),
             ringing=lambda: notifier.ringing,
             interrupt=notifier.stop,
             save_clip=clips.save,
+            speech=load_gauge(log),
+            is_owner=lambda: not owner.enabled or owner.allows(wake_word.features()),
+            owner_filtering=lambda: owner.enabled,
         )
         log.info(
             "voice.ready",
             threshold=settings.threshold,
             patience=settings.patience,
+            min_peak=settings.min_peak,
             vad_threshold=settings.vad_threshold,
             cooldown_seconds=settings.cooldown_seconds,
             no_speech_seconds=settings.no_speech_seconds,
-            speech_rms=settings.speech_rms,
+            speech_threshold=settings.speech_threshold,
             clip_seconds=settings.clip_seconds,
+            owner_only=owner.enabled,
+            owner_ready=owner.ready,
         )
         notify = asyncio.create_task(notifier.run())
         try:

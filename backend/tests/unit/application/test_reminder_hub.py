@@ -1,13 +1,15 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
 
+from app.adapters.files.cached_speech import CachedSpeech
 from app.adapters.files.json_reminder_store import JsonReminderStore
 from app.adapters.memory.in_memory_calendar import InMemoryCalendar
-from app.application.reminder_hub import ReminderHub, ReminderListener
+from app.application.reminder_hub import MAX_FRAME_BYTES, ReminderHub, ReminderListener
 from app.domain.exceptions import SpeechError
 from app.domain.reminders import Reminder, ReminderKind
 from app.ports.speech import SpeechPort
@@ -76,6 +78,73 @@ async def test_due_reminder_is_spoken_on_the_device(h: Harness) -> None:
     await h.store.put(due("later", NOW + MINUTE))
     await h.hub.tick(NOW)
     assert device.got == [("r1", ReminderKind.REMINDER, b"pagar a luz")]
+
+
+class TimedSpeech(SpeechPort):
+    """Audio length follows the text: `rates[n]` bytes per character on the n-th call."""
+
+    def __init__(self, *rates: int, fail_after: int | None = None) -> None:
+        self.rates = rates
+        self.fail_after = fail_after
+        self.texts: list[str] = []
+
+    async def synthesize(self, text: str) -> bytes:
+        if len(self.texts) == self.fail_after:
+            raise SpeechError("boom")
+        rate = self.rates[min(len(self.texts), len(self.rates) - 1)]
+        self.texts.append(text)
+        return b"\1\2" * (len(text) * rate // 2)
+
+
+SENTENCE = "Uma frase com algumas palavras para o resumo. "
+RATE = 10_000  # 288 characters fill the frame
+
+
+async def spoken(
+    tmp_path: Path, speech: SpeechPort, text: str, kind: ReminderKind = ReminderKind.REMINDER
+) -> bytes:
+    h = Harness(tmp_path, speech)
+    device = Device()
+    h.hub.attach(device)
+    await h.store.put(Reminder("r1", text, NOW, kind))
+    await h.hub.tick(NOW)
+    return device.got[0][2]
+
+
+@pytest.mark.unit
+async def test_a_notice_that_fits_is_synthesized_once_untouched(tmp_path: Path) -> None:
+    speech = TimedSpeech(RATE)
+    text = "Primeira. Segunda sem ponto " + "a" * 260  # exactly the limit
+    audio = await spoken(tmp_path, speech, text)
+    assert speech.texts == [text]
+    assert len(audio) == MAX_FRAME_BYTES
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("kind", [ReminderKind.REMINDER, ReminderKind.ALARM])
+async def test_a_long_notice_is_cut_by_the_length_of_its_audio(
+    tmp_path: Path, kind: ReminderKind
+) -> None:
+    speech = TimedSpeech(RATE)
+    text = SENTENCE * 20
+    audio = await spoken(tmp_path, speech, text, kind)
+    # 288 characters fit, 273 with the margin: five whole sentences
+    assert speech.texts == [text, (SENTENCE * 5).rstrip()]
+    assert len(audio) <= MAX_FRAME_BYTES
+
+
+@pytest.mark.unit
+async def test_a_notice_still_too_long_is_truncated_after_two_more_tries(tmp_path: Path) -> None:
+    speech = TimedSpeech(RATE, RATE * 4, RATE * 16)
+    audio = await spoken(tmp_path, speech, SENTENCE * 20)
+    assert len(speech.texts) == 3
+    assert len(speech.texts[2]) < len(speech.texts[1]) < len(speech.texts[0])
+    assert audio == b"\1\2" * (MAX_FRAME_BYTES // 2)
+
+
+@pytest.mark.unit
+async def test_a_failure_while_shortening_still_rings_without_words(tmp_path: Path) -> None:
+    assert await spoken(tmp_path, TimedSpeech(RATE, fail_after=1), SENTENCE * 20) == b""
 
 
 @pytest.mark.unit
@@ -303,3 +372,69 @@ async def test_reminder_without_phone_fallback_waits_for_the_device(tmp_path: Pa
     h.hub.attach(device)
     await h.hub.tick(NOW + DELAY * 3)
     assert [g[0] for g in device.got] == ["d1"]
+
+
+class HangingSpeech(SpeechPort):
+    async def synthesize(self, text: str) -> bytes:
+        await asyncio.Event().wait()
+        return b""
+
+
+class Heard(Device):
+    def __init__(self) -> None:
+        super().__init__()
+        self.first = asyncio.Event()
+
+    async def push(self, reminder: Reminder, audio: bytes) -> None:
+        await super().push(reminder, audio)
+        self.first.set()
+
+
+@pytest.mark.unit
+async def test_an_alarm_goes_out_before_a_slow_reminder_with_its_own_voice(tmp_path: Path) -> None:
+    store = JsonReminderStore(tmp_path / "r.json")
+    hub = ReminderHub(
+        store, HangingSpeech(), InMemoryCalendar(), RecordingLogger(), alarm_speech=EchoSpeech()
+    )
+    device = Heard()
+    hub.attach(device)
+    await store.put(due("first", NOW - MINUTE))
+    await store.put(Reminder("wake", "acorda", NOW, ReminderKind.ALARM, None))
+    tick = asyncio.create_task(hub.tick(NOW))
+    try:
+        await asyncio.wait_for(device.first.wait(), 2)
+    finally:
+        tick.cancel()
+    assert device.got == [("wake", ReminderKind.ALARM, b"acorda")]
+
+
+class CountedHang(HangingSpeech):
+    calls = 0
+
+    async def synthesize(self, text: str) -> bytes:
+        self.calls += 1
+        return await super().synthesize(text)
+
+
+@pytest.mark.unit
+async def test_one_slow_network_voice_costs_the_tick_a_single_timeout(tmp_path: Path) -> None:
+    primary, log = CountedHang(), RecordingLogger()
+    speech = CachedSpeech(
+        primary,
+        EchoSpeech(),
+        tmp_path / "speech",
+        voice="v",
+        model="m",
+        log=log,
+        clock=lambda: NOW,
+        timeout=0.05,
+    )
+    store = JsonReminderStore(tmp_path / "r.json")
+    hub = ReminderHub(store, speech, InMemoryCalendar(), log)
+    device = Device()
+    hub.attach(device)
+    for rid in ("a", "b", "c"):
+        await store.put(due(rid))
+    await asyncio.wait_for(hub.tick(NOW), 2)
+    assert [audio for _, _, audio in device.got] == [b"pagar a luz"] * 3
+    assert primary.calls == 1

@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Byte: foi você?</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: #0b0d10; color: #e8eaed;
+         font: 18px/1.4 system-ui, sans-serif; }
+  main { max-width: 480px; margin: 0 auto; display: grid; gap: 12px; }
+  h1 { font-size: 1.3rem; margin: 0; }
+  p { margin: 0; }
+  #when { color: #aab2bd; }
+  audio { width: 100%; }
+  button { min-height: 64px; width: 100%; border: 2px solid #3a414b; border-radius: 12px;
+           background: #171b21; color: inherit; font: inherit; font-weight: 600; cursor: pointer;
+           touch-action: manipulation; }
+  button:focus-visible, audio:focus-visible { outline: 3px solid #ffd54a; outline-offset: 2px; }
+  button:disabled { opacity: .4; cursor: default; }
+  #eu { border-color: #3fb950; }
+  #nao { border-color: #f85149; }
+  kbd { color: #aab2bd; font-weight: 400; }
+  #error { color: #ff8a80; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Foi você que chamou?</h1>
+  <p id="left" role="status">Carregando…</p>
+  <p id="when"></p>
+  <audio id="player" controls preload="auto"></audio>
+  <button id="play" disabled>Ouvir <kbd>(espaço)</kbd></button>
+  <button id="eu" disabled>Era eu <kbd>(1)</kbd></button>
+  <button id="nao" disabled>Não era <kbd>(2)</kbd></button>
+  <button id="descartar" disabled>Descartar <kbd>(3)</kbd></button>
+  <button id="undo" disabled>Desfazer</button>
+  <p id="error" role="alert"></p>
+</main>
+<script>
+  const byId = (id) => document.getElementById(id);
+  const player = byId("player");
+  const dates = new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "medium" });
+  let queue = [];
+  const done = [];
+  let busy = false;
+
+  function describe(name) {
+    const [, near, y, mo, d, h, mi, s, score] =
+      name.match(/^(near\/)?(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z_([\d.]+)\.wav$/);
+    const when = dates.format(new Date(Date.UTC(y, mo - 1, d, h, mi, s)));
+    return `${when} · ${near ? "quase chamada" : "chamada"} · nota ${score.replace(".", ",")}`;
+  }
+
+  function show() {
+    const name = queue[0];
+    byId("left").textContent = name
+      ? (queue.length === 1 ? "Falta 1 gravação." : `Faltam ${queue.length} gravações.`)
+      : "Tudo marcado.";
+    byId("when").textContent = name ? describe(name) : "";
+    if (name) player.src = `/clips/${name}`;
+    else { player.pause(); player.removeAttribute("src"); }
+    for (const id of ["play", "eu", "nao", "descartar"]) byId(id).disabled = !name;
+    byId("undo").disabled = !done.length;
+    // space must never press the label button that was just used
+    if (name) byId("play").focus();
+  }
+
+  function play() {
+    if (!queue.length) return;
+    player.currentTime = 0;
+    player.play().catch(() => {});  // a browser may wait for a touch before playing
+  }
+
+  async function save(name, label) {
+    const answer = await fetch("/api/label", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Byte": "1" },
+      body: JSON.stringify({ name, label }),
+    });
+    if (!answer.ok) throw new Error(answer.status);
+  }
+
+  async function change(name, label, after) {
+    if (busy || !name) return;
+    busy = true;
+    byId("error").textContent = "";
+    try {
+      await save(name, label);
+      after();
+      show();
+      play();
+    } catch {
+      byId("error").textContent = "Não consegui salvar. Recarregue a página e tente de novo.";
+    } finally {
+      busy = false;
+    }
+  }
+
+  const mark = (label) => change(queue[0], label, () => done.push(queue.shift()));
+  const undo = () => change(done[done.length - 1], null, () => queue.unshift(done.pop()));
+
+  for (const label of ["eu", "nao", "descartar"]) byId(label).onclick = () => mark(label);
+  byId("play").onclick = play;
+  byId("undo").onclick = undo;
+
+  document.addEventListener("keydown", (event) => {
+    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    const label = { 1: "eu", 2: "nao", 3: "descartar" }[event.key];
+    if (event.key === " ") {
+      event.preventDefault();
+      if (!event.repeat) play();
+    } else if (label && !event.repeat) {
+      mark(label);
+    }
+  });
+  // some browsers press the focused button when space is released
+  document.addEventListener("keyup", (event) => {
+    if (event.key === " ") event.preventDefault();
+  });
+
+  fetch("/api/clips")
+    .then((answer) => { if (!answer.ok) throw new Error(answer.status); return answer.json(); })
+    .then((clips) => { queue = clips.filter((c) => !c.label).map((c) => c.name); show(); })
+    .catch(() => {
+      byId("left").textContent = "";
+      byId("error").textContent = "Não consegui carregar as gravações.";
+    });
+</script>
+</body>
+</html>

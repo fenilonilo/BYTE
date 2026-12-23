@@ -61,6 +61,10 @@ class LiveSessionError(DomainError):
     """Raised when a live (voice) session cannot be opened or breaks."""
 
 
+class StateError(DomainError):
+    """A small persisted value could not be read or written."""
+
+
 class ConfigError(DomainError):
     """Raised at boot when settings are invalid."""
 
@@ -145,6 +149,10 @@ class WeatherUnavailableError(WeatherError):
     """Raised when the weather service fails or returns something unreadable."""
 
 
+class HolidayError(DomainError):
+    """Raised when the holiday source fails or returns something unreadable."""
+
+
 class HealthError(DomainError):
     """Raised when the exam source fails or has no such exam."""
 
@@ -222,3 +230,39 @@ class LiveVideoUnavailableError(DomainError):
 
 class MuseError(DomainError):
     """Raised when the Muse task queue is unavailable."""
+
+
+class NothingToConfirmError(DomainError):
+    """Raised instead of asking when there is nothing to do; its message is the answer."""
+
+
+class ParcelStoreError(DomainError):
+    """The parcel list could not be read or written."""
+
+
+class ParcelNotFoundError(ParcelStoreError):
+    """No parcel with that id."""
+
+
+class ParcelSourceError(DomainError):
+    """A parcel source could not be read."""
+
+
+class ParcelLoginError(ParcelSourceError):
+    """A tracking page that asks to sign in."""
+
+
+class UnsafeUrlError(DomainError):
+    """A link that must not be opened. Not a ParcelSourceError: it is refused, never listed."""
+
+
+class ParcelTooSoonError(DomainError):
+    """The owner asked for another refresh too soon."""
+
+
+class DiaryError(DomainError):
+    """The diary could not be read or written."""
+
+
+class DiaryNotFoundError(DiaryError):
+    """Raised when a diary entry id does not exist."""

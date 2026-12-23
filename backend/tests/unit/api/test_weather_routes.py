@@ -20,16 +20,18 @@ from app.api.errors import install_error_handlers
 from app.api.live_slot import REPLACED_CLOSE_CODE, LiveSlot
 from app.api.panel import router as panel_router
 from app.application.pending_actions import PendingActionStore
+from app.application.status import StatusHub
 from app.application.tool_runner import ToolRunner
 from app.application.tools.catalog import build_tool_registry
 from app.application.weather_display import WeatherDisplay
 from app.domain.exceptions import WeatherUnavailableError
-from tests.fakes.clock import FakeClock
+from tests.fakes.clock import FakeClock, wall
 from tests.fakes.logger import RecordingLogger
 from tests.fakes.world import TOKEN, make_settings
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from datetime import datetime
 
     from app.domain.weather import Forecast, Place
 
@@ -62,12 +64,17 @@ def _provide(value: object) -> Callable[[], object]:
     return lambda: value
 
 
+async def _no_focus() -> datetime | None:
+    return None
+
+
 class Env:
     def __init__(
         self, weather: InMemoryWeather | None = None, hub: object = None, live: object = None
     ) -> None:
         weather = weather or InMemoryWeather()
         self.display = WeatherDisplay(weather, "Goiânia, GO")
+        self.status = StatusHub(_no_focus, wall, RecordingLogger())
         pending = PendingActionStore(FakeClock())
         registry = build_tool_registry(
             InMemoryLight(),
@@ -89,6 +96,7 @@ class Env:
             deps.get_weather: weather,
             deps.get_weather_display: self.display,
             deps.get_panel_slot: LiveSlot(),
+            deps.get_status_hub: self.status,
             deps.get_document_hub: hub,
             deps.get_lynus: None,  # the real one reads the machine's .env
             deps.get_camera_hub: None,
@@ -196,6 +204,7 @@ def test_panel_socket_rejects_bad_token() -> None:
 def test_show_pushes_weather_message() -> None:
     env = Env()
     with env.client.websocket_connect(WS, subprotocols=BEARER) as ws:
+        assert ws.receive_json()["type"] == "status"
         ws.portal.call(env.display.show, FLORIPA)
         assert ws.receive_json() == {"type": "weather"}
 
@@ -203,6 +212,7 @@ def test_show_pushes_weather_message() -> None:
 def test_delete_display_pushes() -> None:
     env = Env()
     with env.client.websocket_connect(WS, subprotocols=BEARER) as ws:
+        assert ws.receive_json()["type"] == "status"
         env.client.delete(P + "/weather/display", headers=AUTH)
         assert ws.receive_json() == {"type": "weather"}
 
@@ -213,9 +223,11 @@ def test_second_panel_replaces_first() -> None:
         env.client.websocket_connect(WS, subprotocols=BEARER) as first,
         env.client.websocket_connect(WS, subprotocols=BEARER) as second,
     ):
+        assert first.receive_json()["type"] == "status"
         with pytest.raises(WebSocketDisconnect) as info:
             first.receive_json()
         assert info.value.code == REPLACED_CLOSE_CODE
+        assert second.receive_json()["type"] == "status"
         second.portal.call(env.display.show, FLORIPA)
         assert second.receive_json() == {"type": "weather"}
 
@@ -230,6 +242,7 @@ def test_documents_change_pushes_to_panel() -> None:
     hub = DocumentHub(store, Reminders(), None, lambda: NOW)
     env = Env(hub=hub)
     with env.client.websocket_connect(WS, subprotocols=BEARER) as ws:
+        assert ws.receive_json()["type"] == "status"
         ws.portal.call(store.submit, DocumentJob("0123456789ab", "t", "x", "", NOW))
         ws.portal.call(hub.tick)
         assert ws.receive_json() == {"type": "documents"}
@@ -238,12 +251,22 @@ def test_documents_change_pushes_to_panel() -> None:
 def test_camera_live_change_pushes_to_panel() -> None:
     from app.application.camera_live import CameraLive  # noqa: PLC0415
     from tests.fakes.camera import FakeCameraPort  # noqa: PLC0415
-    from tests.fakes.clock import wall  # noqa: PLC0415
     from tests.fakes.live_video import FakeLiveVideo  # noqa: PLC0415
 
     live = CameraLive(FakeCameraPort({"Portão": b""}, clock=wall), FakeLiveVideo(), wall)
     env = Env(live=live)
     with env.client.websocket_connect(WS, subprotocols=BEARER) as ws:
+        assert ws.receive_json()["type"] == "status"
         ws.portal.call(live.open, "Portão")
         assert ws.receive_json() == {"type": "camera_live"}
     assert live._listeners == []  # pyright: ignore[reportPrivateUsage]
+
+
+def test_status_for_screens_and_on_the_panel_socket() -> None:
+    env = Env()
+    idle = {"mood": "normal", "focus_until": None, "attention": None}
+    res = env.client.get(P + "/status", headers=AUTH)
+    assert (res.status_code, res.json()) == (200, idle)
+    assert env.client.get(P + "/status").status_code == 401
+    with env.client.websocket_connect(WS, subprotocols=BEARER) as ws:
+        assert ws.receive_json() == {"type": "status"} | idle

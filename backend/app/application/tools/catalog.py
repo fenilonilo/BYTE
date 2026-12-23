@@ -18,6 +18,7 @@ from app.application.tools.agenda import (
     SearchRoutine,
     UpdateEvent,
 )
+from app.application.tools.anything import AnythingToKnowTool
 from app.application.tools.briefing import DailyBriefing
 from app.application.tools.cameras import (
     CameraSnapshot,
@@ -27,6 +28,7 @@ from app.application.tools.cameras import (
 )
 from app.application.tools.climate import ListClimates, SetClimate
 from app.application.tools.diagnostics import DiagnosticsTool
+from app.application.tools.diary import WriteDiary
 from app.application.tools.documents import CreateDocument
 from app.application.tools.finance import (
     AddExpense,
@@ -37,7 +39,9 @@ from app.application.tools.finance import (
     PayBill,
     PendingBills,
 )
+from app.application.tools.focus import SetFocus
 from app.application.tools.health import HealthAlerts, HealthExam
+from app.application.tools.holidays import Holidays
 from app.application.tools.lights import ListLights, SetLight
 from app.application.tools.lists import AddToList, CheckOff, ShowList, ShowLists
 from app.application.tools.lynus import LynusStatus, StartLynus
@@ -53,27 +57,39 @@ from app.application.tools.music import (
     QueueMusic,
     SearchMusic,
 )
+from app.application.tools.notices import Quiet
+from app.application.tools.parcels import ListParcels, TrackParcel
+from app.application.tools.phone import FindPhone
 from app.application.tools.plans import TodayCard, UpdateCard
 from app.application.tools.projects import CloseProject, OpenProject, SearchProjects
 from app.application.tools.push import NotifyPhone
+from app.application.tools.questions import AnswerQuestion
 from app.application.tools.reminders import CancelReminder, CreateReminder, ListReminders
-from app.application.tools.routine_edit import CheckinTask, CreateTask, EditTask
+from app.application.tools.routine_edit import CheckinTask, CreateTask, EditTask, ShiftToday
 from app.application.tools.routines import Say, SetupRoutine
 from app.application.tools.scenes import DeleteScene, HomeStatus, ListScenes, RunScene, SaveScene
 from app.application.tools.server import ServerStatus
+from app.application.tools.voice import SetOwnerFilter
 from app.application.tools.weather import GetWeather, ShowWeather, WhereAmI
 from app.application.tools.weekly_report import WeeklyReportTool
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Sequence
 
+    from app.application.anything import AnythingToKnow
     from app.application.briefing import Briefing
     from app.application.camera_hub import CameraHub
     from app.application.camera_live import CameraLive
     from app.application.diagnostics import Diagnostics
+    from app.application.focus import Focus
+    from app.application.holiday_calendar import HolidayCalendar
     from app.application.lynus import Lynus
+    from app.application.notice_desk import NoticeDesk
+    from app.application.owner_filter import OwnerFilter
+    from app.application.parcels import ParcelService
     from app.application.phone_location import PhoneLocation
     from app.application.project_session import ProjectSession
+    from app.application.questions import Questions
     from app.application.tool import Tool
     from app.application.weather_display import WeatherDisplay
     from app.application.week_data import WeekData
@@ -81,6 +97,7 @@ if TYPE_CHECKING:
     from app.ports.actions import ActionStorePort
     from app.ports.calendar import CalendarPort
     from app.ports.climate import ClimatePort
+    from app.ports.diary import DiaryPort
     from app.ports.document_store import DocumentStorePort
     from app.ports.embedder import EmbedderPort
     from app.ports.expenses import ExpensesPort
@@ -135,6 +152,14 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
     camera_hub: CameraHub | None = None,
     camera_live: CameraLive | None = None,
     muse: MuseQueuePort | None = None,
+    owner_filter: OwnerFilter | None = None,
+    notices: NoticeDesk | None = None,
+    questions: Questions | None = None,
+    holidays: tuple[HolidayCalendar, Callable[[], datetime]] | None = None,
+    anything: AnythingToKnow | None = None,
+    focus: Focus | None = None,
+    parcels: ParcelService | None = None,
+    diary: tuple[DiaryPort, Callable[[], datetime], LoggerPort, TaskListsPort | None] | None = None,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     wall_clock: Callable[[], datetime] | None = None,
 ) -> Registry[Tool]:
@@ -152,7 +177,8 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
     `briefing` is the daily summary; without it, no `daily_briefing`.
     `lists` is the shopping and to-do lists; without it, no list tools.
     `actions` is the store of scheduled device actions plus the clock; without it, none.
-    `push` is the owner's phone; without it, no `notify_phone`.
+    `push` is the owner's phone; without it, no `notify_phone` nor
+    `find_phone`.
     `health` is the exam source (Saúde app); without it, no health tools.
     `plans` is the Go/running day-by-day plans; it needs `reminders` for the clock.
     `weekly` is the weekly report; without it, no `weekly_report`.
@@ -162,6 +188,15 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
     `camera_hub` is the camera frames and PTZ; without it, no `camera_snapshot`/`move_camera`.
     `camera_live` is the live video view; without it, no `open_camera_live`/`close_camera_live`.
     `muse` is the task queue shared with the Muse bridge; without it, no Muse tools.
+    `owner_filter` relays "only my voice" to the voice client; without it, no `set_owner_filter`.
+    `notices` is the gate of what Byte says on its own; without it, no `quiet`.
+    `questions` is what Byte asked on its own; without it, no `answer_question`.
+    `holidays` is the holiday calendar plus the clock; without it, no `holidays`.
+    `anything` is what the owner should know now; without it, no `anything_to_know`.
+    `focus` is focus mode (it runs the scene "foco" when `scenes` has one); without it, no `focus`.
+    `diary` is the store, the clock, a logger and the lists that keep for good (None: tasks are not
+    offered); without it, no `write_diary`.
+    `parcels` is the list of orders; without it, no `track_parcel`/`list_parcels`.
     `sleep` waits while a camera moves (tests pass a fake).
     `wall_clock` is the owner's clock for the money tools; defaults to the reminders' clock."""
     known = known or KnownUris()
@@ -193,13 +228,18 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
         CardStatusTool(expenses, money_clock),
         HomeStatus(light, climate, music),
     ]
+    focus_scene = None
     if scenes is not None:
         store, log, step_timeout = scenes
+        run_scene = RunScene(
+            store, registry.get, log, step_timeout
+        )  # reads the registry at run time
+        focus_scene = (store, run_scene, step_timeout)
         tools += (
             ListScenes(store),
             SaveScene(store, light, climate),
             DeleteScene(store),
-            RunScene(store, registry.get, log, step_timeout),  # reads the registry at run time
+            run_scene,
         )
     if actions is not None:
         action_store, action_clock = actions
@@ -230,6 +270,7 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
                 CheckinTask(notion, routine_writer, clock),
                 EditTask(notion, routine_writer, clock),
                 CreateTask(routine_writer),
+                ShiftToday(notion, routine_writer, clock),
             )
     if plans is not None and reminders is not None:
         tools += (TodayCard(plans, reminders[1]), UpdateCard(plans))
@@ -237,6 +278,15 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
         tools += (ShowLists(lists), ShowList(lists), AddToList(lists), CheckOff(lists))
     if briefing is not None:
         tools += (DailyBriefing(briefing),)
+    if parcels is not None:
+        tools += (TrackParcel(parcels), ListParcels(parcels))
+    if focus is not None:
+        tools += (SetFocus(focus, focus_scene),)
+    if diary is not None:
+        store, clock, log, todo = diary
+        tools += (WriteDiary(store, clock, log, questions=questions, lists=todo),)
+    if anything is not None:
+        tools += (AnythingToKnowTool(anything),)
     if documents is not None:
         tools += (CreateDocument(*documents),)
     if camera_hub is not None:
@@ -245,6 +295,14 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
         tools += (OpenCameraLive(camera_live), CloseCameraLive(camera_live))
     if muse is not None:
         tools += (DelegateToMuse(muse), MuseTaskStatusTool(muse))
+    if notices is not None:
+        tools += (Quiet(notices, focus),)
+    if questions is not None:
+        tools += (AnswerQuestion(questions),)
+    if holidays is not None:
+        tools += (Holidays(*holidays),)
+    if owner_filter is not None:
+        tools += (SetOwnerFilter(owner_filter),)
     if weekly is not None:
         tools += (WeeklyReportTool(weekly),)
     if knowledge is not None:
@@ -256,7 +314,7 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
     if phone is not None:
         tools += (WhereAmI(phone, money_clock),)
     if push is not None:
-        tools += (NotifyPhone(push),)
+        tools += (NotifyPhone(push), FindPhone(push))
     if health is not None:
         tools += (HealthExam(health), HealthAlerts(health))
     if host_status is not None:

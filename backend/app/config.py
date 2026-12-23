@@ -11,6 +11,7 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.domain.diagnostics import ConfigIssue
 from app.domain.exceptions import ConfigError
+from app.domain.notices import parse_window
 from app.domain.plans import parse_block_alerts
 from app.domain.projects import PROJECT_NAME_PATTERN, Project, is_inside
 from app.domain.weekly import parse_weekly_report
@@ -89,12 +90,17 @@ class Settings(BaseSettings):
     google_client_secret: SecretStr | None = None
     google_refresh_token: SecretStr | None = None
     google_calendar_id: str = "primary"
+    # A second, mail-read-only login with the same client (scripts/gmail_login.py): the store
+    # order e-mails of the parcels list. Unset: no mail is read.
+    gmail_refresh_token: SecretStr | None = None
     # Money through FinFlow's MCP server (docs/jarvis/finflow.md). Unset: in-memory.
     finflow_mcp_url: str | None = None
     finflow_mcp_token: SecretStr | None = None
     finflow_timeout: float = Field(default=8.0, gt=0)
     # Reminders: kept in a JSON file; spoken with a local Piper voice (.onnx), beep-only if unset.
     reminders_path: str = "data/reminders.json"
+    parcels_path: str = "data/parcels.json"
+    pacotevicio_key: SecretStr | None = None  # follows tracking codes; unset: no source
     muse_queue_path: str = ""  # SQLite file shared with the Muse bridge; empty = in memory
     muse_history_path: str = "data/muse-history.json"
     # Transcripts survive restarts here; "memory" = in-memory only (empty env is ignored).
@@ -105,6 +111,11 @@ class Settings(BaseSettings):
     memory_prompt_chars: int = Field(default=1500, gt=0)
     fast_path: bool = True  # short obvious commands skip the model
     scenes_path: str = "data/scenes.json"  # named device presets, read on every call
+    persona_path: str = "data/persona.md"  # the owner's taste in tone, put in every prompt
+    state_dir: str = "data/state"  # small values that survive a restart, one JSON file each
+    diary_dir: str = "data/diary"  # the owner's diary, one private JSON file per month
+    # Byte holds what it would say on its own in this local window ("22:00-07:00"); empty: never.
+    quiet_hours: str = ""
     routine_path: str = "data/rotina.md"  # the owner's routine, Markdown, in the vector index
     # Notion (the weekly planning), copied next to the routine as rotina-notion.md. Needs an
     # internal integration token shared with the Rotina page. Unset: no copy.
@@ -126,6 +137,11 @@ class Settings(BaseSettings):
     # Spoken weekly report: weekday@HH:MM (Sunday = 6, "6@15:45"); empty: off.
     weekly_report: str = ""
     piper_model: str | None = None
+    # "gemini": reminders in the live conversation's voice (gemini_voice), paid per use and kept
+    # on disk for 7 days; Piper speaks whenever it is slow or fails, and always for alarms.
+    speech_provider: Literal["piper", "gemini"] = "piper"
+    gemini_tts_model: str = "gemini-3.8-flash-lite-tts"
+    speech_cache_dir: str = "data/speech"
     # Phone notifications through a self-hosted ntfy (docs/jarvis/ntfy.md); unset URL: off.
     ntfy_url: str | None = None
     ntfy_token: SecretStr | None = None
@@ -213,6 +229,18 @@ class Settings(BaseSettings):
         except ConfigError as exc:
             raise ValueError("expected weekday@HH:MM") from exc
         return value
+
+    @field_validator("quiet_hours")
+    @classmethod
+    def _quiet_hours_parse(cls, value: str) -> str:
+        try:
+            parse_window(value)
+        except ConfigError as exc:
+            raise ValueError("expected HH:MM-HH:MM") from exc
+        return value
+
+    def quiet_window(self) -> tuple[time, time] | None:
+        return parse_window(self.quiet_hours)
 
     def briefing_day_set(self) -> frozenset[int]:
         return frozenset(int(d) for d in self.briefing_days.split(","))

@@ -15,6 +15,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from app.application.diagnostics import ProbeResult
+    from app.application.holiday_calendar import HolidayCalendar
+    from app.domain.parcels import MailboxState, QuotaState
     from app.ports.calendar import CalendarPort
     from app.ports.climate import ClimatePort
     from app.ports.document_store import DocumentStorePort
@@ -133,6 +135,80 @@ def weather(port: WeatherPort, home: str) -> Callable[[], Awaitable[ProbeResult]
     async def probe() -> ProbeResult:
         await port.forecast(await port.find_place(home))
         return OK
+
+    return probe
+
+
+def holidays(
+    calendar: HolidayCalendar, clock: Callable[[], datetime]
+) -> Callable[[], Awaitable[ProbeResult]]:
+    async def probe() -> ProbeResult:
+        # through the cache: a source that is down must not alert while the year is known
+        if await calendar.ready(clock().year):
+            return OK
+        return "degraded", "sem os feriados nacionais deste ano"
+
+    return probe
+
+
+def parcel_tracker(
+    read: Callable[[datetime], Awaitable[QuotaState]], clock: Callable[[], datetime]
+) -> Callable[[], Awaitable[ProbeResult]]:
+    async def probe() -> ProbeResult:
+        state = await read(clock())  # reads the counters, never spends a request
+        if state.refused:
+            return "error", "credencial recusada (401)"
+        used = f"{state.used} consultas em 30 dias"
+        if state.resting_until:
+            return "degraded", f"descansando até {state.resting_until:%d/%m %H:%M}; {used}"
+        if state.spent:
+            return "degraded", f"limite atingido; {used}"
+        return "ok", used
+
+    return probe
+
+
+def parcel_mail(
+    read: Callable[[datetime], Awaitable[MailboxState]], clock: Callable[[], datetime]
+) -> Callable[[], Awaitable[ProbeResult]]:
+    async def probe() -> ProbeResult:
+        state = await read(clock())  # reads the state, never calls Google
+        if state.refused == "token":
+            return "error", "o Google recusou o login do Gmail; rode scripts/gmail_login.py"
+        if state.refused:
+            return "error", "o Gmail negou o acesso; confira se a API do Gmail está ligada"
+        last = f"{state.read_at:%d/%m %H:%M}" if state.read_at else ""
+        if state.failing:
+            return "degraded", f"não consegui ler o Gmail; última leitura {last or 'nenhuma'}"
+        if not last:
+            return "ok", "ainda não li"
+        # never degraded for these: advertising always counts, and it would alert for ever
+        return "ok", f"última leitura {last}; {state.unknown} e-mails de loja não reconhecidos"
+
+    return probe
+
+
+def parcel_phone(
+    read: Callable[[datetime], Awaitable[tuple[datetime | None, int]]],
+    clock: Callable[[], datetime],
+) -> Callable[[], Awaitable[ProbeResult]]:
+    async def probe() -> ProbeResult:
+        last, unknown = await read(clock())
+        if last is None:
+            return "off", "nenhum aviso recebido ainda"
+        return "ok", f"último aviso {last:%d/%m %H:%M}; {unknown} não reconhecidos"
+
+    return probe
+
+
+def parcel_links(
+    unreadable: Callable[[], Awaitable[int]],
+) -> Callable[[], Awaitable[ProbeResult]]:
+    async def probe() -> ProbeResult:
+        count = await unreadable()  # reads the state, never opens a page
+        if count:
+            return "degraded", f"{count} link(s) que não consigo ler"
+        return "ok", "todos os links são lidos"
 
     return probe
 

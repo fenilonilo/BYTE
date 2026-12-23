@@ -12,9 +12,13 @@ from app.config import MIN_TOKEN_LENGTH
 from app.domain.exceptions import ConfigError
 
 
-def _state_dir() -> Path:
+def state_dir() -> Path:
     """systemd's StateDirectory= when run as a service, else data/ next to the code."""
     return Path(os.environ.get("STATE_DIRECTORY", "data").split(":")[0])
+
+
+def _clip_dir() -> Path:
+    return state_dir() / "voice_clips"
 
 
 class VoiceSettings(BaseSettings):
@@ -25,15 +29,15 @@ class VoiceSettings(BaseSettings):
     idle_seconds: float = Field(default=8.0, gt=0.0)
     # false-wake guards (see voice/session.py SessionConfig)
     patience: int = Field(default=3, ge=1, le=12)
+    min_peak: float = Field(default=0.87, ge=0.0, lt=1.0)  # to open a conversation; 0 = any
     cooldown_seconds: float = Field(default=2.0, ge=0.0)
     vad_threshold: float = Field(default=0.5, ge=0.0, lt=1.0)  # 0 = no VAD gate
     no_speech_seconds: float = Field(default=6.0, ge=0.0)  # 0 = never close for silence
-    # ponytail: fixed RMS for this mic; voice.session_end logs peak_rms to recalibrate it
-    speech_rms: int = Field(default=300, gt=0)
-    # audio before each wake, kept to train and check the wake word; 0 = off
+    speech_threshold: float = Field(default=0.7, gt=0.0, lt=1.0)  # local VAD score
+    # pre-roll of wakes and near misses, kept to train the wake word; 0 = record nothing
     clip_seconds: float = Field(default=10.0, ge=0.0, le=30.0)
     clip_keep: int = Field(default=500, ge=1)
-    clip_dir: Path = Field(default_factory=lambda: _state_dir() / "voice_clips")
+    clip_dir: Path = Field(default_factory=_clip_dir)
     segment: str = "auto"
     input_device: str | None = None
     output_device: str | None = None
@@ -70,6 +74,14 @@ class VoiceSettings(BaseSettings):
         if value.endswith(".onnx") and not Path(value).is_file():
             raise ValueError("model file not found")
         return value
+
+
+class ClipSettings(BaseSettings):
+    """Where the recordings are: all the labelling tools need, so they run without the token."""
+
+    clip_dir: Path = Field(default_factory=_clip_dir)
+
+    model_config = VoiceSettings.model_config
 
 
 def load_voice_settings() -> VoiceSettings:

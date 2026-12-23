@@ -34,3 +34,14 @@ async def test_a_vanished_previous_client_does_not_fail_the_new_claim() -> None:
     slot.release(cast("WebSocket", fresh))
     await slot.claim(cast("WebSocket", VanishedSocket()))  # slot is free again, no close attempted
     assert fresh.close_attempts == 0
+
+
+@pytest.mark.unit
+async def test_busy_while_a_socket_holds_the_slot() -> None:
+    slot = LiveSlot()
+    socket = cast("WebSocket", object())
+    assert not slot.busy
+    await slot.claim(socket)
+    assert slot.busy
+    slot.release(socket)
+    assert not slot.busy

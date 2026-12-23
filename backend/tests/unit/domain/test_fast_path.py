@@ -12,6 +12,8 @@ SCENES = ["Boa noite", "Modo cinema"]
     ("text", "tool", "args"),
     [
         ("Apaga a luz", "set_light", {"power": False}),
+        ("Só me escuta", "set_owner_filter", {"on": True}),
+        ("Escuta todo mundo", "set_owner_filter", {"on": False}),
         ("desligue luz.", "set_light", {"power": False}),
         ("acende a luz!", "set_light", {"power": True}),
         ("Liga luz", "set_light", {"power": True}),
@@ -35,6 +37,16 @@ SCENES = ["Boa noite", "Modo cinema"]
         ("Byte, o que está fora do ar?", "diagnostics", {}),
         ("status do sistema", "diagnostics", {}),
         ("Bite, bom dia!", "daily_briefing", {}),
+        ("Fica quieto hoje", "quiet", {"mode": "quieto"}),
+        ("Byte, fica quieto", "quiet", {"mode": "quieto"}),
+        ("pode falar", "quiet", {"mode": "normal"}),
+        ("Algo que eu deva saber?", "anything_to_know", {}),
+        ("Byte, tem algo que eu deva saber?", "anything_to_know", {}),
+        ("alguma novidade", "anything_to_know", {}),
+        ("O que eu perdi?", "anything_to_know", {}),
+        ("Menos disso.", "quiet", {"mode": "menos"}),
+        ("Cadê minhas encomendas?", "list_parcels", {}),
+        ("Byte, cadê a minha encomenda", "list_parcels", {}),
         ("boa noite", "run_scene", {"name": "Boa noite"}),
         ("modo cinema", "run_scene", {"name": "Modo cinema"}),
         ("ativa a cena boa noite", "run_scene", {"name": "Boa noite"}),
@@ -52,6 +64,7 @@ def test_positive(text: str, tool: str, args: dict[str, object]) -> None:
     "text",
     [
         "",
+        "atrasei uma hora",  # only the model, so that a confirmation makes it real
         "byte",
         "apaga a luz às 10",
         "apaga a luz em 5 minutos",
@@ -82,3 +95,34 @@ def test_negative(text: str) -> None:
 @pytest.mark.unit
 def test_scene_names_are_optional() -> None:
     assert match("boa noite") is None
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("text", "minutes"),
+    [
+        ("Foco por 25 minutos", 25),
+        ("Byte, foco por 1 minuto.", 1),
+        ("foco por 180 minutos", 180),
+        ("foco por meia hora", 30),
+        ("foco por uma hora", 60),
+        ("para o foco", 0),
+        ("Sai do foco!", 0),
+    ],
+)
+def test_focus(text: str, minutes: int) -> None:
+    command = match(text)
+    assert command is not None
+    assert (command.tool, dict(command.args), command.reply) == (
+        "focus",
+        {"minutes": minutes},
+        None,
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "text", ["foco por 0 minutos", "foco por 181 minutos", "foco por duas horas", "foco"]
+)
+def test_other_focus_requests_go_to_the_model(text: str) -> None:
+    assert match(text) is None

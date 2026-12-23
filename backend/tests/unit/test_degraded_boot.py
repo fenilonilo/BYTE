@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from app.adapters.memory.in_memory_weather import InMemoryWeather
 from app.api import deps
 from app.domain.exceptions import ConfigError
+from app.domain.phrases import PHRASES
 from main import app
 from tests.fakes.embedder import FakeEmbedder
 
@@ -83,7 +84,7 @@ def test_without_a_model_chat_answers_503_but_the_fast_path_still_runs() -> None
         fast = client.post(f"{P}/messages", json={"content": "apaga a luz"}, headers=AUTH)
         slow = client.post(f"{P}/messages", json={"content": "conte uma piada"}, headers=AUTH)
     assert fast.status_code == 200
-    assert fast.json()["content"] == "Pronto, luz apagada."
+    assert fast.json()["content"] in PHRASES["light_off"]
     assert slow.status_code == 503
     assert slow.json()["detail"] == "modelo indisponível: falta BYTE_OPENAI_API_KEY"
 
