@@ -219,6 +219,9 @@ def matches(parcels: Iterable[Parcel], sighting: Sighting) -> list[Parcel]:
 
 def told_about(parcels: Iterable[Parcel], store: str, code: str, words: str) -> Parcel | None:
     """The listed parcel that news without an order number is about; None rather than a guess."""
+    parcels = list(parcels)
+    if code and (same := next((p for p in parcels if p.code == code), None)):
+        return same
     mine = [p for p in parcels if p.store == store and not (code and p.code and p.code != code)]
     said = " ".join(fold(words).split())
     named = [

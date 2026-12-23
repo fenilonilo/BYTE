@@ -317,7 +317,8 @@ it) answers `204` whether or not it was understood. `422` for a body out of shap
 than 24 h or more than 5 min ahead (the input is never sent back), `429` after 60 in an hour. The
 status comes from the title and, when the title says nothing about one, from the first sentence of
 the text, with the same refusals as an e-mail subject. An exact order number in the title or text
-works as in the e-mails. Without one, the news only goes to a parcel already listed: the one of
+works as in the e-mails. Without one, the news only goes to a parcel already listed: the one
+with the tracking code the notice names, whatever its store, else the one of
 that store whose product name or label (6 characters or more, case and accents aside) is in the
 notice, else the only one of that store not yet delivered; it never creates a parcel. The same
 store, title and text again within 24 h change nothing (remembered until a restart). Title and

@@ -196,7 +196,7 @@ def test_a_notice_becomes_a_parcel_and_the_phone_a_source(env: Env) -> None:
         notice("SEGREDO" + "x" * 200),
         notice(text="SEGREDO" + "x" * 500),
         notice("SEGREDO", "SEGREDO", at="2026-12-23T15:00:00"),
-        notice("SEGREDO", "SEGREDO", at=1_766_502_000),
+        notice("SEGREDO", "SEGREDO", at=int(NOW.timestamp())),
         notice("SEGREDO", "SEGREDO", at=(NOW - timedelta(hours=25)).isoformat()),
         notice("SEGREDO", "SEGREDO", at=(NOW + timedelta(minutes=6)).isoformat()),
         notice("SEGREDO", store="shopee"),

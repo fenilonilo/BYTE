@@ -252,3 +252,8 @@ def test_another_tracking_code_is_another_parcel() -> None:
     parcels = [held("a", code=CODE)]
     assert told_about(parcels, "amazon", "XY987654321BR", "x") is None
     assert told_about(parcels, "amazon", CODE, "x") is parcels[0]
+
+
+def test_a_tracking_code_settles_it_whatever_the_store() -> None:
+    parcels = [held("a", code=CODE, store=""), held("b")]
+    assert told_about(parcels, "amazon", CODE, "x") is parcels[0]
