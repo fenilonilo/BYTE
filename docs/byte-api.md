@@ -63,10 +63,12 @@ offer the subprotocols `["bearer", <token>]`.
 
 - Byte answers in **Brazilian Portuguese**. Write to it in Portuguese for best results.
 - Reuse `conversation_id` to keep context (last 20 messages; up to 50 conversations kept).
-- **Confirmation:** destructive actions (`delete_event`, `add_expense`, `pay_bill`) do not run
+- **Confirmation:** destructive actions (`delete_event`, `add_expense`, `pay_bill`, `shift_today`) do not run
   when asked. The reply carries `pending_confirmation.summary`; the action runs only if the
   **very next message** in that conversation is affirmative (`"sim"`, `"pode"`, …), within 60 s.
   Anything else drops it. An agent must not auto-confirm on the owner's behalf.
+  `shift_today` asks too ("Empurrar 3 tarefas de hoje em 60 minutos"); with nothing to move it
+  says so and nothing is pending.
 - `client: "panel"` is reserved for the owner's panel (it unlocks the project terminal tools).
 
 ### What Byte says on its own
@@ -78,6 +80,12 @@ conversation or the quiet hours are then spoken as one; those held by "fica quie
 spoken and are kept as missed. "Pode falar" ends it, "menos disso" mutes the last subject Byte
 raised by itself for 30 days (tool `quiet`; all three work in chat without the model). The
 owner's reminders, alarms, calendar warnings and `say` are never held.
+
+"Algo que eu deva saber?", "alguma novidade" or "o que eu perdi" (tool `anything_to_know`, no
+model in chat) answers with what is broken (from the last diagnostics report), bills due in 3
+days, missed and held notices, rain still to come today and the next holiday within 7 days, or
+"Nada fora do normal.". Missed notices that were in the answer are then forgotten; held ones are
+still spoken at their time. A muted kind is left out.
 
 The owner's phone says `home` or `away` (`POST /presence`; no other field is accepted). While
 `away`, those notices skip the speaker and go to the phone at once (one that may not use the
@@ -130,7 +138,7 @@ briefing says "Hoje é feriado: X." or, up to 7 days ahead, "Próximo feriado: X
 |---|---|
 | `home` | `set_light`, `list_lights`, `set_climate`, `list_climates`, `home_status`, `run_scene`, `save_scene`, `delete_scene`, `list_scenes`, `schedule_action`, `list_scheduled_actions`, `cancel_scheduled_action`, `setup_routine`, `server_status`, `diagnostics`, `set_owner_filter` |
 | `music` | `play_music`, `queue_music`, `control_music`, `music_state`, `search_music`, `list_playlists`, `list_music_devices` |
-| `agenda` | `list_events`, `create_event`, `update_event`, `delete_event`, `create_reminder`, `list_reminders`, `cancel_reminder`, `daily_briefing`, `weekly_report`, `today_card`, `update_card`, `routine_tasks`, `checkin_task`, `create_task`, `edit_task`, `search_routine`, `remember`, `forget`, `list_memories`, `notify_phone`, `say`, `quiet`, `answer_question`, `holidays` |
+| `agenda` | `list_events`, `create_event`, `update_event`, `delete_event`, `create_reminder`, `list_reminders`, `cancel_reminder`, `daily_briefing`, `weekly_report`, `today_card`, `update_card`, `routine_tasks`, `checkin_task`, `create_task`, `edit_task`, `search_routine`, `remember`, `forget`, `list_memories`, `notify_phone`, `say`, `quiet`, `answer_question`, `holidays`, `anything_to_know`, `shift_today` |
 | `finance` | `finance_summary`, `month_total`, `add_expense`, `add_income`, `pending_bills`, `pay_bill`, `card_status` |
 | `weather` | `get_weather`, `show_weather`, `where_am_i` |
 | `cameras` | `camera_snapshot`, `open_camera_live`, `close_camera_live`, `move_camera` |
@@ -213,6 +221,8 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 
 Newest first. One line per change that a client can notice.
 
+- **2026-12-23** — New tools `anything_to_know` (fast path "algo que eu deva saber", "alguma
+  novidade", "o que eu perdi") and `shift_today` (needs confirmation; only with Notion).
 - **2026-12-23** — Spoken notices say "à 1 hora" and "à 1 e 30", no longer "às 1 horas".
 - **2026-12-23** — An unanswered `auto-habit-<day>` offer is not repeated for that habit for 7
   days.

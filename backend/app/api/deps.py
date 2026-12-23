@@ -52,6 +52,15 @@ from app.adapters.saude.saude_health import SaudeHealth
 from app.adapters.sqlite.muse_queue import SqliteMuseQueue
 from app.api.live_slot import LiveSlot
 from app.application import diagnostic_probes as probes
+from app.application.anything import (
+    AnythingToKnow,
+    HeldAndMissed,
+    broken_now,
+    holiday_ahead,
+    rain_today,
+    server_now,
+    unless_muted,
+)
 from app.application.block_alerts import BlockAlerts
 from app.application.briefing import Briefing, BriefingSchedule
 from app.application.camera_hub import CameraHub
@@ -1094,6 +1103,28 @@ def get_diagnostics() -> Diagnostics:
 
 
 @lru_cache
+def get_anything() -> AnythingToKnow:
+    """What Byte answers to "algo que eu deva saber?", most useful first: the tail is cut."""
+    clock, desk, host = get_wall_clock(), get_notice_desk(), get_host_status()
+    notices = HeldAndMissed(desk, get_reminder_store(), clock)
+    broken = [broken_now(get_diagnostics(), clock, skip={"host"} if host else ())]
+    if host is not None:
+        broken.append(server_now(host, clock))
+    rain = rain_today(get_weather(), get_weather_display().home, clock)
+    return AnythingToKnow(
+        [
+            *broken,
+            unless_muted(desk, BillDue.kind, _bills_section),
+            notices.read,
+            unless_muted(desk, RunWeather.kind, rain),
+            unless_muted(desk, HolidayEve.kind, holiday_ahead(get_holiday_calendar(), clock)),
+        ],
+        log=get_logger(),
+        said=notices.said,
+    )
+
+
+@lru_cache
 def get_tools() -> Registry[Tool]:
     return build_tool_registry(
         get_light(),
@@ -1131,6 +1162,7 @@ def get_tools() -> Registry[Tool]:
         notices=get_notice_desk(),
         questions=get_questions(),
         holidays=(get_holiday_calendar(), get_wall_clock()),
+        anything=get_anything(),
         documents=(store, get_week_data(), get_wall_clock())
         if (store := get_documents())
         else None,

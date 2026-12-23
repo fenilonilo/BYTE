@@ -22,6 +22,7 @@ from app.domain.exceptions import (
     DomainError,
     MusicError,
     MusicOfflineError,
+    NothingToConfirmError,
     ToolArgumentError,
     UnknownMusicDeviceError,
     UnknownUriError,
@@ -429,3 +430,48 @@ async def test_the_hook_sees_a_confirmed_action() -> None:
     pending.on_user_utterance(CID, "sim")
     await runner.run(ToolCall("2", CONFIRM_ACTION, "{}"), CID, None)
     assert [c[0] for c in hook.calls] == ["t"]
+
+
+class Reading(RecordingTool):
+    """Builds its summary from a source."""
+
+    def __init__(self, error: Exception | None = None, *, hang: bool = False) -> None:
+        super().__init__("reading", confirm=True)
+        self._failure = error
+        self._hang = hang
+
+    async def confirm_text(self, args: Mapping[str, object]) -> str:
+        if self._hang:
+            await asyncio.sleep(60)
+        if self._failure is not None:
+            raise self._failure
+        return "Fazer 2 coisas"
+
+
+@pytest.mark.parametrize(
+    ("tool", "said"),
+    [
+        (Reading(NothingToConfirmError("Nada a fazer.")), "Nada a fazer."),
+        (Reading(DomainError("fora do ar")), "erro: fora do ar"),
+        (Reading(KeyError("x")), "erro: falha interna na ferramenta"),
+        (Reading(hang=True), "erro: demorou demais, nada foi alterado"),
+    ],
+)
+async def test_a_summary_that_reads_first_may_refuse_to_ask(tool: Reading, said: str) -> None:
+    registry: Registry[Tool] = Registry()
+    registry.register("reading", tool)
+    pending = PendingActionStore(FakeClock())
+    runner = ToolRunner(registry, pending, RecordingLogger(), tool_timeout=0.01)
+    result = await runner.run(ToolCall("1", "reading", "{}"), CID, None)
+    assert result.output == said
+    assert pending.peek(CID) is None
+    assert tool.calls == []
+
+
+async def test_the_summary_it_read_is_the_one_asked() -> None:
+    registry: Registry[Tool] = Registry()
+    registry.register("reading", Reading())
+    pending = PendingActionStore(FakeClock())
+    runner = ToolRunner(registry, pending, RecordingLogger())
+    result = await runner.run(ToolCall("1", "reading", "{}"), CID, None)
+    assert '"Fazer 2 coisas"' in result.output

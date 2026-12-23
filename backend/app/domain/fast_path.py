@@ -61,6 +61,12 @@ _FIXED = tuple(
         ),
         (r"proxima( musica)?", "control_music", {"skip": "next"}, "Pronto, próxima música."),
         (r"bom dia", "daily_briefing", {}, None),
+        (
+            r"(tem )?algo que eu deva saber|alguma novidade|o que eu perdi",
+            "anything_to_know",
+            {},
+            None,
+        ),
         (r"fica quieto( hoje)?", "quiet", {"mode": "quieto"}, None),
         (r"pode falar", "quiet", {"mode": "normal"}, None),
         (r"menos disso", "quiet", {"mode": "menos"}, None),

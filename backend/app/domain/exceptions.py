@@ -230,3 +230,7 @@ class LiveVideoUnavailableError(DomainError):
 
 class MuseError(DomainError):
     """Raised when the Muse task queue is unavailable."""
+
+
+class NothingToConfirmError(DomainError):
+    """Raised instead of asking when there is nothing to do; its message is the answer."""

@@ -62,6 +62,7 @@ class NoticeContext:
 class Missed:
     text: str
     at: datetime
+    kind: str = ""  # what "menos disso" silences; "" when Byte did not raise it by itself
 
 
 def notice_class(reminder: Reminder) -> NoticeClass:

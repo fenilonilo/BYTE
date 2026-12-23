@@ -89,6 +89,14 @@ pergunta nova substitui a anterior.
   - *Chegou em casa:* roda a cena `chegada`, se existir, quando você ficou 10 min ou mais fora.
     Para parar, apague a cena.
 - **Notificações no celular** — ver `docs/jarvis/ntfy.md` (plano 08).
+- **"Algo que eu deva saber?"** (ou "alguma novidade", "o que eu perdi"; sem modelo no chat) — o
+  que está com problema, contas que vencem em até 3 dias, avisos perdidos ou guardados, chuva
+  que ainda vem hoje e o próximo feriado em até 7 dias. Sem nada disso: "Nada fora do normal."
+  Aviso perdido dito na resposta não se repete; o guardado ainda sai na hora dele.
+- **"Atrasei uma hora, remaneja"** — empurra as tasks de hoje do Notion que estão Planejadas e
+  ainda não começaram (de 5 min a 8 h). Ele responde "Empurrar 3 tarefas de hoje em 60
+  minutos"; só com o seu "sim" muda. A que passaria das 23:59 fica onde está e é citada. Se o
+  Notion falhar no meio, diz quantas mudaram e qual falhou.
 
 - **Feriados** — o Byte conhece os nacionais (BrasilAPI) e os locais que você ensinar: "dia 24
 de outubro é feriado aqui, todo ano", "quais os próximos feriados?", "esquece o feriado da
@@ -180,7 +188,7 @@ cortar o Byte continuam valendo para qualquer voz.
 
 - **Atalho local** (`BYTE_FAST_PATH=true`): no chat, frases curtas rodam sem chamar o modelo —
 "apaga/acende a luz", "liga/desliga o ar", "pausa", "continua", "próxima", "volume 30",
-"bom dia", "só me escuta", "escuta todo mundo", o nome de uma cena, "modo X", "ativa a cena X". Qualquer coisa a mais (horário,
+"bom dia", "algo que eu deva saber", "alguma novidade", "o que eu perdi", "só me escuta", "escuta todo mundo", o nome de uma cena, "modo X", "ativa a cena X". Qualquer coisa a mais (horário,
 condição, pergunta, "e", cômodo) vai para o modelo.
 
 ## O que você precisa fazer uma vez

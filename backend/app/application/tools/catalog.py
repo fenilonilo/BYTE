@@ -18,6 +18,7 @@ from app.application.tools.agenda import (
     SearchRoutine,
     UpdateEvent,
 )
+from app.application.tools.anything import AnythingToKnowTool
 from app.application.tools.briefing import DailyBriefing
 from app.application.tools.cameras import (
     CameraSnapshot,
@@ -60,7 +61,7 @@ from app.application.tools.projects import CloseProject, OpenProject, SearchProj
 from app.application.tools.push import NotifyPhone
 from app.application.tools.questions import AnswerQuestion
 from app.application.tools.reminders import CancelReminder, CreateReminder, ListReminders
-from app.application.tools.routine_edit import CheckinTask, CreateTask, EditTask
+from app.application.tools.routine_edit import CheckinTask, CreateTask, EditTask, ShiftToday
 from app.application.tools.routines import Say, SetupRoutine
 from app.application.tools.scenes import DeleteScene, HomeStatus, ListScenes, RunScene, SaveScene
 from app.application.tools.server import ServerStatus
@@ -71,6 +72,7 @@ from app.application.tools.weekly_report import WeeklyReportTool
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Sequence
 
+    from app.application.anything import AnythingToKnow
     from app.application.briefing import Briefing
     from app.application.camera_hub import CameraHub
     from app.application.camera_live import CameraLive
@@ -147,6 +149,7 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
     notices: NoticeDesk | None = None,
     questions: Questions | None = None,
     holidays: tuple[HolidayCalendar, Callable[[], datetime]] | None = None,
+    anything: AnythingToKnow | None = None,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     wall_clock: Callable[[], datetime] | None = None,
 ) -> Registry[Tool]:
@@ -178,6 +181,7 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
     `notices` is the gate of what Byte says on its own; without it, no `quiet`.
     `questions` is what Byte asked on its own; without it, no `answer_question`.
     `holidays` is the holiday calendar plus the clock; without it, no `holidays`.
+    `anything` is what the owner should know now; without it, no `anything_to_know`.
     `sleep` waits while a camera moves (tests pass a fake).
     `wall_clock` is the owner's clock for the money tools; defaults to the reminders' clock."""
     known = known or KnownUris()
@@ -246,6 +250,7 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
                 CheckinTask(notion, routine_writer, clock),
                 EditTask(notion, routine_writer, clock),
                 CreateTask(routine_writer),
+                ShiftToday(notion, routine_writer, clock),
             )
     if plans is not None and reminders is not None:
         tools += (TodayCard(plans, reminders[1]), UpdateCard(plans))
@@ -253,6 +258,8 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
         tools += (ShowLists(lists), ShowList(lists), AddToList(lists), CheckOff(lists))
     if briefing is not None:
         tools += (DailyBriefing(briefing),)
+    if anything is not None:
+        tools += (AnythingToKnowTool(anything),)
     if documents is not None:
         tools += (CreateDocument(*documents),)
     if camera_hub is not None:

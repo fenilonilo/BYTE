@@ -40,6 +40,10 @@ SCENES = ["Boa noite", "Modo cinema"]
         ("Fica quieto hoje", "quiet", {"mode": "quieto"}),
         ("Byte, fica quieto", "quiet", {"mode": "quieto"}),
         ("pode falar", "quiet", {"mode": "normal"}),
+        ("Algo que eu deva saber?", "anything_to_know", {}),
+        ("Byte, tem algo que eu deva saber?", "anything_to_know", {}),
+        ("alguma novidade", "anything_to_know", {}),
+        ("O que eu perdi?", "anything_to_know", {}),
         ("Menos disso.", "quiet", {"mode": "menos"}),
         ("boa noite", "run_scene", {"name": "Boa noite"}),
         ("modo cinema", "run_scene", {"name": "Modo cinema"}),
@@ -58,6 +62,7 @@ def test_positive(text: str, tool: str, args: dict[str, object]) -> None:
     "text",
     [
         "",
+        "atrasei uma hora",  # only the model, so that a confirmation makes it real
         "byte",
         "apaga a luz às 10",
         "apaga a luz em 5 minutos",

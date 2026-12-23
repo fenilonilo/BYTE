@@ -15,9 +15,10 @@ from app.domain.notices import (
     notice_class,
     quiet_now,
 )
+from app.domain.reminders import AUTO_PREFIX
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Collection
     from datetime import time
 
     from app.domain.reminders import Reminder
@@ -38,6 +39,13 @@ def _strings(value: object) -> list[str]:
 def _quiet_until(data: dict[str, object]) -> datetime | None:
     value = data.get("quiet_until")
     return datetime.fromisoformat(value) if isinstance(value, str) else None
+
+
+def _decode(data: dict[str, object]) -> tuple[Missed, ...]:
+    return tuple(
+        Missed(i["text"], datetime.fromisoformat(i["at"]), i.get("kind", ""))
+        for i in cast("list[dict[str, str]]", data.get("items", []))
+    )
 
 
 class NoticeDesk:
@@ -162,7 +170,8 @@ class NoticeDesk:
         await self._change(add, _FIRED)
 
     async def missed(self, reminder: Reminder) -> None:
-        entry = {"text": reminder.text, "at": reminder.at.isoformat()}
+        kind = kind_of(reminder.id) if reminder.id.startswith(AUTO_PREFIX) else ""
+        entry = {"text": reminder.text, "at": reminder.at.isoformat(), "kind": kind}
 
         def add(data: dict[str, object]) -> None:
             items = cast("list[dict[str, str]]", data.get("items", []))
@@ -170,14 +179,23 @@ class NoticeDesk:
 
         await self._change(add, _MISSED)
 
-    async def take_missed(self) -> tuple[Missed, ...]:
-        items: list[dict[str, str]] = []
+    async def missed_items(self) -> tuple[Missed, ...]:
+        return _decode(await self._state.read(_MISSED))
+
+    async def take_missed(self, only: Collection[Missed] | None = None) -> tuple[Missed, ...]:
+        """Removes `only` those (all when None); what arrived meanwhile stays."""
+        taken: list[Missed] = []
 
         def take(data: dict[str, object]) -> None:
-            items.extend(cast("list[dict[str, str]]", data.pop("items", [])))
+            items = cast("list[dict[str, str]]", data.get("items", []))
+            found = _decode(data)
+            keep = [only is not None and m not in only for m in found]
+            taken.extend(m for m, kept in zip(found, keep, strict=True) if not kept)
+            if taken:
+                data["items"] = [i for i, kept in zip(items, keep, strict=True) if kept]
 
         await self._change(take, _MISSED)
-        return tuple(Missed(i["text"], datetime.fromisoformat(i["at"])) for i in items)
+        return tuple(taken)
 
     async def _change(self, change: Callable[[dict[str, object]], None], key: str = _STATE) -> None:
         async with self._lock:  # the hub's tick and the tools interleave at every await

@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import asyncio
 import re
+from dataclasses import dataclass
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from app.application.tool import Tool
 from app.application.tools.args import (
     date_arg,
+    int_arg,
     matches,
     object_schema,
     opt_int,
@@ -14,7 +17,7 @@ from app.application.tools.args import (
     same,
     str_arg,
 )
-from app.domain.exceptions import ToolArgumentError
+from app.domain.exceptions import DomainError, NothingToConfirmError, ToolArgumentError
 from app.domain.routine import STATUSES, RoutineTask, task_line
 from app.domain.tools import ToolSpec
 
@@ -28,6 +31,8 @@ if TYPE_CHECKING:
 MAX_LINE = 160
 TIME = re.compile(r"(\d{1,2}):(\d{2})")
 LAST_HOUR, LAST_MINUTE = 23, 59
+SHIFT_MIN, SHIFT_MAX = 5, 480
+SHIFTS_KEPT = 8
 
 
 def _day_arg(args: Mapping[str, object], name: str, today: date) -> date:
@@ -200,3 +205,112 @@ class CreateTask(Tool):
             notes=opt_str(args, "notes") or "",
         )
         return f"Task criada: {task_line(task)[2:][:MAX_LINE]}"
+
+
+def _shift_arg(args: Mapping[str, object]) -> int:
+    minutes = int_arg(args, "minutes")
+    if not SHIFT_MIN <= minutes <= SHIFT_MAX:
+        raise ToolArgumentError(f"minutes deve ficar entre {SHIFT_MIN} e {SHIFT_MAX}")
+    return minutes
+
+
+def _minute_of_day(start: str) -> int | None:
+    m = TIME.fullmatch(start.strip())
+    if not m or int(m[1]) > LAST_HOUR or int(m[2]) > LAST_MINUTE:
+        return None
+    return int(m[1]) * 60 + int(m[2])
+
+
+def _staying(titles: list[str]) -> str:
+    return f" Não mudei {', '.join(titles)}: passaria da meia-noite." if titles else ""
+
+
+def _tasks_words(count: int) -> str:
+    return f"{count} tarefa{'' if count == 1 else 's'}"
+
+
+@dataclass(slots=True)
+class _Move:
+    title: str
+    target: str  # absolute, so writing it again never pushes further
+    done: bool = False
+
+
+class ShiftToday(Tool):
+    spec = ToolSpec(
+        name="shift_today",
+        description="Atrasa as tasks de hoje ainda não começadas ('atrasei uma hora').",
+        parameters=object_schema({"minutes": ("integer", "Minutos, de 5 a 480.")}, ["minutes"]),
+        segment="agenda",
+        requires_confirmation=True,
+    )
+
+    def __init__(
+        self, source: RoutineSourcePort, writer: RoutineWriterPort, clock: Callable[[], datetime]
+    ) -> None:
+        self._source = source
+        self._writer = writer
+        self._clock = clock
+        self._runs: dict[str, dict[str, _Move]] = {}  # by call key
+        self._lock = asyncio.Lock()  # a run that timed out is still writing
+
+    async def confirm_text(self, args: Mapping[str, object]) -> str:
+        minutes = _shift_arg(args)
+        moving, staying = await self._plan(minutes)
+        if not moving:
+            raise NothingToConfirmError("Não há tarefas de hoje para empurrar." + _staying(staying))
+        return f"Empurrar {_tasks_words(len(moving))} de hoje em {minutes} minutos"
+
+    async def execute(self, args: Mapping[str, object], key: str) -> str:
+        minutes = _shift_arg(args)
+        async with self._lock:
+            moves = self._runs.setdefault(key, {})
+            while len(self._runs) > SHIFTS_KEPT:
+                del self._runs[next(iter(self._runs))]
+            moving, staying = await self._plan(minutes)
+            todo = [(i, m) for i, m in moving if i not in moves or not moves[i].done]
+            failed = await self._write(moves, todo)
+            done = sum(m.done for m in moves.values())
+        if failed:
+            total = done + sum(i not in moves or not moves[i].done for i, _ in todo)
+            return f"Empurrei {done} de {_tasks_words(total)}. Parei porque falhou em {failed}."
+        if not done:
+            return "Não há tarefas de hoje para empurrar." + _staying(staying)
+        return f"Empurrei {_tasks_words(done)} em {minutes} minutos." + _staying(staying)
+
+    async def _write(self, moves: dict[str, _Move], todo: list[tuple[str, _Move]]) -> str | None:
+        """One by one; the title of the one that failed, where it stops."""
+        for task_id, planned in todo:
+            move = moves.setdefault(task_id, planned)  # remembered before the write
+            try:
+                await self._writer.update(task_id, start=move.target)
+            except DomainError:
+                return move.title
+            move.done = True
+        return None
+
+    async def _plan(self, minutes: int) -> tuple[list[tuple[str, _Move]], list[str]]:
+        """Today's planned tasks still ahead, latest first, and the titles that cannot move."""
+        now = self._clock()
+        today = now.date()
+        ahead = sorted(
+            (
+                (at, task)
+                for task in await self._source.tasks(today, today + timedelta(days=1))
+                if task.id
+                and task.status == "Planejada"
+                and (at := _minute_of_day(task.start)) is not None
+                and at > now.hour * 60 + now.minute
+            ),
+            key=lambda pair: pair[0],
+            reverse=True,
+        )
+        moving: list[tuple[str, _Move]] = []
+        staying: list[str] = []
+        for at, task in ahead:
+            hour, minute = divmod(at + minutes, 60)
+            if hour > LAST_HOUR:
+                staying.append(task.title)
+            else:
+                moving.append((task.id, _Move(task.title, f"{hour:02d}:{minute:02d}")))
+        return moving, staying

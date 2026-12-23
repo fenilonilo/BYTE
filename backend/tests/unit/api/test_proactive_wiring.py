@@ -4,8 +4,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from app.adapters.memory.in_memory_holidays import InMemoryHolidays
+from app.adapters.memory.unavailable import UnavailableWeather
 from app.api import deps
 from app.application.triggers import BillDue, BlockDone, HabitOffer, HolidayEve, RunWeather
+from app.domain.reminders import Reminder, ReminderKind
 from app.domain.tools import ToolCall
 from tests.fakes.plans import GO, RUN
 from tests.fakes.world import TOKEN
@@ -64,3 +67,32 @@ async def test_the_runner_notes_habits(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BYTE_API_TOKEN", TOKEN)
     await deps.get_runner().run(ToolCall("1", "set_light", '{"power": true}'), "c1", None)
     assert [e.action for e in await deps.get_habit_log().entries()] == ["set_light"]
+
+
+async def test_what_to_know_is_a_tool_that_clears_what_it_said(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in ("BYTE_NOTION_TOKEN", "BYTE_FINFLOW_MCP_TOKEN", "BYTE_HOST_STATUS_PATH"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("BYTE_API_TOKEN", TOKEN)
+    monkeypatch.setattr(deps, "get_weather", UnavailableWeather)
+    monkeypatch.setattr(deps, "get_holiday_port", InMemoryHolidays)
+    desk = deps.get_notice_desk()
+    now = deps.get_wall_clock()()
+    await desk.missed(Reminder("brief-1", "Bom dia", now, ReminderKind.REMINDER))
+    result = await deps.get_runner().run(ToolCall("1", "anything_to_know", "{}"), "c", None)
+    assert result.output == "Avisos que ficaram: Bom dia."
+    assert await desk.missed_items() == ()
+
+
+async def test_shift_today_needs_notion(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BYTE_API_TOKEN", TOKEN)
+    monkeypatch.delenv("BYTE_NOTION_TOKEN", raising=False)
+    assert "shift_today" not in {s.name for s in deps.get_runner().specs(None)}
+    deps.get_tools.cache_clear()
+    deps.get_runner.cache_clear()
+    deps.get_notion.cache_clear()
+    deps.get_settings.cache_clear()
+    for name, value in (("TOKEN", "x"), ("ROUTINE_PAGE", "page"), ("TASKS_DB", "db")):
+        monkeypatch.setenv(f"BYTE_NOTION_{name}", value)
+    assert "shift_today" in {s.name for s in deps.get_runner().specs(None)}

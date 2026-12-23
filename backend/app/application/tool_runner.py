@@ -9,6 +9,7 @@ from uuid import uuid4
 from app.application.tools.args import object_schema
 from app.domain.exceptions import (
     DomainError,
+    NothingToConfirmError,
     RegistryKeyError,
     ToolArgumentError,
     failure_reason,
@@ -110,11 +111,26 @@ class ToolRunner:
             return refusal
         try:
             args = _parse(call.arguments)
-            if not tool.needs_confirmation(args):
-                return await self._execute(tool, args, call.id, conversation_id)
-            summary = tool.summarize(args)
         except DomainError as exc:
             return f"erro: {exc}"
+        if not tool.needs_confirmation(args):
+            return await self._execute(tool, args, call.id, conversation_id)
+        return await self._ask(tool, args, call, conversation_id)
+
+    async def _ask(
+        self, tool: Tool, args: Mapping[str, object], call: ToolCall, conversation_id: str
+    ) -> str:
+        try:
+            summary = await asyncio.wait_for(tool.confirm_text(args), self._timeout)
+        except NothingToConfirmError as exc:
+            return str(exc)
+        except TimeoutError:  # only the reading before the question: nothing changed yet
+            return "erro: demorou demais, nada foi alterado"
+        except DomainError as exc:
+            return f"erro: {exc}"
+        except Exception as exc:
+            self._log.error("tool.failed", tool=call.name, error=type(exc).__name__)
+            return "erro: falha interna na ferramenta"
         self._pending.create(conversation_id, call.name, call.arguments, summary, uuid4().hex)
         return (
             "needs_confirmation: leia ao usuário, palavra por palavra, e aguarde a resposta: "
