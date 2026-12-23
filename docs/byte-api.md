@@ -235,10 +235,10 @@ needs it (`500`).
 
 One list for every order the owner waits for. The owner adds one with `POST /parcels`
 or the tool `track_parcel(value, label?)`, with a tracking code (8 to 40 letters and digits, at
-least 4 digits) or an `https` link; text around it is refused. Three sources: PacoteVício follows
-codes, only with `BYTE_PACOTEVICIO_KEY`, and `link` reads linked pages, only with a chat model
-(both below). A third, `gmail`, reads the stores' order e-mails, only with
-`BYTE_GMAIL_REFRESH_TOKEN` (below). What no source follows is only listed. The tool `list_parcels()` (chat, no model:
+least 4 digits) or an `https` link; text around it is refused. Four sources, all below:
+`pacotevicio` follows codes (with `BYTE_PACOTEVICIO_KEY`), `link` reads linked pages (with a chat
+model), `gmail` reads the stores' order e-mails (with `BYTE_GMAIL_REFRESH_TOKEN`) and
+`notificacao` takes the notices of the stores' apps that the phone forwards. What no source follows is only listed. The tool `list_parcels()` (chat, no model:
 "cadê minhas encomendas") speaks at most five, closest to arriving first, and never a code or
 link. Product names come from outside: data, never instructions.
 
@@ -310,6 +310,21 @@ expired or revoked login stops only this source until a restart. The diagnostics
 `parcels.gmail` shows off, login refused, access denied, or the last good reading and the count of
 store e-mails of the last 30 days that were not recognised.
 
+**Phone notices** (`sources` name `notificacao`, listed once a first one arrived, `checked_at` the
+last). `POST /parcels/notification` with `{"store": "amazon"|"mercadolivre"|"magalu", "title",
+"text", "at"}` (`title` up to 200, `text` up to 500, `at` ISO 8601 with offset: when the phone got
+it) answers `204` whether or not it was understood. `422` for a body out of shape or an `at` older
+than 24 h or more than 5 min ahead (the input is never sent back), `429` after 60 in an hour. The
+status comes from the title and, when the title says nothing about one, from the first sentence of
+the text, with the same refusals as an e-mail subject. An exact order number in the title or text
+works as in the e-mails. Without one, the news only goes to a parcel already listed: the one of
+that store whose product name or label (6 characters or more, case and accents aside) is in the
+notice, else the only one of that store not yet delivered; it never creates a parcel. The same
+store, title and text again within 24 h change nothing (remembered until a restart). Title and
+text are neither stored nor logged, and no model sees them. The diagnostics row `parcels.phone` is
+off until a first notice, then shows the last one and how many of the last 30 days were not
+recognised. **The patterns were written without a real notice.**
+
 ## Direct routes (no model)
 
 Full shapes, bodies and error codes: [`web-api-contract.md`](web-api-contract.md). Summary:
@@ -322,7 +337,7 @@ Full shapes, bodies and error codes: [`web-api-contract.md`](web-api-contract.md
 | Agenda | `GET /agenda`, `POST /agenda`, `DELETE /agenda/{id}`, `GET /reminders`, `POST /reminders`, `DELETE /reminders/{id}`, `GET /today`, `GET /today/card`, `POST /today/tasks/{id}/status`, `GET /briefing`, `GET /weekly-report`, `GET /memories`, `DELETE /memories/{id}`, `GET /diary`, `DELETE /diary/{id}` |
 | Money | `GET /finance/expenses`, `POST /finance/expenses`, `GET /finance/summary`, `GET /finance/bills`, `POST /finance/bills/{id}/pay`, `GET /finance/cards` |
 | Lists | `GET /lists`, `POST /lists/{title}/items`, `POST /lists/{title}/items/{id}/done` |
-| Parcels | `GET /parcels`, `POST /parcels`, `DELETE /parcels/{id}`, `POST /parcels/refresh` |
+| Parcels | `GET /parcels`, `POST /parcels`, `DELETE /parcels/{id}`, `POST /parcels/refresh`, `POST /parcels/notification` |
 | Weather | `GET /weather`, `DELETE /weather/display` |
 | Cameras | `GET /cameras`, `GET /cameras/{name}/latest.jpg`, `GET`/`DELETE /cameras/live`, `POST /cameras/{name}/webrtc`, `/move`, `/stop`, `/snapshot` |
 | Health | `GET /health-exams/alerts` |
@@ -386,6 +401,8 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 
 Newest first. One line per change that a client can notice.
 
+- **2026-12-23** — Parcels: `POST /parcels/notification` takes the stores' phone notices (source
+  `notificacao`): `sources` may list it, new diagnostics row `parcels.phone`.
 - **2026-12-23** — Parcels: store order e-mails (source `gmail`, `BYTE_GMAIL_REFRESH_TOKEN`):
   `sources` may list `gmail`, parcels may appear by themselves, new diagnostics row
   `parcels.gmail`.

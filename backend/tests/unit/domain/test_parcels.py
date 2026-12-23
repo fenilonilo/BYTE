@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from app.domain.parcels import (
+    Parcel,
     ParcelStatus as S,
     Sighting,
     day_line,
@@ -14,6 +15,7 @@ from app.domain.parcels import (
     matches,
     merge,
     parse_value,
+    told_about,
 )
 
 pytestmark = pytest.mark.unit
@@ -213,3 +215,40 @@ def test_day_line_is_what_arrives_today() -> None:
         'Encomendas de hoje: "Fone", saiu para entrega; "Livro", enviada, previsto para hoje.'
     )
     assert day_line(parcels[2:], today) is None
+
+
+def held(pid: str, status: S = S.ENVIADO, **fields: str) -> Parcel:
+    fields.setdefault("store", "amazon")
+    return Parcel(pid, NOW, status=status, **fields)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("parcels", "words", "found"),
+    [
+        ([held("a")], "Seu pedido", "a"),  # the only one still to come
+        ([held("a"), held("b")], "Seu pedido", None),
+        ([held("a", S.ENTREGUE)], "Seu pedido", None),
+        ([held("a", store="magalu"), held("b", store="")], "Seu pedido", None),
+        ([held("a", product="Câmera Wi-Fi"), held("b")], "a CAMERA  WI-FI chegou", "a"),
+        ([held("a", label="fone novo"), held("b")], "Fone Novo", "a"),
+        ([held("a", S.ENTREGUE, product="Câmera Wi-Fi"), held("b")], "camera wi-fi", "a"),
+        ([held("a", product="Fone"), held("b")], "Fone", None),  # too short to tell apart
+        (
+            [held("a", S.ENTREGUE, product="Cabo USB"), held("b", product="Cabo USB")],
+            "cabo usb",
+            "b",
+        ),
+        ([held("a", product="Cabo USB"), held("b", product="Cabo USB")], "cabo usb", None),
+    ],
+)
+def test_news_without_a_number_goes_to_a_listed_parcel(
+    parcels: list[Parcel], words: str, found: str | None
+) -> None:
+    parcel = told_about(parcels, "amazon", "", words)
+    assert (parcel.id if parcel else None) == found
+
+
+def test_another_tracking_code_is_another_parcel() -> None:
+    parcels = [held("a", code=CODE)]
+    assert told_about(parcels, "amazon", "XY987654321BR", "x") is None
+    assert told_about(parcels, "amazon", CODE, "x") is parcels[0]

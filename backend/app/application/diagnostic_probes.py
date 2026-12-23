@@ -188,6 +188,19 @@ def parcel_mail(
     return probe
 
 
+def parcel_phone(
+    read: Callable[[datetime], Awaitable[tuple[datetime | None, int]]],
+    clock: Callable[[], datetime],
+) -> Callable[[], Awaitable[ProbeResult]]:
+    async def probe() -> ProbeResult:
+        last, unknown = await read(clock())
+        if last is None:
+            return "off", "nenhum aviso recebido ainda"
+        return "ok", f"último aviso {last:%d/%m %H:%M}; {unknown} não reconhecidos"
+
+    return probe
+
+
 def parcel_links(
     unreadable: Callable[[], Awaitable[int]],
 ) -> Callable[[], Awaitable[ProbeResult]]:

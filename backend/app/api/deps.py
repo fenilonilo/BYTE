@@ -84,6 +84,7 @@ from app.application.owner_filter import OwnerFilter
 from app.application.parcels import ParcelService
 from app.application.pending_actions import PendingActionStore
 from app.application.phone_location import PhoneLocation
+from app.application.phone_notices import PhoneNotices
 from app.application.presence import Presence
 from app.application.project_session import ProjectSession
 from app.application.questions import Questions
@@ -457,6 +458,11 @@ def get_parcels() -> ParcelService:
         muted=lambda: get_notice_desk().is_muted(PARCEL_KIND),
         probe_seconds=min(6.0, get_settings().tool_timeout_seconds * 0.6),
     )
+
+
+@lru_cache
+def get_phone_notices() -> PhoneNotices:
+    return PhoneNotices(get_parcels(), get_state(), get_wall_clock(), get_logger())
 
 
 @lru_cache
@@ -1252,6 +1258,13 @@ def get_diagnostics() -> Diagnostics:
             )
             if s.gmail_refresh_token
             else None,
+        ),
+        CheckSpec(
+            "parcels.phone",
+            "Avisos das lojas (celular)",
+            info,
+            "nenhum aviso recebido ainda",
+            probes.parcel_phone(get_phone_notices().status, clock),
         ),
         CheckSpec(
             "parcels.links",

@@ -9,10 +9,12 @@ from fastapi.testclient import TestClient
 
 from app.adapters.files.json_parcels import JsonParcelStore
 from app.adapters.files.json_reminder_store import JsonReminderStore
+from app.adapters.files.json_state import JsonState
 from app.api import deps
 from app.api.errors import install_error_handlers
 from app.api.parcels import router
 from app.application.parcels import ParcelService
+from app.application.phone_notices import PhoneNotices
 from app.domain.exceptions import UnsafeUrlError
 from app.domain.parcels import Attribution, ParcelStatus as S, Sighting
 from app.ports.parcels import ParcelLinkPort, ParcelSourcePort
@@ -52,11 +54,15 @@ class Env:
             lambda: self.now,
             RecordingLogger(),
         )
+        self.log = RecordingLogger()
+        self.state = JsonState(tmp_path / "state")
+        self.notices = PhoneNotices(self.service, self.state, lambda: self.now, self.log)
         app = FastAPI()
         install_error_handlers(app)
         app.include_router(router, prefix="/api/v1")
         app.dependency_overrides[deps.get_settings] = make_settings
         app.dependency_overrides[deps.get_parcels] = lambda: self.service
+        app.dependency_overrides[deps.get_phone_notices] = lambda: self.notices
         self.api = TestClient(app)
 
 
@@ -70,6 +76,7 @@ def test_every_route_needs_the_token(env: Env) -> None:
         ("get", P),
         ("post", P),
         ("post", f"{P}/refresh"),
+        ("post", f"{P}/notification"),
         ("delete", f"{P}/abc"),
     ):
         assert env.api.request(method, path).status_code == 401
@@ -161,3 +168,64 @@ def test_a_link_is_refused_or_listed_with_a_note(tmp_path: Path) -> None:
     made = env.api.post(P, headers=AUTH, json={"value": "https://loja.test/"})
     assert (made.status_code, made.json()["note"]) == (200, "essa página pede login")
     assert len(env.api.get(P, headers=AUTH).json()["items"]) == 1
+
+
+N = f"{P}/notification"
+
+
+def notice(title: str = "Pedido enviado", text: str = "", **over: object) -> dict[str, object]:
+    body: dict[str, object] = {"store": "amazon", "title": title, "text": text}
+    return body | {"at": NOW.isoformat()} | over
+
+
+def test_a_notice_becomes_a_parcel_and_the_phone_a_source(env: Env) -> None:
+    assert env.api.get(P, headers=AUTH).json()["sources"] == []
+    sent = env.api.post(N, headers=AUTH, json=notice(text="Pedido 701-1234567-1234567"))
+    assert (sent.status_code, sent.content) == (204, b"")
+    body = env.api.get(P, headers=AUTH).json()
+    assert [(i["status"], i["sources"]) for i in body["items"]] == [("enviado", ["notificacao"])]
+    assert body["sources"] == [
+        {"name": "notificacao", "ok": True, "checked_at": "2026-12-23T15:00:00Z"}
+    ]
+    assert env.api.post(N, headers=AUTH, json=notice("Promoção")).status_code == 204
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        notice("SEGREDO" + "x" * 200),
+        notice(text="SEGREDO" + "x" * 500),
+        notice("SEGREDO", "SEGREDO", at="2026-12-23T15:00:00"),
+        notice("SEGREDO", "SEGREDO", at=1_766_502_000),
+        notice("SEGREDO", "SEGREDO", at=(NOW - timedelta(hours=25)).isoformat()),
+        notice("SEGREDO", "SEGREDO", at=(NOW + timedelta(minutes=6)).isoformat()),
+        notice("SEGREDO", store="shopee"),
+        notice("SEGREDO", extra="SEGREDO"),
+        {"store": "amazon", "title": "SEGREDO", "text": "SEGREDO"},
+    ],
+)
+def test_a_malformed_or_old_notice_is_422_and_is_not_echoed(
+    env: Env, body: dict[str, object]
+) -> None:
+    refused = env.api.post(N, headers=AUTH, json=body)
+    assert refused.status_code == 422
+    assert "SEGREDO" not in refused.text
+
+
+@pytest.mark.parametrize("shift", [timedelta(hours=-24), timedelta(minutes=5)])
+def test_the_edges_of_the_window_are_taken(env: Env, shift: timedelta) -> None:
+    body = notice(at=(NOW + shift).isoformat())
+    assert env.api.post(N, headers=AUTH, json=body).status_code == 204
+
+
+def test_a_lone_surrogate_is_not_a_500(env: Env) -> None:
+    raw = b'{"store":"amazon","title":"\\ud800","text":"","at":"2026-12-23T15:00:00Z"}'
+    assert env.api.post(N, headers=AUTH, content=raw).status_code in (204, 422)
+
+
+def test_the_sixty_first_notice_of_an_hour_is_429(env: Env) -> None:
+    for i in range(60):
+        assert env.api.post(N, headers=AUTH, json=notice(f"n{i}")).status_code == 204
+    assert env.api.post(N, headers=AUTH, json=notice("mais")).status_code == 429
+    env.now = NOW + timedelta(hours=1)
+    assert env.api.post(N, headers=AUTH, json=notice("mais")).status_code == 204

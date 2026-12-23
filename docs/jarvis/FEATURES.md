@@ -232,6 +232,12 @@ leite". As listas são as do Google Tasks: edite também pelo celular. Painel: s
      segredo do cliente são os mesmos da Agenda) e reinicie o Byte.
   - Se o login expirar ou for revogado (trocar a senha do Google pode fazer isso), o diagnóstico
     avisa: rode o script de novo. Agenda e Tarefas não são afetadas.
+- **Avisos dos apps das lojas no celular** (precisa do app Android, ainda por fazer:
+  `docs/handoff-notebook.md`, etapa 4): o celular repassa ao Byte os avisos da Amazon, do Mercado
+  Livre e do Magalu. É a fonte mais rápida. Um aviso sem número de pedido só atualiza uma
+  encomenda que já está na lista (pelo nome do produto, ou a única daquela loja ainda por
+  chegar); nunca cria uma nova. Título e texto não são guardados. O diagnóstico "Avisos das lojas
+  (celular)" conta os não reconhecidos; os padrões também foram escritos sem nenhum aviso real.
 - Arquivo: `data/parcels.json` (`BYTE_PARCELS_PATH`). Entregues saem da lista em 14 dias; apagada
   não volta sozinha por 60.
 

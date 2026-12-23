@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 from app.domain.briefing import MONTHS
 from app.domain.diary import tidy
+from app.domain.weather import fold
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -26,6 +27,7 @@ MAX_ORDER = 64
 MAX_NOTE = 120
 MAX_URL = 2000
 MAX_SPOKEN = 5
+MIN_NAME = 6  # a shorter product name is in too many notices
 LIST_FOR = timedelta(days=14)  # a delivered parcel stays listed
 KEEP_FOR = timedelta(days=60)  # and on file; a forgotten one is remembered
 STALE_NEWS = timedelta(hours=24)
@@ -213,6 +215,23 @@ def matches(parcels: Iterable[Parcel], sighting: Sighting) -> list[Parcel]:
     found += ordered
     found += [p for p in listed if sighting.url and p.url == sighting.url]
     return list({p.id: p for p in found}.values())
+
+
+def told_about(parcels: Iterable[Parcel], store: str, code: str, words: str) -> Parcel | None:
+    """The listed parcel that news without an order number is about; None rather than a guess."""
+    mine = [p for p in parcels if p.store == store and not (code and p.code and p.code != code)]
+    said = " ".join(fold(words).split())
+    named = [
+        p
+        for p in mine
+        if any(
+            len(n) >= MIN_NAME and " ".join(fold(n).split()) in said for n in (p.product, p.label)
+        )
+    ]
+    if len(named) == 1:
+        return named[0]
+    coming = [p for p in named or mine if p.status is not ParcelStatus.ENTREGUE]
+    return coming[0] if len(coming) == 1 else None
 
 
 def match(parcels: Iterable[Parcel], sighting: Sighting) -> Parcel | None:

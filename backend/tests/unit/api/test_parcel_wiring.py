@@ -117,3 +117,17 @@ async def test_calendar_set_up_but_no_mail_login_is_off(monkeypatch: pytest.Monk
     monkeypatch.setattr(deps.get_settings(), "gmail_refresh_token", None)
     checks = (await deps.get_diagnostics().run()).checks
     assert next(c for c in checks if c.key == "parcels.gmail").status == "off"
+
+
+async def test_the_phone_row_is_off_until_a_first_notice(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(deps.get_settings(), "state_dir", str(tmp_path / "state"))
+    row = next(c for c in (await deps.get_diagnostics().run()).checks if c.key == "parcels.phone")
+    assert row.status == "off"
+    now = datetime.now().astimezone()
+    await deps.get_phone_notices().take("amazon", "Promoção", "", now)
+    deps.get_diagnostics.cache_clear()
+    row = next(c for c in (await deps.get_diagnostics().run()).checks if c.key == "parcels.phone")
+    assert row.status == "ok"
+    assert row.reason.endswith("1 não reconhecidos")

@@ -6,8 +6,8 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from app.domain.parcels import MAX_PRODUCT, ParcelStatus as S
-from app.domain.store_emails import parse_store_email
+from app.domain.parcels import MAX_PRODUCT, ParcelStatus as S, Sighting
+from app.domain.store_emails import parse_store_email, parse_store_notice
 
 pytestmark = pytest.mark.unit
 
@@ -182,3 +182,44 @@ def test_a_long_product_line_is_cut() -> None:
     assert found is not None
     assert len(found.product) <= MAX_PRODUCT
     assert "Rua" not in found.product
+
+
+LATER = datetime(2026, 12, 23, 15, 0, tzinfo=UTC)
+NUMBER = "701-1234567-1234567"
+
+
+def _notice(title: str, text: str) -> Sighting | None:
+    return parse_store_notice("amazon", title, text, at=LATER, source="notificacao")
+
+
+@pytest.mark.parametrize(
+    ("title", "text", "status"),
+    [
+        ("Seu pedido foi entregue", "Toque para ver.", S.ENTREGUE),
+        ("Amazon", "Seu pacote saiu para entrega. Receba hoje.", S.SAIU_PARA_ENTREGA),
+        ("Amazon", 'Seu "Kit cupom" foi enviado\nVeja', S.ENVIADO),
+        ("Amazon", "Olá. Seu pedido foi entregue.", None),  # only the first sentence
+        ("Avalie sua compra", "Seu pedido foi entregue.", None),  # a vetoed title ends it
+        ("Seu pedido ainda não saiu", "Seu pedido foi enviado.", None),
+        ("Amazon", "Seu pedido foi entregue? Confirme.", None),
+        ("Amazon", "Seu pedido foi enviado e já está a caminho.", None),  # two statuses
+        ("Amazon", "Receba hoje o seu pacote.", None),
+    ],
+)
+def test_a_notice_reads_the_title_then_the_first_sentence(
+    title: str, text: str, status: S | None
+) -> None:
+    seen = _notice(title, text)
+    assert (seen.status if seen else None) is status
+
+
+def test_a_notice_keeps_the_order_number_when_it_has_one() -> None:
+    seen = _notice("Pedido enviado", f"Pedido {NUMBER}")
+    assert seen is not None
+    assert (seen.order, seen.store, seen.source) == (NUMBER, "amazon", "notificacao")
+    assert seen.at == LATER
+    bare = _notice("Pedido enviado", "")
+    assert bare is not None
+    assert bare.order == ""
+    assert _notice("Pedido enviado", f"{NUMBER} e 701-7654321-7654321") is None
+    assert parse_store_notice("shopee", "Pedido enviado", "", at=LATER, source="x") is None

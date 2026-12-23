@@ -70,8 +70,19 @@ def _only(found: list[str]) -> str:
     return values.pop() if len(values) == 1 else ""
 
 
+def _words(subject: str) -> str:
+    return " ".join(_QUOTED.sub(" ", subject).split()).lower()  # quoted: a product's name
+
+
+def _says_nothing(subject: str) -> bool:
+    """No status word and no veto, so the text may be asked; a veto ends it."""
+    text = _words(subject)
+    patterns = (_NO_NEWS, _PENDING, _PROBLEM, _NOT_YET, *(p for _, p in _STATUSES))
+    return not any(pattern.search(text) for pattern in patterns)
+
+
 def _status(subject: str) -> ParcelStatus | None:
-    text = " ".join(_QUOTED.sub(" ", subject).split()).lower()  # quoted: a product's name
+    text = _words(subject)
     if _NO_NEWS.search(text) or _PENDING.search(text):
         return None
     if _PROBLEM.search(text):
@@ -108,6 +119,11 @@ _STORES: dict[str, Callable[[str, str], tuple[str, ParcelStatus] | None]] = {
     "mercadolivre": _mercadolivre,
     "magalu": _magalu,
 }
+
+
+_ORDERS = {"amazon": _AMAZON_ORDER, "mercadolivre": _MERCADOLIVRE_ORDER, "magalu": _MAGALU_ORDER}
+# the end of a sentence keeps its mark: "foi entregue?" is a question
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s|\n")
 
 
 def _code(text: str) -> str:
@@ -152,5 +168,32 @@ def parse_store_email(
         code=_code(whole),
         # cut here: the source keeps it for a day, and a long line may run into an address
         product=clean(product, MAX_PRODUCT),
+        eta=_eta(whole, at.date()),
+    )
+
+
+def parse_store_notice(
+    store: str, title: str, text: str, *, at: datetime, source: str
+) -> Sighting | None:
+    """A store's phone notice. `order` is "" when it names none: the caller picks the parcel."""
+    pattern = _ORDERS.get(store)
+    whole = f"{title}\n{text}"
+    orders = {m.upper() for m in pattern.findall(whole)} if pattern else set[str]()
+    if pattern is None or len(orders) > 1:
+        return None
+    said = title
+    if _says_nothing(title):
+        said = _SENTENCE_END.split(_QUOTED.sub(" ", text).strip(), maxsplit=1)[0]
+    status = _status(said)
+    if status is None:
+        return None
+    return Sighting(
+        source,
+        status,
+        at,
+        store=store,
+        order=next(iter(orders), ""),
+        code=_code(whole),
+        product=clean(_only(_PRODUCT.findall(text)) or _only(_QUOTED.findall(title)), MAX_PRODUCT),
         eta=_eta(whole, at.date()),
     )

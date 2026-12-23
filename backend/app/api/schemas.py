@@ -3,7 +3,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 from app.domain.actions import Repeat as ActionRepeat
 from app.domain.climate import ClimateMode, FanSpeed
@@ -566,6 +566,13 @@ class ParcelsSchema(BaseModel):
 class ParcelCreateSchema(_Body):
     value: str = Field(min_length=1, max_length=2000)
     label: str = Field(default="", max_length=80)
+
+
+class ParcelNotificationSchema(_Body):
+    store: Literal["amazon", "mercadolivre", "magalu"]
+    title: str = Field(max_length=200)
+    text: str = Field(max_length=500)
+    at: AwareDatetime = Field(strict=True)  # an ISO string, never a number
 
 
 class TaskStatusSchema(_Body):
