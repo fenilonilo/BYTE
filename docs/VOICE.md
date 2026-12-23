@@ -57,7 +57,8 @@ nothing or is unavailable. `BYTE_VOICE_CLIP_DIR` moves the folder.
 
 To turn all three off, set `BYTE_VOICE_CLIP_SECONDS=0` and restart the service. That stops new
 recordings but deletes nothing. To delete them, together with your labels (`labels.json` is in the
-same folder; a training pack you already built is a separate file, delete it too):
+same folder; a training pack you already built is a separate file, delete it too, and so is the
+owner filter's model, `/var/lib/byte-voice/owner.npz`):
 
 ```bash
 sudo rm -r /var/lib/byte-voice/voice_clips
@@ -111,6 +112,34 @@ sudo rm /var/lib/byte-voice/treino-ei-byte.zip
 `synth_positive/` and `synth_negative/`, readable by the `byte` user). The clips of the newest
 fifth of the labelled days go whole to `teste/` and are never used to train. Copy the zip to the
 notebook and follow the `LEIA-ME.md` inside it.
+
+## Only my voice wakes it
+
+Off by default. When on, a wake that passes the usual rules is also checked against a small model
+of your voice; a refused one plays nothing, opens nothing, is kept in `near/` and logged as
+`voice.not_owner`. It never applies to stopping an alarm or cutting Byte off. It is a convenience
+against TV and visitors, not a lock: a recording of you can pass.
+
+Train it on the server, with at least 20 "era eu" and 10 "não era" recordings from two or more
+days, then restart:
+
+```bash
+cd /opt/byte/voice
+sudo -u byte STATE_DIRECTORY=/var/lib/byte-voice .venv/bin/python -m voice.owner train
+sudo systemctl restart byte-voice
+```
+
+It prints how many clips it got right, both on the ones it learned from and on the newest fifth
+of the days, which it never saw. Judge it by the second line. It needs `scikit-learn`, which the
+openWakeWord install below already brings; the running service uses numpy only. Pass
+`--model <path>` if `BYTE_VOICE_WAKE_MODEL` is not `models/ei_byte.onnx`, and train again after
+changing the wake model.
+
+Turn it on with "só me escuta" and off with "escuta todo mundo", or with
+`POST /api/v1/voice/owner-only {"on": true}`. The choice is kept in
+`/var/lib/byte-voice/owner_only.json` and survives restarts. Without a trained model it cannot be
+turned on. If the check itself fails, the wake is allowed and `voice.owner_failed` is logged. If
+it locks you out, turn it off by message or route, or delete `owner_only.json` and restart.
 
 ## Install on Ubuntu Server
 

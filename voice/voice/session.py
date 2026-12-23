@@ -126,12 +126,15 @@ class VoiceSession:
         interrupt: Callable[[], bool] = lambda: False,
         save_clip: Callable[[bytes, float, ClipKind], str | None] = _discard_clip,
         speech: SpeechGauge | None = None,
+        is_owner: Callable[[], bool] = lambda: True,
     ) -> None:
         self._detector = detector
         self._ringing = ringing
         self._interrupt = interrupt
         self._save_clip = save_clip
         self._speech = speech
+        self._is_owner = is_owner
+        self._owner_failed = False
         self._gauge = speech  # this session's; None once it fails
         self._speech_run = 0
         self._talk_since: float | None = None
@@ -188,6 +191,8 @@ class VoiceSession:
                 self._peak = 0.0
                 self._log.info("voice.ring_stopped")
                 self._deaf_until = self._clock() + self._cfg.cooldown_seconds
+            elif not self._owner_said_it():
+                self._refuse_wake()
             else:
                 self._open_link()
         elif self._state == "connecting":
@@ -234,6 +239,27 @@ class VoiceSession:
         self._hits = 0
         self._peak = 0.0
         return False
+
+    def _owner_said_it(self) -> bool:
+        try:
+            return self._is_owner()
+        except Exception as exc:  # a broken filter must not leave the owner unheard
+            if not self._owner_failed:
+                self._owner_failed = True
+                self._log.warning("voice.owner_failed", error=type(exc).__name__)
+            return True
+
+    def _refuse_wake(self) -> None:
+        fields: dict[str, object] = {"score": round(self._peak, 3)}
+        if self._preroll:
+            clip = self._save_clip(b"".join(self._preroll), self._peak, "near")
+            if clip is not None:
+                fields["clip"] = clip
+        self._log.info("voice.not_owner", **fields)
+        self._detector.reset()
+        self._hits = 0
+        self._peak = 0.0
+        self._deaf_until = self._clock() + self._cfg.cooldown_seconds
 
     def _open_link(self) -> None:
         self._state = "connecting"

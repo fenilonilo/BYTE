@@ -16,7 +16,7 @@ from voice.notifications import WAKE_CHIME
 from voice.session import SessionConfig, VoiceSession, upsample_16k_to_24k
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncIterator, Callable
 
 FRAME = np.zeros(1280, dtype=np.int16).tobytes()  # 80 ms at 16 kHz
 
@@ -51,6 +51,7 @@ class Rig:
         self.speaker = FakeSpeaker()
         self.clock = FakeClock()
         self.log = RecordingLogger()
+        self.is_owner: Callable[[], bool] = lambda: True
         self.session = VoiceSession(
             detector=self.detector,
             connect=self._connect,
@@ -62,6 +63,7 @@ class Rig:
             interrupt=lambda: self.ringing,
             save_clip=self._save_clip,
             speech=gauge,
+            is_owner=lambda: self.is_owner(),  # noqa: PLW0108 - tests swap it
         )
         self.ringing = False
 
@@ -1142,3 +1144,55 @@ async def test_a_slow_disk_does_not_hold_back_the_answer() -> None:
         rig.clip_gate.set()
     await flush()
     assert len(saved(rig, "command")) == 1
+
+
+async def test_a_stranger_opens_nothing_and_the_clip_is_kept_as_a_near_miss() -> None:
+    rig = Rig(SessionConfig(preroll_seconds=1.0, cooldown_seconds=2.0))
+    rig.is_owner = lambda: False
+    await rig.wake()
+    assert rig.session.state == "idle"
+    assert (rig.sockets, rig.speaker.played) == ([], [])
+    assert [kind for _, _, kind in rig.clips] == ["near"]
+    assert rig.detector.resets == 1
+    assert "voice.not_owner" in rig.log.names()
+    await rig.wake()  # inside the cooldown: a TV does not ask again and again
+    assert len(rig.clips) == 1
+
+
+async def test_a_failing_filter_lets_the_wake_through_and_says_so_once() -> None:
+    rig = Rig()
+
+    def broken() -> bool:
+        raise ValueError("features")
+
+    rig.is_owner = broken
+    await rig.wake()
+    assert rig.session.state == "connecting"
+    rig.socket.end()
+    await settle()
+    await rig.wake()
+    assert len(rig.sockets) == 2
+    assert rig.log.names().count("voice.owner_failed") == 1
+
+
+async def test_stopping_an_alarm_and_cutting_byte_off_never_ask_who_it_is() -> None:
+    asked: list[str] = []
+    rig = Rig()
+
+    def who() -> bool:
+        asked.append(rig.session.state)
+        return True
+
+    rig.is_owner = who
+    rig.ringing = True
+    await rig.wake()
+    rig.ringing = False
+    assert asked == []
+    await rig.go_live()
+    rig.socket.push(b"\x00\x00" * 100)
+    await settle()
+    rig.speaker.is_busy = True
+    rig.detector.wake_next = True
+    await rig.session.on_frame(FRAME)
+    assert "voice.barge_in" in rig.log.names()
+    assert asked == ["idle"]  # only when the conversation opened

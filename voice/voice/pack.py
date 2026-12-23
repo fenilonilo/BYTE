@@ -87,7 +87,7 @@ def _tail(path: Path, seconds: float) -> bytes:
     return buffer.getvalue()
 
 
-def _usable(clips: Path, labels: Mapping[str, Label]) -> dict[str, Label]:
+def usable(clips: Path, labels: Mapping[str, Label], purpose: str) -> dict[str, Label]:
     """The "eu" and "nao" labels whose recording is still there; ValueError when too few."""
     listed = set(list_clips(clips))
     used: dict[str, Label] = {
@@ -103,7 +103,7 @@ def _usable(clips: Path, labels: Mapping[str, Label]) -> dict[str, Label]:
     ]
     if short:
         raise ValueError(
-            f"Faltam {' e '.join(short)} para montar o pacote "
+            f"Faltam {' e '.join(short)} para {purpose} "
             f"(mínimo {NEEDED['eu']} e {NEEDED['nao']}, contando só gravações que ainda existem)."
         )
     return used
@@ -150,7 +150,7 @@ def _write(
 
 def build(clips: Path, labels: Mapping[str, Label], october: Path | None, out: Path) -> PackSummary:
     """Write the training zip (0600), or raise ValueError and leave no file."""
-    used = _usable(clips, labels)
+    used = usable(clips, labels, "montar o pacote")
     old = _october_files(october)
     missing = sum(label in NEEDED and name not in used for name, label in labels.items())
     handle, temporary = tempfile.mkstemp(dir=out.parent, prefix=out.name, suffix=".tmp")  # 0600

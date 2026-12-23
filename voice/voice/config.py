@@ -12,13 +12,13 @@ from app.config import MIN_TOKEN_LENGTH
 from app.domain.exceptions import ConfigError
 
 
-def _state_dir() -> Path:
+def state_dir() -> Path:
     """systemd's StateDirectory= when run as a service, else data/ next to the code."""
     return Path(os.environ.get("STATE_DIRECTORY", "data").split(":")[0])
 
 
 def _clip_dir() -> Path:
-    return _state_dir() / "voice_clips"
+    return state_dir() / "voice_clips"
 
 
 class VoiceSettings(BaseSettings):

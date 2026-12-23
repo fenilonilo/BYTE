@@ -19,9 +19,10 @@ from app.adapters.logging.structlog_logger import StructlogLogger, configure_log
 from app.domain.exceptions import ConfigError
 from voice.audio import Speaker, microphone_frames
 from voice.clips import ClipStore
-from voice.config import load_voice_settings
+from voice.config import load_voice_settings, state_dir
 from voice.mixer import mixer_volume
 from voice.notifications import Notifier
+from voice.owner import CHOICE_FILE, MODEL_FILE, OwnerGate, OwnerModel
 from voice.session import SessionConfig, VoiceSession
 from voice.speech import load_gauge
 from voice.wake import WakeWord
@@ -47,6 +48,9 @@ async def run() -> None:
     with Speaker(settings.output_device) as speaker:
         log = StructlogLogger()
         session: VoiceSession | None = None
+        owner = OwnerGate(
+            OwnerModel.load(state_dir() / MODEL_FILE, log), state_dir() / CHOICE_FILE, log
+        )
         notifier = Notifier(
             connect=connect_notify,
             speaker=speaker,
@@ -54,12 +58,14 @@ async def run() -> None:
             idle=lambda: session is not None and session.state == "idle",
             clock=time.monotonic,
             mixer=mixer_volume,
+            owner=owner,
         )
         clips = ClipStore(
             settings.clip_dir, keep=settings.clip_keep, log=log, now=lambda: datetime.now(UTC)
         )
+        wake_word = WakeWord(settings.wake_model, settings.vad_threshold)
         session = VoiceSession(
-            detector=WakeWord(settings.wake_model, settings.vad_threshold),
+            detector=wake_word,
             connect=connect,
             speaker=speaker,
             clock=time.monotonic,
@@ -79,6 +85,7 @@ async def run() -> None:
             interrupt=notifier.stop,
             save_clip=clips.save,
             speech=load_gauge(log),
+            is_owner=lambda: not owner.enabled or owner.allows(wake_word.features()),
         )
         log.info(
             "voice.ready",
@@ -90,6 +97,8 @@ async def run() -> None:
             no_speech_seconds=settings.no_speech_seconds,
             speech_threshold=settings.speech_threshold,
             clip_seconds=settings.clip_seconds,
+            owner_only=owner.enabled,
+            owner_ready=owner.ready,
         )
         notify = asyncio.create_task(notifier.run())
         try:
