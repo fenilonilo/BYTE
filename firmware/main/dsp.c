@@ -40,6 +40,19 @@ int dsp_rms(const int16_t *s, size_t n)
     return (int)sqrt((double)acc / (double)n);
 }
 
+bool dsp_speech(speech_t *s, const int16_t *pcm, size_t n)
+{
+    float level = (float)dsp_rms(pcm, n);
+    /* the floor starts at the lowest level seen, so talking at once is heard after the first dip */
+    if (s->floor == 0 || level < s->floor) s->floor = level;
+    float over = 2.5f * s->floor;
+    if (level > (over > 300 ? over : 300)) return ++s->run >= 3;
+    s->run = 0;
+    float risen = s->floor * 1.02f;
+    s->floor = level < risen ? level : risen;
+    return false;
+}
+
 void dsp_gain(int16_t *s, size_t n, int permille)
 {
     for (size_t i = 0; i < n; i++) s[i] = (int16_t)((int32_t)s[i] * permille / 1000);

@@ -26,6 +26,8 @@ name (`cn`). Never set `skip_cert_common_name_check`.
 | Mute button (GPIO7) | Mic off/on; ends any conversation |
 
 The conversation also ends after 8 s of silence following Byte's reply, or 12 s with no speech.
+While you talk the 8 s do not run (up to 90 s without a word from the server). Speech is judged
+against the room's measured noise floor, and nothing is sent to the server before the first speech.
 Faces: idle (blinks), listening, thinking (connecting), speaking (mouth follows the sound),
 muted (red X), offline (X eyes), alarm (red !), not set up (red ?). The two dots at the bottom
 left are Wi-Fi and the reminders link.
@@ -106,7 +108,7 @@ Flashing the app alone (`idf.py flash`) keeps the settings; only `erase-flash` w
 |---|---|
 | `main/app_main.c` | Starts everything; maps taps, mute and state to faces |
 | `main/audio.c` | I2S mic and speaker, tones, playback queue, volume |
-| `main/dsp.c` | Pure helpers: 16→24 kHz upsampler, mic conversion, ring buffer (host-tested) |
+| `main/dsp.c` | Pure helpers: 16→24 kHz upsampler, mic conversion, ring buffer, speech detection (host-tested) |
 | `main/face.c` | Display, backlight, touch, buttons, pixel faces |
 | `main/net.c` | Wi-Fi, device-session tokens, TLS WebSocket setup |
 | `main/live.c` | `/live` conversation state machine |

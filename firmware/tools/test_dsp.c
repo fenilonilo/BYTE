@@ -61,8 +61,85 @@ static void test_rms_and_gain(void)
     assert(s[0] == 500 && s[1] == -500);
 }
 
+/* One 40 ms frame whose RMS is exactly `level`. */
+static bool hear(speech_t *s, int level)
+{
+    int16_t pcm[640];
+    for (int i = 0; i < 640; i++) pcm[i] = (int16_t)(i % 2 ? -level : level);
+    return dsp_speech(s, pcm, 640);
+}
+
+/* Feeds n frames; true if any of them counted as speech. */
+static bool hear_n(speech_t *s, int level, int n)
+{
+    bool heard = false;
+    while (n--) heard |= hear(s, level);
+    return heard;
+}
+
+static void test_speech_ignores_steady_noise(void)
+{
+    speech_t s = {0};
+    assert(!hear_n(&s, 500, 250));
+}
+
+static void test_speech_over_the_floor(void)
+{
+    speech_t s = {0};
+    hear_n(&s, 500, 50);
+    assert(!hear(&s, 2000));
+    assert(!hear(&s, 2000));
+    assert(hear(&s, 2000));
+}
+
+static void test_speech_needs_three_frames_in_a_row(void)
+{
+    speech_t s = {0};
+    hear_n(&s, 500, 50);
+    assert(!hear_n(&s, 2000, 2));
+    assert(!hear(&s, 500));
+    assert(!hear_n(&s, 2000, 2));
+}
+
+static void test_speech_minimum_level(void)
+{
+    speech_t s = {0};
+    hear_n(&s, 0, 10); /* a silent start must not leave the floor stuck at zero */
+    hear_n(&s, 10, 10);
+    assert(!hear_n(&s, 300, 10));
+    assert(hear_n(&s, 301, 3));
+}
+
+static void test_speech_floor_recovers_after_a_loud_minute(void)
+{
+    speech_t s = {0};
+    hear_n(&s, 500, 50);
+    assert(!hear_n(&s, 1200, 1500)); /* louder room, under the threshold: the floor climbs */
+    assert(!hear_n(&s, 2500, 3));
+    hear(&s, 500);
+    assert(hear_n(&s, 2000, 3));
+    assert(hear_n(&s, 5000, 1500)); /* a minute of speech does not raise the floor */
+    hear(&s, 500);
+    assert(hear_n(&s, 2000, 3));
+}
+
+static void test_speech_from_the_first_frame(void)
+{
+    speech_t s = {0};
+    bool heard = false;
+    const int talk[] = {3000, 3000, 600, 3000, 3000, 3000}; /* a dip between syllables */
+    for (size_t i = 0; i < sizeof talk / sizeof *talk; i++) heard |= hear(&s, talk[i]);
+    assert(heard);
+}
+
 int main(void)
 {
+    test_speech_ignores_steady_noise();
+    test_speech_over_the_floor();
+    test_speech_needs_three_frames_in_a_row();
+    test_speech_minimum_level();
+    test_speech_floor_recovers_after_a_loud_minute();
+    test_speech_from_the_first_frame();
     test_upsample_counts_and_constant();
     test_upsample_is_seamless_across_chunks();
     test_mic_saturates();

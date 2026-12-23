@@ -1,5 +1,6 @@
 #pragma once
 /* Hardware-free audio helpers: tested on the host by tools/test_dsp.c. */
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -17,6 +18,15 @@ size_t dsp_upsample_2_3(upsampler_t *u, const int16_t *in, size_t n, int16_t *ou
 void dsp_mic_to_pcm16(const int32_t *in, size_t n, int shift, int16_t *out);
 
 int dsp_rms(const int16_t *s, size_t n);
+
+/* Speech judged against the room's noise floor; zero-initialise per conversation. */
+typedef struct {
+    float floor; /* 0 until the first frame that is not digital silence */
+    int run;     /* loud frames in a row */
+} speech_t;
+
+/* True from the third frame in a row louder than max(300, 2.5 * floor). */
+bool dsp_speech(speech_t *s, const int16_t *pcm, size_t n);
 
 /* Scale in place by permille (0..1000). */
 void dsp_gain(int16_t *s, size_t n, int permille);

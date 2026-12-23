@@ -21,11 +21,15 @@
 
 #define S(x) ((int64_t)(x) * 1000000)
 #define PRE_BYTES (MIC_RATE * 2 * 5)   /* speech kept while connecting, like the panel's 5 s */
+/* 1.5 s kept until someone speaks: the wake chime (not judged) and what was said over it */
+#define LEAD_BYTES (MIC_RATE * 2 * 3 / 2)
+#define DRAIN_FRAMES 4                 /* per mic frame: a long send would overrun the I2S DMA */
 #define CONNECT_TIMEOUT S(15)
 #define IDLE_CLOSE S(8)                /* after Byte's turn, nobody spoke */
 #define NO_SPEECH_CLOSE S(12)          /* a tap and then silence */
 #define ECHO_TAIL 300000               /* us the mic stays deaf after the speaker stops */
-#define SPEECH_RMS 300
+#define MAX_TALK S(90)                 /* speech with no server message stops counting: a TV */
+#define SPEAKING_EVERY S(2)
 #define SEND_WAIT pdMS_TO_TICKS(200)
 
 typedef enum { CMD_START, CMD_TAP, CMD_CLOSE, CMD_FINISH, CMD_READY, CMD_INTERRUPT, CMD_TURN_DONE } cmd_t;
@@ -37,8 +41,11 @@ static esp_websocket_client_handle_t s_ws;
 static volatile live_state_t s_state;
 static ring_t s_pre;
 static upsampler_t s_up;
+static speech_t s_speech;
 static volatile bool s_barged, s_idle_armed, s_heard, s_closing;
 static volatile int64_t s_started, s_live_at, s_last_activity, s_unmute_at;
+static volatile int64_t s_talk_since; /* 0: no speech since the last server message */
+static int64_t s_reported_at;
 static volatile size_t s_agent_bytes;
 
 static void post(cmd_t c)
@@ -69,6 +76,25 @@ static void send_pcm16k(const int16_t *pcm, size_t n)
     if (s_ws) esp_websocket_client_send_bin(s_ws, (const char *)out, (int)(k * 2), SEND_WAIT);
 }
 
+/* Caller holds s_mx. Oldest first. */
+static void drain_pre(int frames)
+{
+    static int16_t frame[MIC_FRAME];
+    size_t got;
+    while (frames-- > 0 && (got = ring_read(&s_pre, (uint8_t *)frame, sizeof frame)) > 0)
+        send_pcm16k(frame, got / 2);
+}
+
+/* Caller holds s_mx. Nothing leaves the board until someone speaks: until then only the
+ * lead-in is kept. */
+static void hold(const int16_t *pcm, size_t n)
+{
+    static int16_t oldest[MIC_FRAME];
+    size_t limit = s_heard ? PRE_BYTES : LEAD_BYTES;
+    while (s_pre.len + n * 2 > limit && ring_read(&s_pre, (uint8_t *)oldest, sizeof oldest) > 0) {}
+    ring_write(&s_pre, (const uint8_t *)pcm, n * 2);
+}
+
 /* Caller holds s_mx. */
 static void send_played(void)
 {
@@ -83,6 +109,7 @@ static void on_text(const char *data, int len)
     cJSON *j = cJSON_ParseWithLength(data, len);
     const char *type = cJSON_GetStringValue(cJSON_GetObjectItem(j, "type"));
     s_last_activity = esp_timer_get_time();
+    s_talk_since = 0;
     if (!type) {
     } else if (!strcmp(type, "ready")) {
         post(CMD_READY);
@@ -120,6 +147,7 @@ static void on_ws(void *arg, esp_event_base_t base, int32_t id, void *event)
             if (d->payload_offset == 0 && d->data_len == d->payload_len) on_text(d->data_ptr, d->data_len);
         } else if (d->op_code == 0x2 || d->op_code == 0x0) {
             s_last_activity = esp_timer_get_time();
+            s_talk_since = 0;
             s_idle_armed = false;
             s_agent_bytes += d->data_len;
             if (s_state == LIVE_ON && !s_barged) spk_push((const uint8_t *)d->data_ptr, d->data_len, 0);
@@ -159,6 +187,8 @@ static void open_session(void)
     s_up = (upsampler_t){0};
     s_barged = s_idle_armed = s_heard = s_closing = false;
     s_agent_bytes = 0;
+    s_speech = (speech_t){0};
+    s_talk_since = s_reported_at = 0;
     s_started = s_last_activity = esp_timer_get_time();
     s_state = LIVE_CONNECTING;
     xSemaphoreGive(s_mx);
@@ -175,11 +205,9 @@ static void open_session(void)
 
 static void go_live(void)
 {
-    static int16_t frame[MIC_FRAME];
     xSemaphoreTake(s_mx, portMAX_DELAY);
     /* the state flips only after the drain, so frames arriving meanwhile stay in order */
-    size_t got;
-    while ((got = ring_read(&s_pre, (uint8_t *)frame, sizeof frame)) > 0) send_pcm16k(frame, got / 2);
+    if (s_heard) drain_pre(PRE_BYTES);
     s_state = LIVE_ON;
     s_live_at = s_last_activity = esp_timer_get_time();
     spk_mark();
@@ -254,19 +282,35 @@ void live_on_mic(const int16_t *pcm, size_t n)
     if (s_state == LIVE_IDLE) return;
     int64_t now = esp_timer_get_time();
     xSemaphoreTake(s_mx, portMAX_DELAY);
+    bool deaf = mic_deaf(now);
+    bool speaking = false;
+    if (deaf) s_speech.run = 0;
+    else speaking = dsp_speech(&s_speech, pcm, n);
+    if (speaking) s_heard = true;
+    /* before Byte's first audio the speaker only plays the wake chime: held, never judged */
+    bool keep = !deaf || (!s_heard && s_agent_bytes == 0);
     if (s_state == LIVE_CONNECTING) {
         if (now - s_started > CONNECT_TIMEOUT) post(CMD_CLOSE);
-        else if (!mic_deaf(now)) ring_write(&s_pre, (const uint8_t *)pcm, n * 2);
-    } else if (s_state == LIVE_ON && !mic_deaf(now)) {
-        if (dsp_rms(pcm, n) >= SPEECH_RMS) s_heard = true;
+        else if (keep) hold(pcm, n);
+    } else if (s_state == LIVE_ON) {
+        if (speaking) {
+            if (!s_talk_since) s_talk_since = now;
+            if (now - s_talk_since <= MAX_TALK) s_last_activity = now;
+        }
         bool silent_start = !s_heard && s_agent_bytes == 0 && now - s_live_at > NO_SPEECH_CLOSE;
         bool idle = s_idle_armed && now - s_last_activity > IDLE_CLOSE;
-        if (silent_start || idle) {
+        if (!deaf && (silent_start || idle)) {
             s_idle_armed = false;
             s_live_at = now; /* post once, not every frame until the close lands */
             post(CMD_CLOSE);
         } else {
-            send_pcm16k(pcm, n);
+            if (keep) hold(pcm, n);
+            if (s_heard) drain_pre(DRAIN_FRAMES);
+            if (speaking && now - s_reported_at >= SPEAKING_EVERY) {
+                static const char msg[] = "{\"type\":\"speaking\"}";
+                s_reported_at = now;
+                if (s_ws) esp_websocket_client_send_text(s_ws, msg, sizeof msg - 1, SEND_WAIT);
+            }
         }
     }
     xSemaphoreGive(s_mx);
