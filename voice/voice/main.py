@@ -51,6 +51,11 @@ async def run() -> None:
         owner = OwnerGate(
             OwnerModel.load(state_dir() / MODEL_FILE, log), state_dir() / CHOICE_FILE, log
         )
+
+        def listen() -> None:
+            if session is not None:
+                session.listen()
+
         notifier = Notifier(
             connect=connect_notify,
             speaker=speaker,
@@ -59,6 +64,7 @@ async def run() -> None:
             clock=time.monotonic,
             mixer=mixer_volume,
             owner=owner,
+            listen=listen,
         )
         clips = ClipStore(
             settings.clip_dir, keep=settings.clip_keep, log=log, now=lambda: datetime.now(UTC)
@@ -86,6 +92,7 @@ async def run() -> None:
             save_clip=clips.save,
             speech=load_gauge(log),
             is_owner=lambda: not owner.enabled or owner.allows(wake_word.features()),
+            owner_filtering=lambda: owner.enabled,
         )
         log.info(
             "voice.ready",

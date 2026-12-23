@@ -58,10 +58,12 @@ class Notifier:
         ring_seconds: float = 300.0,
         mixer: Callable[[int | None], Awaitable[int | None]] | None = None,
         owner: OwnerGate | None = None,
+        listen: Callable[[], None] = lambda: None,
     ) -> None:
         self._connect = connect
         self._mixer = mixer
         self._owner = owner
+        self._listen = listen
         self._speaker = speaker
         self._log = log
         self._idle = idle
@@ -112,10 +114,14 @@ class Notifier:
                 header = event if event.get("type") == "reminder" else None
             elif header is not None:
                 rid = header.get("id")
+                heard = False
                 if rid != self._done:
                     await self._play(header.get("kind") == ALARM, message)
                     self._done = rid
+                    heard = not self._stopped
                 await ws.send(json.dumps({"type": "ack", "id": rid}))
+                if heard and header.get("ask") is True:  # after the ack: it starts the 15 minutes
+                    self._listen()
                 header = None
 
     async def _set_owner(self, ws: Socket, on: object) -> None:

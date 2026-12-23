@@ -64,8 +64,10 @@ class Rig:
             save_clip=self._save_clip,
             speech=gauge,
             is_owner=lambda: self.is_owner(),  # noqa: PLW0108 - tests swap it
+            owner_filtering=lambda: self.filtering,
         )
         self.ringing = False
+        self.filtering = False
 
     def _save_clip(self, pcm: bytes, score: float, kind: str) -> str:
         if self.clip_gate is not None and kind == "command":

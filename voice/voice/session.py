@@ -33,8 +33,9 @@ SOFT_SPEECH_THRESHOLD = 0.5
 SOFT_SPEECH_FRAMES = 2
 TAIL_CHECK_FRAMES = 2  # after the echo tail: both speech means the owner was talking through it
 MAX_COMMAND_FRAMES = round(30 / FRAME_SECONDS)  # a recorded command keeps its first 30 s
+ANSWER_SECONDS = 6.0  # how long a question waits for its answer to start
 
-State = Literal["idle", "connecting", "live"]
+State = Literal["idle", "asking", "connecting", "live"]
 
 
 class Socket(Protocol):
@@ -132,6 +133,7 @@ class VoiceSession:
         save_clip: Callable[[bytes, float, ClipKind], str | None] = _discard_clip,
         speech: SpeechGauge | None = None,
         is_owner: Callable[[], bool] = lambda: True,
+        owner_filtering: Callable[[], bool] = lambda: False,
     ) -> None:
         self._detector = detector
         self._ringing = ringing
@@ -139,6 +141,8 @@ class VoiceSession:
         self._save_clip = save_clip
         self._speech = speech
         self._is_owner = is_owner
+        self._owner_filtering = owner_filtering
+        self._answer_until = 0.0
         self._owner_failed = False
         self._gauge = speech  # this session's; None once it fails
         self._speech_run = 0
@@ -189,18 +193,11 @@ class VoiceSession:
         if self._preroll.maxlen:
             self._preroll.append(frame)  # in every state: a near miss can happen over Byte
         if self._state == "idle":
-            if not self._heard_wake(self._detector(frame), self._cfg.min_peak):
-                return
-            if self._interrupt():  # the wake word stopped an alarm: no conversation, no tokens
-                self._detector.reset()
-                self._hits = 0
-                self._peak = 0.0
-                self._log.info("voice.ring_stopped")
-                self._deaf_until = self._clock() + self._cfg.cooldown_seconds
-            elif not self._owner_said_it():
-                self._refuse_wake()
-            else:
-                self._open_link()
+            self._watch_wake(frame)
+        elif self._state == "asking":
+            self._watch_wake(frame)
+            if self._state == "asking":
+                self._await_answer(frame)
         elif self._state == "connecting":
             # without a gauge there is nothing to hold for: the wake chime must not reach the model
             if self._speech is None and self._muted():
@@ -208,6 +205,58 @@ class VoiceSession:
             self._hold(frame, self._hear(frame))
         else:
             await self._relay(frame)
+
+    def _watch_wake(self, frame: bytes) -> None:
+        if not self._heard_wake(self._detector(frame), self._cfg.min_peak):
+            return
+        if self._interrupt():  # the wake word stopped an alarm: no conversation, no tokens
+            self._detector.reset()
+            self._hits = 0
+            self._peak = 0.0
+            self._log.info("voice.ring_stopped")
+            self._deaf_until = self._clock() + self._cfg.cooldown_seconds
+        elif not self._owner_said_it():
+            self._refuse_wake()
+        else:
+            self._open_link()
+
+    def listen(self) -> None:
+        """Byte asked something: take an answer for a few seconds, without the wake word."""
+        # the owner filter judges only "Ei Byte": with it on, only that may open a session
+        if self._state != "idle" or self._speech is None or self._owner_filtering():
+            return
+        self._gauge = self._speech
+        self._reset_gauge()  # one that fails here ends the window on its first frame
+        self._buffer.clear()
+        self._stats = _Stats()
+        self._spoken = False
+        # the speaker has only just stopped: its echo tail is not the answer
+        self._unmute_at = self._clock() + self._cfg.echo_tail_seconds
+        self._was_muted = True
+        self._answer_until = self._unmute_at + ANSWER_SECONDS
+        self._state = "asking"
+
+    def _await_answer(self, frame: bytes) -> None:
+        """Hold what is heard, as while connecting, until it is speech or the time is up."""
+        if not self._muted():
+            speaking = self._hear(frame)
+            if self._gauge is None:  # deaf now, and _hold would take that for speech
+                self._stop_asking()
+                return
+            self._hold(frame, speaking)
+            if self._spoken:
+                self._log.info("voice.answer")
+                self._start_link()
+                return
+        if self._clock() >= self._answer_until:
+            self._log.info("voice.question_unanswered")
+            self._stop_asking()
+
+    def _stop_asking(self) -> None:
+        self._state = "idle"
+        self._buffer.clear()
+        self._unmute_at = 0.0
+        self._was_muted = False
 
     def _hold(self, frame: bytes, speaking: bool) -> None:
         self._buffer.append(frame)
@@ -269,23 +318,28 @@ class VoiceSession:
         self._deaf_until = self._clock() + self._cfg.cooldown_seconds
 
     def _open_link(self) -> None:
-        self._state = "connecting"
+        """A wake: forget what came before it and chime."""
         self._buffer.clear()
-        self._stats = _Stats(started=self._clock())
+        self._stats = _Stats()
         self._gauge = self._speech
         self._reset_gauge()
         self._spoken = self._gauge is None
-        self._talk_since = None
-        self._reported_at = float("-inf")
         fields: dict[str, object] = {"score": round(self._peak, 3), "frames": self._hits}
         if self._preroll:
             clip = self._save_clip(b"".join(self._preroll), self._peak, "wake")
             if clip is not None:
                 fields["clip"] = clip
-        self._hits = 0
-        self._peak = 0.0
         self._log.info("voice.wake", **fields)
         self._speaker.play(WAKE_CHIME)
+        self._start_link()
+
+    def _start_link(self) -> None:
+        self._state = "connecting"
+        self._stats.started = self._clock()
+        self._talk_since = None
+        self._reported_at = float("-inf")
+        self._hits = 0
+        self._peak = 0.0
         self._link = asyncio.create_task(self._serve())
 
     async def _serve(self) -> None:

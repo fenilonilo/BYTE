@@ -42,6 +42,13 @@ the no-speech close, so a TV cannot keep a false wake open (about 12 s at most).
 frames are both speech. Without the detector, audio is sent from the start and the chime and those
 0.3 s are dropped.
 
+When Byte asks something (a reminder with `ask`), the client listens for 6 s after playing it,
+0.3 s after the speaker stops, without the wake word. Two frames in a row at 0.5 open a
+conversation with what was heard and its lead-in: no chime and no wake clip. Silence returns to
+waiting (`voice.question_unanswered`); "Ei Byte" works as always meanwhile, and other notices
+wait. There is no window without the speech detector, with "only my voice" on, or when the
+question was silenced: it is only spoken, and "Ei Byte, sim" still answers it for 15 minutes.
+
 A wake opens a conversation only if, besides the usual consecutive frames over the threshold, one of
 them reaches `BYTE_VOICE_MIN_PEAK`. Stopping an alarm and cutting Byte off ignore it.
 

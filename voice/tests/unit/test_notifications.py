@@ -273,3 +273,61 @@ async def test_without_a_model_the_client_reports_it_is_off_and_not_ready(tmp_pa
     rig.socket.push({"type": "owner_only", "on": True})
     await rig.serve()
     assert owner_reports(rig) == [(False, False), (False, False)]
+
+
+def asked(rig: Rig) -> list[str]:
+    """Wire a listen callback that records the ack state at the moment it is called."""
+    calls: list[str] = []
+    rig.notifier._listen = lambda: calls.append(str(acks(rig)))  # pyright: ignore[reportPrivateUsage]
+    return calls
+
+
+def ask(rig: Rig, rid: str = "q1") -> None:
+    rig.socket.push({"type": "reminder", "id": rid, "kind": "lembrete", "ask": True})
+    rig.socket.push(SPEECH)
+
+
+@pytest.mark.unit
+async def test_a_question_is_acked_and_then_listened_for() -> None:
+    rig = Rig()
+    calls = asked(rig)
+    rig.send("r1", "lembrete")
+    ask(rig)
+    await rig.serve()
+    assert calls == ["['r1', 'q1']"]
+
+
+@pytest.mark.unit
+async def test_a_silenced_question_is_not_listened_for() -> None:
+    rig = Rig()
+    calls = asked(rig)
+    rig.speaker.is_busy = True
+
+    def silence() -> None:
+        rig.notifier.stop()
+
+    rig.hook = silence
+    ask(rig)
+    await rig.serve()
+    assert calls == []
+    assert acks(rig) == ["q1"]
+
+
+@pytest.mark.unit
+async def test_a_question_sent_again_after_a_lost_ack_is_not_listened_for() -> None:
+    rig = Rig()
+    calls = asked(rig)
+    ask(rig)
+    ask(rig)
+    await rig.serve()
+    assert len(calls) == 1
+    assert acks(rig) == ["q1", "q1"]
+
+
+@pytest.mark.unit
+async def test_a_service_that_does_not_listen_just_plays_and_acks() -> None:
+    rig = Rig()
+    ask(rig)
+    await rig.serve()
+    assert rig.speaker.played == [CHIME + SPEECH]
+    assert acks(rig) == ["q1"]
