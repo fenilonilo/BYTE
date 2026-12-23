@@ -30,6 +30,13 @@ from voice.wake import WakeWord
 if TYPE_CHECKING:
     from voice.session import Socket
 
+# a notice is one frame, up to a minute of speech (2,880,000 bytes); the library stops at 1 MiB
+MAX_NOTICE_BYTES = 3 * 1024 * 1024
+
+
+async def connect_notifications(url: str, headers: dict[str, str]) -> Socket:
+    return await websockets.connect(url, additional_headers=headers, max_size=MAX_NOTICE_BYTES)
+
 
 async def run() -> None:
     settings = load_voice_settings()
@@ -43,7 +50,7 @@ async def run() -> None:
         return await websockets.connect(settings.url, additional_headers=headers)
 
     async def connect_notify() -> Socket:
-        return await websockets.connect(notify_url, additional_headers=headers)
+        return await connect_notifications(notify_url, headers)
 
     with Speaker(settings.output_device) as speaker:
         log = StructlogLogger()
