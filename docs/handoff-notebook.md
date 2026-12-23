@@ -5,9 +5,10 @@ próximas entram no fim.
 
 ## Antes de começar
 
-- O trabalho está na branch `feat/voice-fixes`. Quando este texto foi escrito ela **não estava no
-  GitHub**: o dono faz o push no servidor. Depois, no notebook: `git fetch` e
-  `git switch feat/voice-fixes`.
+- O trabalho está na branch `feat/proactive`, que contém tudo o que havia em `feat/voice-fixes`
+  (etapas 1 e 2). Quando este texto foi escrito ela **não aparecia no GitHub** (pelas referências
+  do clone do servidor): o dono faz o push no servidor. Depois, no notebook: `git fetch` e
+  `git switch feat/proactive`.
 - O `.claude/hooks/env_guard.py` deixa o notebook editar só as pastas dele (`frontend/`, `app/`,
   `voice/training/`, `voice/models/`) e os arquivos compartilhados (`docs/`, `CLAUDE.md`, ...).
   `backend/`, `voice/` (o resto), `firmware/` e `deploy/` mudam só no servidor. Se algo lá precisar
@@ -143,7 +144,7 @@ servidor segura o relógio dele por até 120 s por vez de fala.
 
 ### Checklist da etapa 1
 
-- [ ] Branch `feat/voice-fixes` baixada
+- [ ] Branch `feat/proactive` baixada
 - [ ] A: medição com a voz do dono, regra, testes (`node --test frontend/tests/*.test.mjs`),
       `docs/web-api-contract.md`
 - [ ] B: botão no painel (e mock)
@@ -153,3 +154,186 @@ servidor segura o relógio dele por até 120 s por vez de fala.
 - [ ] D: pacote gerado no servidor, treino, replay, decisão
 - [ ] D: modelo em `voice/models/` e `frontend/models/` (só se aceito)
 - [ ] Avisar o dono do que o servidor precisa fazer (implantar, `min_peak`, filtro, `.tflite`)
+
+## Etapa 2: um Byte que fala primeiro (Spec 14)
+
+Desenho: `docs/superpowers/specs/2026-12-22-proactive-design.md`. O servidor está escrito e testado
+em software; nada foi implantado. As rotas abaixo só existem no servidor depois do deploy desta
+branch; até lá, use o mock do painel. Contratos completos: `docs/byte-api.md` e
+`docs/web-api-contract.md`.
+
+### A. App: presença por geofence
+
+O app diz ao Byte se o dono está em casa ou fora. Fora de casa, o que o Byte puxa sozinho vai para
+o celular em vez do alto-falante, os lembretes do dono são copiados para o celular, sair com o ar
+ligado gera um aviso e voltar roda a cena `chegada`, se ela existir.
+
+**Contrato** (Bearer como as outras rotas):
+
+| Chamada | Resposta |
+|---|---|
+| `POST /api/v1/presence` com `{"state": "home"}` ou `{"state": "away"}` | `204` sem corpo |
+| Qualquer outro valor ou campo a mais (latitude, horário, ...) | `422`, nada é guardado |
+| Sem token ou token vencido | `401` (o `Api.call` já renova e repete) |
+
+A presença **nunca leva coordenadas**. O `PUT /phone/location` que o app já usa (`Where.kt`, só
+com o app aberto) continua igual e é outra coisa.
+
+**Quando enviar, e por que repetir** (de `backend/app/application/presence.py`):
+
+- Em cada entrada e saída.
+- De novo a cada 3 horas, mais ou menos, com o estado atual. Um relato com mais de **24 h** vale
+  como "em casa": sem repetir, o Byte voltaria a falar para a casa vazia. O `home` seguinte não
+  contaria como mudança (a cena `chegada` não rodaria), e um `away` repetido depois de vencido
+  conta como uma nova saída (avisa outra vez do ar ligado). O limite é 24 h; as 3 horas são
+  recomendação, para sobrar folga com o Doze e com o Tailscale desligado.
+- Um envio que falhou precisa ser refeito, **principalmente o `home`**: enquanto ele não chega, o
+  servidor continua achando que o dono está fora, por até 24 h. Refaça com o estado atual, nunca
+  com um antigo guardado em fila.
+- Repetir o mesmo estado dentro das 24 h não dispara nada; só renova o prazo.
+
+**Permissões** (`AndroidManifest.xml`): `ACCESS_FINE_LOCATION` e `ACCESS_COARSE_LOCATION` já
+existem. Faltam `ACCESS_BACKGROUND_LOCATION` e `RECEIVE_BOOT_COMPLETED`; troque também o
+comentário "foreground only" que está lá.
+
+- **Desligado de fábrica.** Um `Switch` "Avisar o Byte quando eu saio de casa".
+- Ao ligar, primeiro uma tela explicando: o que é enviado (só "em casa" ou "fora"), que o ponto de
+  casa fica só no celular e que o Android vai pedir "Permitir o tempo todo".
+- O Android 11 ou mais novo (o `minSdk` é 30) não dá a localização em segundo plano junto com a
+  outra: peça primeiro a de primeiro plano (precisa ser a **precisa**) e depois, sozinha, a
+  `ACCESS_BACKGROUND_LOCATION`, que leva o dono aos ajustes do sistema. Sem ela, o `Switch` fica
+  desligado e diz o que falta.
+
+**Sem dependência nova.** O app não tem a geofence do Google (`play-services-location`), só o
+Firebase. Use o que é da própria plataforma:
+
+- `LocationManager.addProximityAlert(lat, lon, raio, -1, pendingIntent)` para a transição na hora.
+  O `PendingIntent` aponta para um `BroadcastReceiver` seu, precisa de `FLAG_MUTABLE` (o sistema
+  acrescenta `KEY_PROXIMITY_ENTERING`) e some no reinício e na atualização do app.
+- Um `JobScheduler` periódico (3 h, com rede, `setPersisted(true)`) que lê a posição, calcula a
+  distância até a casa e envia o estado. Ele cobre a repetição, o envio que falhou e um alerta que
+  não veio. Para a falha na hora da transição, agende também um job único com rede e backoff.
+- Se os testes no celular mostrarem que o alerta da plataforma falha muito, a alternativa é
+  `com.google.android.gms:play-services-location` (`GeofencingClient`). **É dependência nova: só
+  com o aceite do dono.**
+
+**Onde, no código** (`app/android/app/src/main/java/dev/bytehome/app/`):
+
+- Arquivo novo, por exemplo `Presence.kt`: o receiver, o job e o registro, no estilo do `Where.kt`
+  (mesma lista de provedores).
+- `Api.kt`: `suspend fun reportPresence(state: String) { call("POST", url("presence"),
+  buildJsonObject { put("state", state) }) }`, ao lado de `reportLocation`.
+- `Vault.kt`: ligado/desligado, o ponto de casa e o último estado. O ponto é gravado por um botão
+  "Estou em casa agora"; raio sugerido de 200 m.
+- `ui/HouseTab.kt`: o `Switch` e o botão, junto de `ServerSpeakerCard`.
+- Registre de novo em `BOOT_COMPLETED`, em `MY_PACKAGE_REPLACED` e ao abrir o app (um "forçar
+  parada" cancela tudo).
+
+O token não impede o envio em segundo plano: a chave do Keystore em `Vault.kt` não exige
+biometria (o bloqueio é só da tela, em `MainActivity`), e `ByteApp.onCreate` monta o `Api` em
+qualquer processo, como o `ByteMessaging` já usa. No receiver use `goAsync()` com um limite de uns
+8 s, como o `FETCH_MS` do `Push.kt`. A VPN do Tailscale precisa estar ligada.
+
+Para não ficar piscando na borda: conte como fora só se a distância menos a precisão passar do
+raio. Ao desligar o `Switch` (ou sair da conta), remova o alerta e o job; se o último estado
+enviado foi `away`, mande `home` uma vez, senão o Byte fica até 24 h sem falar em casa. Esse
+`home` roda a cena `chegada`, se existir. Ao sair da conta, faça isso **antes** de `api.logout()`: ele
+apaga o token primeiro, e um `home` enviado depois leva `401`.
+
+**Conferir à mão** (servidor implantado, celular com o app):
+
+1. Ligue, grave o ponto de casa e rode `GET /api/v1/presence`: `state` `home`.
+2. Afaste-se com o app fechado: `away` em poucos minutos, com `since` novo.
+3. Com o ar ligado, saia: chega "Você saiu e o ar ficou ligado: ...".
+4. Volte depois de 10 min ou mais: `home`; se houver cena `chegada`, ela roda.
+5. Reinicie o celular sem abrir o app, saia e confira de novo.
+6. Saia com o Tailscale desligado e religue: o estado chega sozinho.
+
+### B. Painel e app: `holiday` no Hoje
+
+`GET /api/v1/today` pode trazer um item
+`{"time": null, "kind": "holiday", "title": "<nome>", "detail": null, "status": null, "id": null}`,
+o primeiro da lista. No feriado não vêm os itens `alert` dos blocos de Go e corrida. `unavailable`
+pode trazer `"holidays"`. O feriado não é tarefa: não entra em "Falta:" nem em contagem nenhuma.
+
+Painel:
+
+- `frontend/today.js`, `KIND`: `holiday: { icon: 'flag', word: 'feriado' }`. Hoje ele cairia no
+  ícone `dot` com a palavra "holiday".
+- `frontend/app.js`: o desenho `flag` em `ICON`, uma cor em `KIND_RGB`, `holidays: 'feriados'` em
+  `SOURCE_WORD`.
+- `frontend/app.js`: tire `kind === 'holiday'` de `renderProgress` (total, feitos e "Falta:"), do
+  `setCount('today', ...)` e do "N itens" de `#today-sub` em `renderToday`, e da contagem de
+  `PREVIEW.today`. Hoje ele apareceria
+  como "Falta: <nome do feriado>." o dia inteiro. Um dia só com o feriado é "Dia livre".
+- `frontend/api.js`, mock de `/today`: um item `holiday` para ver a tela.
+- Teste em `frontend/tests/today.test.mjs`: `KIND.holiday` e a função que filtra o que conta.
+
+App:
+
+- `ui/Round2Ui.kt`: `"holiday" -> Icons.Filled.Celebration` em `kindIcon` e uma cor em
+  `kindTint`. O app não mostra a palavra do tipo, então em `TodayPanel` use
+  `item.detail ?: "feriado"` para esse item.
+- `ui/Round2Ui.kt`, linha "Sem resposta:": traduza `holidays` para "feriados" (hoje os nomes
+  saem crus). O app não tem "Falta:" e o widget não mostra o Hoje.
+
+Conferir: ensine um feriado para hoje ("hoje é feriado aqui, chama Teste"), abra o Hoje nos dois
+e depois "esquece o feriado Teste".
+
+### C. Painel e app: perguntas do Byte
+
+O Byte pode perguntar algo ("Terminou: ...?", "Amanhã é feriado, ... Pulo as ações de dias
+úteis?", "Quer que eu faça isso sozinho?"). O que chega a cada cliente hoje:
+
+- **App:** só pela notificação, quando o dono está fora, ou 60 s depois da hora se o cliente de
+  voz do servidor estiver desligado. `GET /phone/notices/{id}` traz o texto em `body` e `link: "agenda"`. **Não há
+  marca de pergunta nem as opções**, e o `id` não é o do lembrete. Não invente botões de "sim" e
+  "não": o servidor ainda não diz o que é pergunta.
+- **Painel:** nada. O `GET /reminders` não lista os avisos `auto-` e o `/ws/panel` não avisa.
+- O `"ask": true` vai só em `/ws/notifications`, que é do cliente de voz do servidor. **Não
+  conecte o painel nem o app nesse socket**: ele tem um ouvinte só, e um novo derruba a voz.
+
+A resposta vai pelo chat que já existe: `POST /api/v1/messages` com `{"content": "sim"}` (ou
+"não", "só o mínimo"), em qualquer `conversation_id`, até **15 minutos** depois de a notificação
+sair. O servidor conta ao modelo o que foi perguntado, e ele aplica a resposta. Uma conversa
+`/live` aberta nesse prazo também sabe da pergunta. Se a conversa tiver uma ação esperando
+confirmação, o "sim" vale para a ação.
+
+**Nada a construir por enquanto.** Botões de resposta exigem que o servidor mande a marca e as
+opções no aviso; se o dono quiser, é pedido para uma sessão do servidor.
+
+Conferir: com o celular fora ou o cliente de voz parado, espere uma pergunta, abra o chat do app
+ou do painel e responda; a resposta deve dizer o que foi feito.
+
+### D. Linha de presença no painel ou no app
+
+`GET /api/v1/presence` → `200 {"state": "home" | "away" | "unknown", "since": "<ISO 8601>" | null}`.
+`since` é quando o estado mudou. `unknown` (com `since: null`): nunca houve relato, o último tem
+mais de 24 h ou não deu para ler. `401` sem token.
+
+| `state` | Linha |
+|---|---|
+| `home` | "Em casa desde 18:40" |
+| `away` | "Fora desde 08:15" |
+| `unknown` | nada (o Byte trata como em casa) |
+
+Se `since` não for de hoje, mostre também o dia.
+
+- Painel: `presence: () => request('GET', '/presence')` em `frontend/api.js` (com o ramo no mock,
+  ao lado do de `speaker`); um `<p class="muted" id="presence-line">` em `#sec-settings`
+  (`frontend/index.html`); uma `loadPresence` em `frontend/app.js`, chamada onde `loadSpeaker` é
+  chamada no início e no intervalo de 60 s. Erro esconde a linha.
+- App: `@Serializable data class Presence(val state: String = "unknown", val since: String? =
+  null)` em `Models.kt`, `suspend fun presence(): Presence = get("presence")` em `Api.kt`, a linha
+  em `ui/HouseTab.kt`.
+
+Conferir: compare com o que o app de presença enviou por último.
+
+### Checklist da etapa 2
+
+- [ ] B: `holiday` no painel (com teste e mock)
+- [ ] B: `holiday` no app
+- [ ] A: presença no app (permissões, desligado de fábrica, repetição)
+- [ ] A: conferido no celular; decidir com o dono se o alerta da plataforma basta
+- [ ] D: linha de presença (opcional)
+- [ ] C: nada a construir; conferir a resposta pelo chat

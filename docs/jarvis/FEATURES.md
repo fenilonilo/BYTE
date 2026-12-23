@@ -14,8 +14,8 @@ cena cinema". Ou edite `data/scenes.json` (`BYTE_SCENES_PATH`) à mão, sem rein
     {"tool": "control_music", "args": {"paused": true}}
   ]}
   ```
-  Passos permitidos: \`set\_light\`, \`set\_climate\`, \`control\_music\`, \`play\_music\`, \`queue\_music\`,
-  \`show\_weather\`. Painel: botões de cena acima das luzes. Apagar cena pede confirmação.
+  Passos permitidos: `set_light`, `set_climate`, `control_music`, `play_music`, `queue_music`,
+  `show_weather`, `say`. Painel: botões de cena acima das luzes. Apagar cena pede confirmação.
 - **Estado da casa** — "como está a casa?" lê luzes, ar e música numa chamada só.
 - **Ações agendadas e recorrentes** — "desliga a luz em 30 minutos", "liga o ar às 18h",
 "todo dia útil às 6h50 acende a luz". Repetição: `daily`, `weekdays`, `weekends`. Disparam sem
@@ -57,7 +57,7 @@ sequência de dias em dia, corridas, gastos dos últimos 7 dias (top 2 categoria
 e as 3 primeiras tarefas de segunda. Sem modelo. Chat/voz: `weekly_report`; HTTP:
 `GET /api/v1/weekly-report`.
 - **Hora de falar** — o que o Byte diz por conta própria (briefing, cobrança, blocos, relatório,
-ações, Muse) espera o fim da conversa e do horário de silêncio (`BYTE_QUIET_HOURS=22:00-07:00`,
+ações, Muse, documento pronto) espera o fim da conversa e do horário de silêncio (`BYTE_QUIET_HOURS=22:00-07:00`,
 vazio = nunca) e sai junto, numa frase só. "Fica quieto hoje" silencia até as 5h (o que ficou
 guardado não é falado depois); "pode falar" volta; "menos disso" cala por 30 dias o último
 assunto que o Byte puxou sozinho (tool `quiet`). Seus lembretes, alarmes, avisos da agenda e
@@ -80,7 +80,7 @@ pergunta nova substitui a anterior.
     sozinho (no máximo uma oferta por dia). "Sim" cria uma ação diária agendada (cancele como
     qualquer outra); "não" cala aquele hábito por 30 dias; "menos disso" cala os hábitos todos.
     Sem resposta, só volta a perguntar daquele hábito depois de 7 dias. O que fica guardado: só a ação, o
-    aparelho ou ligado/desligado e o horário, por 14 dias, em arquivo privado no servidor. Só
+    aparelho, ligado/desligado e o horário, por 14 dias, em arquivo privado no servidor. Só
     conta o que você pediu (chat, voz, painel), não o que o agendador, uma cena ou um aviso fez.
     A pergunta guarda a ação, o aparelho e a hora por 7 dias (30 depois de um "não"), para não
     repetir.
@@ -88,16 +88,22 @@ pergunta nova substitui a anterior.
     nada. "Menos disso" não vale para este aviso.
   - *Chegou em casa:* roda a cena `chegada`, se existir, quando você ficou 10 min ou mais fora.
     Para parar, apague a cena.
-- **Notificações no celular** — ver `docs/jarvis/ntfy.md` (plano 08).
+- **Notificações no celular** — app Byte (`docs/jarvis/push.md`) ou ntfy (`docs/jarvis/ntfy.md`).
 - **"Algo que eu deva saber?"** (ou "alguma novidade", "o que eu perdi"; sem modelo no chat) — o
   que está com problema, contas que vencem em até 3 dias, avisos perdidos ou guardados, chuva
   que ainda vem hoje e o próximo feriado em até 7 dias. Sem nada disso: "Nada fora do normal."
-  Aviso perdido dito na resposta não se repete; o guardado ainda sai na hora dele.
+  Aviso perdido dito na resposta não se repete (um com mais de 300 caracteres é lido cortado);
+  o guardado ainda sai na hora dele.
 - **"Atrasei uma hora, remaneja"** — empurra as tasks de hoje do Notion que estão Planejadas e
   ainda não começaram (de 5 min a 8 h). Ele responde "Empurrar 3 tarefas de hoje em 60
   minutos"; só com o seu "sim" muda. A que passaria das 23:59 fica onde está e é citada. Se o
-  Notion falhar no meio, diz quantas mudaram e qual falhou.
+  Notion falhar no meio, diz quantas mudaram e qual falhou, e pede para mover o resto pelo nome
+  (outro "atrasei" empurraria de novo as já movidas).
 
+- **Em casa ou fora** — o celular avisa só `home` ou `away` (`POST /presence`, nunca a posição).
+  Fora, o que o Byte puxa sozinho vai para o celular e os seus lembretes são copiados para lá.
+  Sem relato, ou com um de mais de 24 h, conta como em casa. O app Android ainda não envia isso
+  (`docs/handoff-notebook.md`).
 - **Feriados** — o Byte conhece os nacionais (BrasilAPI) e os locais que você ensinar: "dia 24
 de outubro é feriado aqui, todo ano", "quais os próximos feriados?", "esquece o feriado da
 padroeira" (tool `holidays`). O briefing e a tela "Hoje" mostram o feriado, e nele os avisos de
@@ -127,7 +133,7 @@ leitura) e responde o último valor, a faixa do laudo e a tendência desde o ant
 - "Qual é o Go de hoje?", "o treino de hoje" lê o card do dia nos Markdown da pasta Organizacao
 (`golang/PLANO-DIA-A-DIA.md`, `projetos-claude/corrida/conhecimento/plano-corrida.md`):
 título, prática e versão mínima. "Troca o card de hoje por..." edita o arquivo (pede
-confirmação; guarda `[[ORCA_RICH_MD:9b3e87255b57112a699e33fb14002fc1:inline-html:%3Carquivo%3E]].AAAAMMDD-HHMMSS.bak` ao lado).
+confirmação; guarda `<arquivo>.AAAAMMDD-HHMMSS.bak` ao lado).
 - Aviso antes do bloco, sem modelo: `BYTE_BLOCK_ALERTS=go@18:55@0-4,corrida@17:55@0,2,4`
 (frente@HH:MM@dias, segunda = 0) fala "Go em 5 minutos: dia 7, contapalavras." Dia sem card
 (fim de semana, feriado) não avisa. Se existir a cena `estudo` (Go) ou `corrida`, ela roda junto.
@@ -140,15 +146,15 @@ Para "muda o card" gravar, o usuário do container (uid 10001) precisa escrever 
 
 - "Como está o servidor?": `server_status` responde numa linha (containers rodando, disco,
 memória, backup) ou lista os problemas. O painel mostra o chip "Servidor" (`GET /server`).
-- A cada 5 min o Byte checa o mesmo status e manda ao celular (ntfy, prioridade alta) cada
+- A cada 5 min o Byte checa o mesmo status e manda ao celular (app Byte ou ntfy, prioridade alta) cada
 problema novo uma vez: container parado/unhealthy, disco >= 90%, memória disponível < 5%,
-backup com mais de 26 h ou que falhou, status desatualizado (&gt; 10 min), Tailscale offline.
+backup com mais de 26 h ou que falhou, status desatualizado (> 10 min), Tailscale offline.
 Problema resolvido é esquecido; se voltar, avisa de novo. Sem modelo, sem voz.
 - O Byte não monta o socket do Docker. Um timer de usuário no host (`deploy/host-status/`)
 grava `~/byte/host-status/status.json` a cada 2 min; o container lê só esse arquivo.
 - Configuração: (1) `bash deploy/host-status/install-host-status.sh`; (2) no `.env`,
 `COMPOSE_FILE=docker-compose.yml:docker-compose.host.yml` (junte `:docker-compose.finflow.yml`
-se usar); (3) `docker compose up -d`. Os alertas precisam do ntfy configurado.
+se usar); (3) `docker compose up -d`. Os alertas precisam do app Byte (Firebase) ou do ntfy configurado.
 
 ## Documentos (Claude Code)
 
@@ -188,7 +194,8 @@ cortar o Byte continuam valendo para qualquer voz.
 
 - **Atalho local** (`BYTE_FAST_PATH=true`): no chat, frases curtas rodam sem chamar o modelo —
 "apaga/acende a luz", "liga/desliga o ar", "pausa", "continua", "próxima", "volume 30",
-"bom dia", "algo que eu deva saber", "alguma novidade", "o que eu perdi", "só me escuta", "escuta todo mundo", o nome de uma cena, "modo X", "ativa a cena X". Qualquer coisa a mais (horário,
+"bom dia", "algo que eu deva saber", "alguma novidade", "o que eu perdi", "fica quieto hoje", "pode
+falar", "menos disso", "diagnóstico", "só me escuta", "escuta todo mundo", o nome de uma cena, "modo X", "ativa a cena X". Qualquer coisa a mais (horário,
 condição, pergunta, "e", cômodo) vai para o modelo.
 
 ## O que você precisa fazer uma vez

@@ -63,8 +63,8 @@ offer the subprotocols `["bearer", <token>]`.
 
 - Byte answers in **Brazilian Portuguese**. Write to it in Portuguese for best results.
 - Reuse `conversation_id` to keep context (last 20 messages; up to 50 conversations kept).
-- **Confirmation:** destructive actions (`delete_event`, `add_expense`, `pay_bill`, `shift_today`) do not run
-  when asked. The reply carries `pending_confirmation.summary`; the action runs only if the
+- **Confirmation:** destructive actions (`delete_event`, `delete_scene`, `add_expense`, `add_income`, `pay_bill`,
+  `update_card`, `shift_today`) do not run when asked. The reply carries `pending_confirmation.summary`; the action runs only if the
   **very next message** in that conversation is affirmative (`"sim"`, `"pode"`, …), within 60 s.
   Anything else drops it. An agent must not auto-confirm on the owner's behalf.
   `shift_today` asks too ("Empurrar 3 tarefas de hoje em 60 minutos"); with nothing to move it
@@ -113,7 +113,7 @@ kind for 30 days. One whose integration is not configured never happens.
 | `habit` | 19:00 to 20:00, the same light, air or music action within 20 min of the same time on 4 of the last 7 days, not already scheduled within 30 min | asks to do it alone (`sim` creates a daily scheduled action, `nao` silences that habit for 30 days, no answer for 7); one a day at most |
 
 For `habit` the server notes what the owner asked for (chat, voice, panel): only the action, the
-device or on/off and the time, for 14 days, in a private state file that no route returns. What
+device, on or off and the time, for 14 days, in a private state file that no route returns. What
 the scheduler, a scene, a block alert or an arrival runs is not noted, nor is a failed action.
 A "nao" keeps the action, the device and the hour for 30 days, so as not to ask again.
 
