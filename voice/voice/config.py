@@ -25,10 +25,11 @@ class VoiceSettings(BaseSettings):
     idle_seconds: float = Field(default=8.0, gt=0.0)
     # false-wake guards (see voice/session.py SessionConfig)
     patience: int = Field(default=3, ge=1, le=12)
+    min_peak: float = Field(default=0.87, ge=0.0, lt=1.0)  # to open a conversation; 0 = any
     cooldown_seconds: float = Field(default=2.0, ge=0.0)
     vad_threshold: float = Field(default=0.5, ge=0.0, lt=1.0)  # 0 = no VAD gate
     no_speech_seconds: float = Field(default=6.0, ge=0.0)  # 0 = never close for silence
-    speech_threshold: float = Field(default=0.5, gt=0.0, lt=1.0)  # local VAD score
+    speech_threshold: float = Field(default=0.7, gt=0.0, lt=1.0)  # local VAD score
     # audio before each wake, kept to train and check the wake word; 0 = off
     clip_seconds: float = Field(default=10.0, ge=0.0, le=30.0)
     clip_keep: int = Field(default=500, ge=1)

@@ -37,7 +37,8 @@ def test_false_wake_guards_are_on_by_default() -> None:
     assert settings.cooldown_seconds == 2.0
     assert settings.vad_threshold == 0.5
     assert settings.no_speech_seconds == 6.0
-    assert settings.speech_threshold == 0.5
+    assert settings.speech_threshold == 0.7
+    assert settings.min_peak == 0.87
     assert settings.clip_seconds == 10.0
     assert settings.clip_keep == 500
     assert settings.clip_dir == Path("data") / "voice_clips"
@@ -95,6 +96,13 @@ def test_speech_threshold_must_be_between_zero_and_one(
 ) -> None:
     monkeypatch.setenv("BYTE_VOICE_SPEECH_THRESHOLD", value)
     with pytest.raises(ConfigError, match="speech_threshold"):
+        load_voice_settings()
+
+
+@pytest.mark.parametrize("value", ["1", "-0.1"])
+def test_min_peak_must_be_below_one(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    monkeypatch.setenv("BYTE_VOICE_MIN_PEAK", value)
+    with pytest.raises(ConfigError, match="min_peak"):
         load_voice_settings()
 
 

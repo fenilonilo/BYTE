@@ -25,6 +25,8 @@ if TYPE_CHECKING:
 FRAME_SECONDS = 0.08  # 1280 samples of PCM16 mono at 16 kHz
 AGENT_BYTES_PER_SECOND = 24_000 * 2
 SPEAKING_EVERY_SECONDS = 2.0
+PRE_SPEECH_EXTRA_FRAMES = 2  # kept before the first speech, on top of the run that detects it
+TAIL_CHECK_FRAMES = 2  # after the echo tail: both speech means the owner was talking through it
 
 State = Literal["idle", "connecting", "live"]
 
@@ -69,9 +71,10 @@ class SessionConfig:
     echo_tail_seconds: float = 0.3
     threshold: float = 0.5
     patience: int = 1  # consecutive frames over the threshold before a wake
+    min_peak: float = 0.0  # a conversation also needs one of those frames this high
     cooldown_seconds: float = 0.0  # deaf after a session, so its tail cannot wake us again
     no_speech_seconds: float = 0.0  # close a session nobody speaks in; 0 = never
-    speech_threshold: float = 0.5
+    speech_threshold: float = 0.7
     speech_frames: int = 3  # in a row over the threshold: a shorter burst is a click
     max_talk_seconds: float = 90.0  # speech with no server message stops counting: a TV
     preroll_seconds: float = 0.0  # audio before each wake handed to save_clip; 0 = none
@@ -128,6 +131,9 @@ class VoiceSession:
         self._talk_since: float | None = None
         self._reported_at = float("-inf")
         self._was_muted = False
+        self._spoken = False  # nothing leaves this machine until someone speaks
+        self._tail: list[bytes] = []  # heard in the echo tail, not yet known to be the owner
+        self._after_tail: list[bytes] = []
         self._connect = connect
         self._speaker = speaker
         self._clock = clock
@@ -166,7 +172,7 @@ class VoiceSession:
         if self._state == "idle":
             if self._preroll.maxlen:
                 self._preroll.append(frame)
-            if not self._heard_wake(self._detector(frame)):
+            if not self._heard_wake(self._detector(frame), self._cfg.min_peak):
                 return
             if self._interrupt():  # the wake word stopped an alarm: no conversation, no tokens
                 self._detector.reset()
@@ -177,25 +183,38 @@ class VoiceSession:
             else:
                 self._open_link()
         elif self._state == "connecting":
-            if self._muted():  # the wake chime must not reach the model
+            # without a gauge there is nothing to hold for: the wake chime must not reach the model
+            if self._speech is None and self._muted():
                 return
-            self._buffer.append(frame)
+            self._hold(frame, self._hear(frame))
         else:
             await self._relay(frame)
 
-    def _heard_wake(self, score: float) -> bool:
-        """True once `patience` frames in a row score over the threshold, outside the cooldown.
+    def _hold(self, frame: bytes, speaking: bool) -> None:
+        self._buffer.append(frame)
+        self._spoken = self._spoken or self._gauge is None  # it failed: never lose words
+        if self._spoken:
+            return
+        while len(self._buffer) > self._cfg.speech_frames + PRE_SPEECH_EXTRA_FRAMES:
+            self._buffer.popleft()
+        self._spoken = speaking
 
-        While an alarm rings one frame is enough and there is no cooldown: the ring masks the
-        phrase, and stopping it opens no session, so a false wake costs no tokens."""
+    def _heard_wake(self, score: float, min_peak: float = 0.0) -> bool:
+        """True once `patience` frames in a row score over the threshold, outside the cooldown,
+        with a peak of at least `min_peak`.
+
+        While an alarm rings one frame is enough, with no cooldown and no minimum peak: the ring
+        masks the phrase, and stopping it opens no session, so a false wake costs no tokens."""
         ringing = self._ringing()
         if not ringing and self._clock() < self._deaf_until:
             self._hits = 0
             return False
         if score > self._cfg.threshold:
+            self._peak = max(self._peak, score) if self._hits else score
             self._hits += 1
-            self._peak = max(self._peak, score)
-            return self._hits >= (1 if ringing else self._cfg.patience)
+            if ringing:
+                return True
+            return self._hits >= self._cfg.patience and self._peak >= min_peak
         if self._hits:  # a near miss: how close it came tells whether the threshold is right
             self._log.info("voice.wake_rejected", frames=self._hits, score=round(self._peak, 3))
         self._hits = 0
@@ -208,6 +227,7 @@ class VoiceSession:
         self._stats = _Stats(started=self._clock())
         self._gauge = self._speech
         self._reset_gauge()
+        self._spoken = self._gauge is None
         self._talk_since = None
         self._reported_at = float("-inf")
         fields: dict[str, object] = {"score": round(self._peak, 3), "frames": self._hits}
@@ -276,10 +296,8 @@ class VoiceSession:
     async def _go_live(self) -> None:
         self._last_activity = self._clock()
         # state flips only after the drain, so frames arriving meanwhile stay in order
-        while self._buffer:
-            frame = self._buffer.popleft()
-            self._hear(frame)
-            await self._send(upsample_16k_to_24k(frame))
+        while self._spoken and self._buffer:
+            await self._send(upsample_16k_to_24k(self._buffer.popleft()))
         self._state = "live"
         self._stats.live_at = self._clock()
         self._log.info(
@@ -292,7 +310,9 @@ class VoiceSession:
 
     async def _relay(self, frame: bytes) -> None:
         now = self._clock()
-        if self._muted():
+        # until Byte's audio arrives the speaker only plays the chime, which the gauge ignores
+        if (self._speech is None or self._stats.agent_bytes) and self._muted():
+            self._hold_tail(frame)
             # No AEC on this mic, so open speech over Byte would be its own echo: the wake word
             # is the barge-in. ponytail: upgrade to AEC or a headset for plain talk-over.
             if self._heard_wake(self._detector(frame)):
@@ -309,16 +329,51 @@ class VoiceSession:
             self._idle_armed = False
             self._log.info("voice.idle_close")
             return await self._close("idle_close")
+        frames = self._outgoing(frame, speaking)
         with contextlib.suppress(Exception):  # the receive loop sees a dead socket and ends us
-            await self._send(upsample_16k_to_24k(frame))
+            for held in frames:
+                await self._send(upsample_16k_to_24k(held))
             if speaking and now - self._reported_at >= SPEAKING_EVERY_SECONDS:
                 self._reported_at = now
                 await self._send(json.dumps({"type": "speaking"}))
+
+    def _hold_tail(self, frame: bytes) -> None:
+        """Keep and score what follows Byte's voice: the owner may already be answering."""
+        if self._gauge is None or not self._spoken or self._speaker.busy():
+            return
+        self._hear(frame)
+        self._tail.append(frame)
+
+    def _outgoing(self, frame: bytes, speaking: bool) -> list[bytes]:
+        """The frames to send now that this one was heard."""
+        if self._buffer or not self._spoken:
+            self._hold(frame, speaking)
+            return self._drain() if self._spoken else []
+        if not self._tail:
+            return [frame]
+        self._after_tail.append(frame)
+        if self._gauge is not None and len(self._after_tail) < TAIL_CHECK_FRAMES:
+            return []
+        # the run restarted when the speaker stopped, so it counts only frames since then
+        owner = self._gauge is None or self._speech_run >= TAIL_CHECK_FRAMES
+        frames = self._tail + self._after_tail if owner else self._after_tail[:]
+        self._drop_tail()
+        return frames
+
+    def _drain(self) -> list[bytes]:
+        frames = list(self._buffer)
+        self._buffer.clear()
+        return frames
+
+    def _drop_tail(self) -> None:
+        self._tail.clear()
+        self._after_tail.clear()
 
     async def _barge_in(self) -> None:
         self._detector.reset()
         self._barged = True
         self._idle_armed = False
+        self._drop_tail()
         self._log.info("voice.barge_in")
         with contextlib.suppress(Exception):  # the receive loop sees a dead socket and ends us
             await self._send_played()
@@ -376,14 +431,12 @@ class VoiceSession:
             self._unmute_at = now + self._cfg.echo_tail_seconds
             self._last_activity = now
             self._was_muted = True
+            self._drop_tail()
             return True
-        if now < self._unmute_at:
-            self._was_muted = True
-            return True
-        if self._was_muted:
+        if self._was_muted:  # the speaker just stopped: judge what follows on its own
             self._was_muted = False
             self._reset_gauge()
-        return False
+        return now < self._unmute_at
 
     async def _send(self, message: str | bytes) -> None:
         assert self._ws is not None
@@ -393,6 +446,7 @@ class VoiceSession:
         ws, self._ws = self._ws, None
         self._state = "idle"
         self._buffer.clear()
+        self._drop_tail()
         self._preroll.clear()  # the next clip must hold only audio heard while waiting
         self._unmute_at = 0.0
         self._was_muted = False

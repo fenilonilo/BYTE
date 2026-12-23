@@ -159,6 +159,8 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 
 Newest first. One line per change that a client can notice.
 
+- **2026-12-22** — `WS /live`: the server's voice client sends audio only once someone speaks,
+  so a session may get no binary frame at all. The protocol is unchanged.
 - **2026-12-22** — `WS /live`: the server's voice client sends `{"type":"speaking"}` while the
   owner talks (at most every 2 s). Optional; unknown client messages are ignored.
 - **2026-12-08** — Segment `muse`: `delegate_to_muse`, `muse_task_status`; Muse results

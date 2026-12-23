@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
@@ -82,6 +83,11 @@ class Rig:
 
     async def go_live(self) -> None:
         await self.wake()
+        self.socket.push({"type": "ready"})
+        await settle()
+
+    async def go_live_with(self, *scores: float) -> None:
+        await feed(self, *scores)
         self.socket.push({"type": "ready"})
         await settle()
 
@@ -684,7 +690,7 @@ async def test_the_gauge_resets_at_the_wake_and_after_playback_and_skips_muted_a
     assert rig.gauge is not None
     assert rig.gauge.resets == 1
     await stream(rig, 0.16, 0.9)
-    rig.speaker.is_busy = True
+    await say(rig)
     await stream(rig, 0.8, 0.9)
     assert rig.gauge.calls == 2
     rig.speaker.is_busy = False
@@ -739,3 +745,185 @@ async def test_a_gauge_that_fails_while_connecting_does_not_end_the_session() ->
     await settle()
     assert rig.session.state == "live"
     assert len(rig.socket.audio()) == 1
+
+
+# ---------------------------------------------------------------- hold until someone speaks
+
+
+def heard(rig: Rig) -> list[int]:
+    return [round(middle(c) / 100) * 100 for c in rig.socket.audio()]
+
+
+async def mic(rig: Rig, score: float, *values: int) -> None:
+    assert rig.gauge is not None
+    rig.gauge.default = score
+    for value in values:
+        await rig.session.on_frame(tone(value))
+
+
+async def say(rig: Rig) -> None:
+    """Byte answers: its audio arrives and the speaker starts playing it."""
+    rig.socket.push(bytes(48))
+    await settle()
+    rig.speaker.is_busy = True
+
+
+async def test_speech_over_the_chime_reaches_the_model() -> None:
+    rig = Rig(SessionConfig(echo_tail_seconds=0.3), gauge=FakeGauge())
+    await rig.wake()
+    rig.speaker.is_busy = True  # the chime
+    await mic(rig, 0.9, 100, 200, 300)
+    rig.socket.push({"type": "ready"})
+    await settle()
+    await mic(rig, 0.9, 400)  # ready came before the chime ended
+    rig.speaker.is_busy = False
+    await mic(rig, 0.9, 500)
+    assert heard(rig) == [100, 200, 300, 400, 500]
+    assert "voice.barge_in" not in rig.log.names()
+
+
+async def test_silence_after_a_wake_sends_nothing() -> None:
+    rig = Rig(SessionConfig(no_speech_seconds=6.0), gauge=FakeGauge())
+    await rig.wake()
+    await mic(rig, 0.0, 100, 200)
+    rig.socket.push({"type": "ready"})
+    await settle()
+    await stream(rig, 6.2, 0.1)
+    assert rig.socket.audio() == []
+    assert event(rig, "voice.session_end")["reason"] == "no_speech"
+
+
+@pytest.mark.parametrize("before_ready", [True, False])
+async def test_audio_before_the_first_speech_is_trimmed(before_ready: bool) -> None:
+    rig = Rig(gauge=FakeGauge())
+    await (rig.wake() if before_ready else rig.go_live())
+    await mic(rig, 0.0, 100, 200, 300, 400, 500, 600)
+    await mic(rig, 0.9, 700, 800, 900)
+    if before_ready:
+        await mic(rig, 0.0, 1000)  # everything after the first speech is kept
+        rig.socket.push({"type": "ready"})
+        await settle()
+    else:
+        await mic(rig, 0.0, 1000)
+    assert heard(rig) == [500, 600, 700, 800, 900, 1000]
+
+
+async def test_held_frames_keep_their_order_across_ready() -> None:
+    rig = Rig(gauge=FakeGauge())
+    await rig.wake()
+    await mic(rig, 0.9, 100, 200)
+    rig.socket.push({"type": "ready"})
+    await settle()
+    assert rig.socket.audio() == []
+    await mic(rig, 0.9, 300, 400)
+    assert heard(rig) == [100, 200, 300, 400]
+
+
+async def test_a_gauge_that_fails_while_holding_sends_what_is_held() -> None:
+    rig = Rig(gauge=FakeGauge())
+    await rig.go_live()
+    await mic(rig, 0.0, 100, 200)
+    assert rig.gauge is not None
+    rig.gauge.error = RuntimeError("onnx")
+    await mic(rig, 0.0, 300)
+    assert heard(rig) == [100, 200, 300]
+
+
+async def spoke_then_byte_answered() -> Rig:
+    rig = Rig(SessionConfig(echo_tail_seconds=0.3), gauge=FakeGauge())
+    await rig.go_live()
+    await mic(rig, 0.9, 100, 100, 100)
+    await say(rig)
+    await mic(rig, 0.9, 200)  # Byte's own voice
+    rig.speaker.is_busy = False
+    rig.socket.sent.clear()
+    return rig
+
+
+async def tail(rig: Rig, score: float, after: float) -> None:
+    await mic(rig, score, 300, 400)  # inside the echo tail
+    assert rig.socket.audio() == []
+    rig.clock.advance(0.31)
+    await mic(rig, after, 500)
+    assert rig.socket.audio() == []  # one frame cannot tell
+    await mic(rig, after, 600)
+
+
+async def test_owner_talking_through_the_echo_tail_is_sent() -> None:
+    rig = await spoke_then_byte_answered()
+    await tail(rig, 0.9, 0.9)
+    await mic(rig, 0.9, 700)
+    assert heard(rig) == [300, 400, 500, 600, 700]
+
+
+async def test_byte_echo_alone_is_dropped() -> None:
+    rig = await spoke_then_byte_answered()
+    await tail(rig, 0.9, 0.1)
+    await mic(rig, 0.1, 700)
+    assert heard(rig) == [500, 600, 700]
+
+
+async def test_a_tail_cut_by_more_playback_is_not_sent_later() -> None:
+    rig = await spoke_then_byte_answered()
+    await mic(rig, 0.9, 300)
+    rig.speaker.is_busy = True
+    await mic(rig, 0.9, 400)
+    rig.speaker.is_busy = False
+    rig.clock.advance(0.31)
+    await mic(rig, 0.9, 500, 600)
+    assert heard(rig) == [500, 600]
+
+
+async def test_a_gauge_that_fails_in_the_echo_tail_sends_it() -> None:
+    rig = await spoke_then_byte_answered()
+    await mic(rig, 0.9, 300)
+    assert rig.gauge is not None
+    rig.gauge.error = RuntimeError("onnx")
+    rig.clock.advance(0.31)
+    await mic(rig, 0.9, 400)
+    assert heard(rig) == [300, 400]
+
+
+# ---------------------------------------------------------------- minimum wake peak
+
+PEAKY = SessionConfig(threshold=0.5, patience=2, min_peak=0.87)
+
+
+async def test_low_peak_does_not_open_a_conversation() -> None:
+    rig = Rig(PEAKY)
+    await feed(rig, 0.8, 0.86, 0.8, 0.1)
+    assert rig.session.state == "idle"
+    assert ("info", "voice.wake_rejected", {"frames": 3, "score": 0.86}) in rig.log.events
+
+
+async def test_a_peak_reached_after_patience_opens() -> None:
+    rig = Rig(PEAKY)
+    await feed(rig, 0.6, 0.6, 0.9)
+    assert rig.session.state == "connecting"
+    assert event(rig, "voice.wake")["frames"] == 3
+
+
+async def test_an_old_peak_does_not_help_the_next_wake() -> None:
+    rig = Rig(replace(PEAKY, cooldown_seconds=2.0))
+    await rig.go_live_with(0.9, 0.9)
+    rig.socket.end()
+    await settle()
+    await feed(rig, 0.95)  # deaf: during the cooldown
+    rig.clock.advance(2.1)
+    await feed(rig, 0.6, 0.6)
+    assert rig.session.state == "idle"
+
+
+async def test_low_peak_still_stops_an_alarm() -> None:
+    rig = Rig(PEAKY)
+    rig.ringing = True
+    await feed(rig, 0.6)
+    assert "voice.ring_stopped" in rig.log.names()
+
+
+async def test_low_peak_still_cuts_byte_off() -> None:
+    rig = Rig(PEAKY)
+    await rig.go_live_with(0.9, 0.9)
+    rig.speaker.is_busy = True
+    await feed(rig, 0.6, 0.6)
+    assert "voice.barge_in" in rig.log.names()

@@ -19,7 +19,7 @@ Settings (env, `BYTE_` prefix): `BYTE_API_TOKEN` (same token as the server, at l
 `BYTE_VOICE_URL` (default `ws://127.0.0.1:8000/api/v1/live`: the compose API on host loopback, plain
 ws:// because the audio never leaves the machine), `BYTE_VOICE_THRESHOLD` (0.5),
 `BYTE_VOICE_IDLE_SECONDS` (8), `BYTE_VOICE_NO_SPEECH_SECONDS` (6, `0` = never),
-`BYTE_VOICE_SPEECH_THRESHOLD` (0.5), `BYTE_VOICE_SEGMENT` (`auto`), `BYTE_VOICE_INPUT_DEVICE`,
+`BYTE_VOICE_SPEECH_THRESHOLD` (0.7), `BYTE_VOICE_MIN_PEAK` (0.87, `0` = off), `BYTE_VOICE_SEGMENT` (`auto`), `BYTE_VOICE_INPUT_DEVICE`,
 `BYTE_VOICE_OUTPUT_DEVICE`, `BYTE_VOICE_LOG_LEVEL`.
 
 A local speech detector (Silero VAD, bundled with openWakeWord) decides what counts as speech:
@@ -29,6 +29,15 @@ does not run, for at most 90 s without any message from the server, and the clie
 `BYTE_VOICE_NO_SPEECH_SECONDS`. If the detector cannot load (`voice.vad_unavailable`) or fails
 (`voice.vad_failed`), the client keeps working without it: nothing closes for no speech, and an
 utterance longer than the idle timeout after a turn can be cut.
+
+Nothing is sent before someone speaks. After a wake the frames are held on the machine, the chime
+and what you say over it included; from the first speech on they are sent, with two frames of
+lead-in. Frames of the 0.3 s after Byte stops talking are held too, and sent only if the next two
+frames are both speech. Without the detector, audio is sent from the start and the chime and those
+0.3 s are dropped.
+
+A wake opens a conversation only if, besides the usual consecutive frames over the threshold, one of
+them reaches `BYTE_VOICE_MIN_PEAK`. Stopping an alarm and cutting Byte off ignore it.
 
 ## Install on Ubuntu Server
 
@@ -181,6 +190,17 @@ overwrites earlier takes) and run `prepare` and `train` again.
 `BYTE_VOICE_THRESHOLD` (default 0.5): raise it if the wake word fires on TV or conversation,
 lower it if it misses you. Keep a one-day tally of false triggers and misses before judging the
 model.
+
+To see what a model and a minimum peak would do with recorded clips, label them in a JSON file
+(`{"<file>.wav": "eu" | "nao" | "descartar"}`) and replay them, from `voice/`:
+
+```bash
+.venv/bin/python -m voice.replay <clip dir> <labels.json> [--model PATH] [--min-peak X]
+```
+
+It needs no network, sound card or token, and counts how many of your calls and of the false wakes
+would still open a conversation. Each clip ends at the frame that fired the wake when it was
+recorded, so a peak that would come later is not in it: your kept calls are a lower bound.
 
 ## Troubleshooting
 
