@@ -186,6 +186,17 @@ estudo e corrida ficam calados.
 - "Adiciona leite, café e pão na lista de compras", "o que tem na lista de compras", "risca o
 leite". As listas são as do Google Tasks: edite também pelo celular. Painel: seção "Listas".
 
+## Encomendas
+
+- "Rastreia AB123456789BR, é o fone" (ou um link https) põe na lista; "cadê minhas encomendas?"
+  diz as cinco mais perto de chegar, sem falar código nem link. Por enquanto só entra à mão:
+  nenhum rastreador, página ou e-mail é lido ainda.
+- O Byte avisa uma vez: saiu para entrega, entregue, problema, passou da data prometida e 7 dias
+  sem novidade. "Menos disso" silencia por 30 dias. O que chega hoje aparece no Hoje, no resumo do
+  dia e em "algo que eu deva saber?".
+- Arquivo: `data/parcels.json` (`BYTE_PARCELS_PATH`). Entregues saem da lista em 14 dias; apagada
+  não volta sozinha por 60.
+
 ## Dinheiro (FinFlow)
 
 - Gastos e contas vêm do FinFlow (MCP): "gastei 50 no mercado", "quanto gastei esse mês",
@@ -266,7 +277,7 @@ cortar o Byte continuam valendo para qualquer voz.
 
 - **Atalho local** (`BYTE_FAST_PATH=true`): no chat, frases curtas rodam sem chamar o modelo —
 "apaga/acende a luz", "liga/desliga o ar", "pausa", "continua", "próxima", "volume 30",
-"bom dia", "algo que eu deva saber", "alguma novidade", "o que eu perdi", "cadê meu celular", "acha meu celular", "foco por 25 minutos", "para o foco", "fica quieto hoje", "pode
+"bom dia", "algo que eu deva saber", "alguma novidade", "o que eu perdi", "cadê meu celular", "acha meu celular", "cadê minhas encomendas", "foco por 25 minutos", "para o foco", "fica quieto hoje", "pode
 falar", "menos disso", "diagnóstico", "só me escuta", "escuta todo mundo", o nome de uma cena, "modo X", "ativa a cena X". Qualquer coisa a mais (horário,
 condição, pergunta, "e", cômodo) vai para o modelo.
 

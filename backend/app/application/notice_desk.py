@@ -15,7 +15,7 @@ from app.domain.notices import (
     notice_class,
     quiet_now,
 )
-from app.domain.reminders import AUTO_PREFIX
+from app.domain.reminders import PARCEL_PREFIX
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Collection
@@ -127,6 +127,9 @@ class NoticeDesk:
         )
 
     async def delivered(self, reminder: Reminder) -> None:
+        if reminder.id.startswith(PARCEL_PREFIX):  # "menos disso" reaches it; not counted
+            await self._change(lambda d: d.update(last_kind=kind_of(reminder.id)))
+            return
         if notice_class(reminder) is not NoticeClass.SPONTANEOUS:
             return
         day = day_key(self._clock()).isoformat()
@@ -175,7 +178,7 @@ class NoticeDesk:
     async def missed(self, reminder: Reminder) -> None:
         if reminder.ask:  # read back later it would invite a "sim" that no longer counts
             return
-        kind = kind_of(reminder.id) if reminder.id.startswith(AUTO_PREFIX) else ""
+        kind = kind_of(reminder.id)
         entry = {"text": reminder.text, "at": reminder.at.isoformat(), "kind": kind}
 
         def add(data: dict[str, object]) -> None:

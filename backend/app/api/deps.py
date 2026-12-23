@@ -23,6 +23,7 @@ from app.adapters.files.json_device_grants import JsonDeviceGrantStore
 from app.adapters.files.json_diary import JsonDiary
 from app.adapters.files.json_host_status import JsonHostStatus
 from app.adapters.files.json_memory_store import JsonMemoryStore
+from app.adapters.files.json_parcels import JsonParcelStore
 from app.adapters.files.json_reminder_store import JsonReminderStore
 from app.adapters.files.json_scenes import JsonScenes
 from app.adapters.files.json_state import JsonState
@@ -80,6 +81,7 @@ from app.application.muse_hub import MuseHub
 from app.application.music_ducker import MusicDucker
 from app.application.notice_desk import NoticeDesk
 from app.application.owner_filter import OwnerFilter
+from app.application.parcels import ParcelService
 from app.application.pending_actions import PendingActionStore
 from app.application.phone_location import PhoneLocation
 from app.application.presence import Presence
@@ -115,6 +117,7 @@ from app.domain.diagnostics import RuntimeIssue
 from app.domain.phrases import Phrases
 from app.domain.plans import BlockAlert, parse_block_alerts
 from app.domain.projects import Project
+from app.domain.reminders import PARCEL_KIND
 from app.domain.weekly import WeeklySchedule, parse_weekly_report
 
 if TYPE_CHECKING:
@@ -149,6 +152,7 @@ if TYPE_CHECKING:
     from app.ports.memory import MemoryStorePort
     from app.ports.muse_queue import MuseQueuePort
     from app.ports.music import MusicPort
+    from app.ports.parcels import ParcelSourcePort
     from app.ports.plans import PlansPort
     from app.ports.reminders import ReminderStorePort
     from app.ports.routine_writer import RoutineWriterPort
@@ -367,6 +371,26 @@ def get_memory_store() -> MemoryStorePort:
 @lru_cache
 def get_diary() -> DiaryPort:
     return JsonDiary(Path(get_settings().diary_dir))
+
+
+@lru_cache
+def get_parcel_sources() -> tuple[ParcelSourcePort, ...]:
+    """Only the configured ones; none yet."""
+    return ()
+
+
+@lru_cache
+def get_parcels() -> ParcelService:
+    return ParcelService(
+        JsonParcelStore(Path(get_settings().parcels_path)),
+        get_parcel_sources(),
+        get_reminder_store(),
+        get_wall_clock(),
+        get_logger(),
+        # through the hub: it also forgets what the desk was holding
+        cancel=lambda rid: get_reminder_hub().forget(rid),
+        muted=lambda: get_notice_desk().is_muted(PARCEL_KIND),
+    )
 
 
 @lru_cache
@@ -847,7 +871,7 @@ def get_briefing() -> Briefing:
         get_reminder_store(),
         get_notion(),
         get_wall_clock(),
-        [lambda: lists_briefing(get_lists()), _bills_section],
+        [lambda: lists_briefing(get_lists()), _bills_section, get_parcels().day_line],
         owner=s.owner_name,
         holidays=get_holiday_calendar(),
     )
@@ -864,6 +888,7 @@ def get_today() -> TodayTimeline:
         routine=get_notion(),
         alerts=get_block_alerts(),
         holidays=get_holiday_calendar(),
+        parcels=get_parcels().visible,
     )
 
 
@@ -1222,6 +1247,7 @@ def get_anything() -> AnythingToKnow:
         [
             *broken,
             unless_muted(desk, BillDue.kind, _bills_section),
+            unless_muted(desk, PARCEL_KIND, get_parcels().day_line),
             notices.read,
             unless_muted(desk, RunWeather.kind, rain),
             unless_muted(desk, HolidayEve.kind, holiday_ahead(get_holiday_calendar(), clock)),
@@ -1271,6 +1297,7 @@ def get_tools() -> Registry[Tool]:
         questions=get_questions(),
         holidays=(get_holiday_calendar(), get_wall_clock()),
         anything=get_anything(),
+        parcels=get_parcels(),
         focus=get_focus(),
         diary=(
             get_diary(),

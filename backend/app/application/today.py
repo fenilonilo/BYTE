@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from app.domain.actions import REPEAT_WORDS
 from app.domain.finance import brl
+from app.domain.parcels import arrives_today, name, status_words
 from app.domain.reminders import ReminderKind
 from app.domain.today import TodayItem, sort_items
 
@@ -15,6 +16,7 @@ if TYPE_CHECKING:
     from datetime import date, datetime
 
     from app.application.holiday_calendar import HolidayCalendar
+    from app.domain.parcels import Parcel
     from app.domain.plans import BlockAlert
     from app.ports.actions import ActionStorePort
     from app.ports.calendar import CalendarPort
@@ -49,6 +51,7 @@ class TodayTimeline:
         routine: RoutineSourcePort | None = None,
         alerts: Sequence[BlockAlert] = (),
         holidays: HolidayCalendar | None = None,
+        parcels: Callable[[], Awaitable[Sequence[Parcel]]] | None = None,
     ) -> None:
         self._calendar = calendar
         self._reminders = reminders
@@ -59,6 +62,7 @@ class TodayTimeline:
         self._routine = routine
         self._alerts = alerts
         self._holidays = holidays
+        self._parcels = parcels
 
     async def read(self) -> Today:
         now = self._clock()
@@ -74,18 +78,20 @@ class TodayTimeline:
         }
         if self._routine is not None:
             sources["notion"] = self._tasks(day, self._routine)
+        if self._parcels is not None:
+            sources["parcels"] = self._arriving(day, self._parcels)
         results = await asyncio.gather(
             *(asyncio.wait_for(c, SOURCE_TIMEOUT) for c in sources.values()),
             return_exceptions=True,
         )
         items: list[TodayItem] = []
         unavailable: list[str] = []
-        for name, result in zip(sources, results, strict=True):
+        for source, result in zip(sources, results, strict=True):
             if isinstance(result, BaseException):
                 if not isinstance(result, Exception):
                     raise result
-                self._log.warning("today.source_failed", source=name, error=type(result).__name__)
-                unavailable.append(name)
+                self._log.warning("today.source_failed", source=source, error=type(result).__name__)
+                unavailable.append(source)
             else:
                 items.extend(result)
         # their alerts stay silent on a holiday; an unknown day keeps them
@@ -96,6 +102,20 @@ class TodayTimeline:
     async def _holiday(self, day: date, holidays: HolidayCalendar) -> list[TodayItem]:
         holiday = await holidays.on(day)
         return [TodayItem(None, "holiday", holiday.name)] if holiday else []
+
+    async def _arriving(
+        self, day: date, parcels: Callable[[], Awaitable[Sequence[Parcel]]]
+    ) -> list[TodayItem]:
+        items: list[TodayItem] = []
+        for p in await parcels():
+            if arrives_today(p, day):
+                title = name(p).strip('"')  # on a screen, not spoken: no quoting
+                items.append(
+                    TodayItem(
+                        None, "parcel", title[:1].upper() + title[1:], status_words(p), None, p.id
+                    )
+                )
+        return items
 
     async def _events(self, day: date, now: datetime) -> list[TodayItem]:
         return [

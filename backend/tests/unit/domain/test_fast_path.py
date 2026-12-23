@@ -45,6 +45,8 @@ SCENES = ["Boa noite", "Modo cinema"]
         ("alguma novidade", "anything_to_know", {}),
         ("O que eu perdi?", "anything_to_know", {}),
         ("Menos disso.", "quiet", {"mode": "menos"}),
+        ("Cadê minhas encomendas?", "list_parcels", {}),
+        ("Byte, cadê a minha encomenda", "list_parcels", {}),
         ("boa noite", "run_scene", {"name": "Boa noite"}),
         ("modo cinema", "run_scene", {"name": "Modo cinema"}),
         ("ativa a cena boa noite", "run_scene", {"name": "Boa noite"}),

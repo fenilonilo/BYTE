@@ -12,7 +12,7 @@ from app.domain.briefing import RAIN_WARNING, cap, holiday_line
 from app.domain.diagnostics import summarize
 from app.domain.notices import kind_of
 from app.domain.phrases import Phrases
-from app.domain.reminders import AUTO_PREFIX, spoken_time
+from app.domain.reminders import spoken_time
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Collection, Sequence
@@ -181,7 +181,7 @@ class HeldAndMissed:
             if r.id in ids
             and not r.ask
             and not r.is_expired(now)
-            and not (r.id.startswith(AUTO_PREFIX) and await self._muted(kind_of(r.id)))
+            and not await self._muted(kind_of(r.id))
         ]
 
     async def _muted(self, kind: str) -> bool:

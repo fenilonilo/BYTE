@@ -58,6 +58,7 @@ from app.application.tools.music import (
     SearchMusic,
 )
 from app.application.tools.notices import Quiet
+from app.application.tools.parcels import ListParcels, TrackParcel
 from app.application.tools.phone import FindPhone
 from app.application.tools.plans import TodayCard, UpdateCard
 from app.application.tools.projects import CloseProject, OpenProject, SearchProjects
@@ -85,6 +86,7 @@ if TYPE_CHECKING:
     from app.application.lynus import Lynus
     from app.application.notice_desk import NoticeDesk
     from app.application.owner_filter import OwnerFilter
+    from app.application.parcels import ParcelService
     from app.application.phone_location import PhoneLocation
     from app.application.project_session import ProjectSession
     from app.application.questions import Questions
@@ -156,6 +158,7 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
     holidays: tuple[HolidayCalendar, Callable[[], datetime]] | None = None,
     anything: AnythingToKnow | None = None,
     focus: Focus | None = None,
+    parcels: ParcelService | None = None,
     diary: tuple[DiaryPort, Callable[[], datetime], LoggerPort, TaskListsPort | None] | None = None,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     wall_clock: Callable[[], datetime] | None = None,
@@ -193,6 +196,7 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
     `focus` is focus mode (it runs the scene "foco" when `scenes` has one); without it, no `focus`.
     `diary` is the store, the clock, a logger and the lists that keep for good (None: tasks are not
     offered); without it, no `write_diary`.
+    `parcels` is the list of orders; without it, no `track_parcel`/`list_parcels`.
     `sleep` waits while a camera moves (tests pass a fake).
     `wall_clock` is the owner's clock for the money tools; defaults to the reminders' clock."""
     known = known or KnownUris()
@@ -274,6 +278,8 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
         tools += (ShowLists(lists), ShowList(lists), AddToList(lists), CheckOff(lists))
     if briefing is not None:
         tools += (DailyBriefing(briefing),)
+    if parcels is not None:
+        tools += (TrackParcel(parcels), ListParcels(parcels))
     if focus is not None:
         tools += (SetFocus(focus, focus_scene),)
     if diary is not None:

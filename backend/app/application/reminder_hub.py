@@ -16,6 +16,7 @@ from app.domain.reminders import (
     AUTO_PREFIX,
     CALENDAR_PREFIX,
     HELD_PREFIX,
+    PARCEL_PREFIX,
     ReminderKind,
     calendar_warnings,
 )
@@ -157,7 +158,7 @@ class ReminderHub:
             self._sent.discard(reminder_id)
             self._log.info("reminders.acked", reminder_id=reminder_id)
             return
-        if self._desk is not None and reminder_id.startswith(AUTO_PREFIX):
+        if self._desk is not None and reminder_id.startswith((AUTO_PREFIX, PARCEL_PREFIX)):
             for reminder in await self._store.all():
                 if reminder.id == reminder_id:
                     await self._ask(self._desk.delivered(reminder), None)
@@ -332,9 +333,10 @@ class ReminderHub:
             return
         urgent = reminder.kind is ReminderKind.ALARM
         if await phone.send("Byte", reminder.text, "urgent" if urgent else "default", "agenda"):
-            if self._desk is not None and notice_class(reminder) is NoticeClass.SPONTANEOUS:
+            spontaneous = notice_class(reminder) is NoticeClass.SPONTANEOUS
+            if self._desk is not None and (spontaneous or reminder.id.startswith(PARCEL_PREFIX)):
                 await self._ask(self._desk.delivered(reminder), None)
-                self._released += 1
+                self._released += spontaneous
             self._uncopied.pop(reminder.id, None)
             await self._delivered(reminder.id)
             self._log.info(

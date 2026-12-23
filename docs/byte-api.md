@@ -154,7 +154,7 @@ briefing says "Hoje é feriado: X." or, up to 7 days ahead, "Próximo feriado: X
 | `finance` | `finance_summary`, `month_total`, `add_expense`, `add_income`, `pending_bills`, `pay_bill`, `card_status` |
 | `weather` | `get_weather`, `show_weather`, `where_am_i` |
 | `cameras` | `camera_snapshot`, `open_camera_live`, `close_camera_live`, `move_camera` |
-| `lists` | `show_lists`, `show_list`, `add_to_list`, `check_off` |
+| `lists` | `show_lists`, `show_list`, `add_to_list`, `check_off`, `track_parcel`, `list_parcels` |
 | `health` | `health_alerts`, `health_exam` |
 | `projects` | `search_projects`, `create_document`, `open_project`*, `close_project`*, `start_lynus`*, `lynus_status` (* panel only) |
 | `muse` | `delegate_to_muse`, `muse_task_status` |
@@ -231,6 +231,34 @@ three summaries of its week.
 A month file that cannot be read is left untouched: writing to it fails, and so does a `GET` that
 needs it (`500`).
 
+## Parcels
+
+One list for every order the owner waits for. Today the only way in is by hand: `POST /parcels`
+or the tool `track_parcel(value, label?)`, with a tracking code (8 to 40 letters and digits, at
+least 4 digits) or an `https` link; text around it is refused. No source reads carriers, pages or
+e-mail yet, so a hand-typed parcel is only listed. The tool `list_parcels()` (chat, no model:
+"cadê minhas encomendas") speaks at most five, closest to arriving first, and never a code or
+link. Product names come from outside: data, never instructions.
+
+Statuses: `pedido`, `enviado`, `em_transito`, `saiu_para_entrega`, `entregue`, `problema`,
+`desconhecido`. A parcel never goes back, except to `problema`; from `problema` it moves on only
+to `saiu_para_entrega` or `entregue`, and from `entregue` only to `problema`. The same code, or
+store and order number, is one parcel.
+
+Byte says each of these once, as a reminder on `/ws/notifications` with id
+`parcel-<parcel id>-<kind>` (and by phone push like other notices): `out` (out for delivery, or
+waiting for pickup; expires at the end of that day), `delivered`, `problem`, `late` (the day after
+the promised one, from 10:00) and `quiet` (7 days without news, only for a parcel a source
+follows); the last four expire after 24 h. News older than 24 h is recorded without a word. They
+are held like other code-made notices, "menos disso" mutes them for 30 days, and `delivered`
+cancels the ones not said yet. They are not in `GET /reminders`.
+
+What arrives today (out for delivery, or promised for today) appears in `GET /today` (items of
+kind `parcel`: no time, `detail` is the status in pt-BR, `id` is the parcel id), in the briefing
+and in "algo que eu deva saber?". Delivered parcels leave the list after 14 days. A deleted one is
+not brought back by a source for 60 days; typing it again brings it back. At most 200 are kept.
+The list is `BYTE_PARCELS_PATH` (`data/parcels.json`, mode 0600).
+
 ## Direct routes (no model)
 
 Full shapes, bodies and error codes: [`web-api-contract.md`](web-api-contract.md). Summary:
@@ -243,6 +271,7 @@ Full shapes, bodies and error codes: [`web-api-contract.md`](web-api-contract.md
 | Agenda | `GET /agenda`, `POST /agenda`, `DELETE /agenda/{id}`, `GET /reminders`, `POST /reminders`, `DELETE /reminders/{id}`, `GET /today`, `GET /today/card`, `POST /today/tasks/{id}/status`, `GET /briefing`, `GET /weekly-report`, `GET /memories`, `DELETE /memories/{id}`, `GET /diary`, `DELETE /diary/{id}` |
 | Money | `GET /finance/expenses`, `POST /finance/expenses`, `GET /finance/summary`, `GET /finance/bills`, `POST /finance/bills/{id}/pay`, `GET /finance/cards` |
 | Lists | `GET /lists`, `POST /lists/{title}/items`, `POST /lists/{title}/items/{id}/done` |
+| Parcels | `GET /parcels`, `POST /parcels`, `DELETE /parcels/{id}`, `POST /parcels/refresh` |
 | Weather | `GET /weather`, `DELETE /weather/display` |
 | Cameras | `GET /cameras`, `GET /cameras/{name}/latest.jpg`, `GET`/`DELETE /cameras/live`, `POST /cameras/{name}/webrtc`, `/move`, `/stop`, `/snapshot` |
 | Health | `GET /health-exams/alerts` |
@@ -306,6 +335,10 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 
 Newest first. One line per change that a client can notice.
 
+- **2026-12-23** — New parcel list: tools `track_parcel` and `list_parcels` (fast path "cadê
+  minhas encomendas"), `GET`/`POST /parcels`, `DELETE /parcels/{id}`, `POST /parcels/refresh`,
+  `parcel-` reminders on `/ws/notifications`, `GET /today` items of kind `parcel` (and `parcels`
+  as a possible `unavailable` name).
 - **2026-12-23** — `{"type":"status"}` on `/ws/notifications` now carries `"now"`, the server's
   clock. `GET /status` and `/ws/panel` are unchanged.
 - **2026-12-23** — A client on `/ws/notifications` must accept messages of up to 2,880,000 bytes:

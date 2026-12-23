@@ -38,6 +38,7 @@ from app.api.deps import (
     get_music,
     get_notice_desk,
     get_notion,
+    get_parcels,
     get_project_session,
     get_push,
     get_questions,
@@ -62,6 +63,7 @@ from app.api.live import router as live_router
 from app.api.lynus import router as lynus_router
 from app.api.notifications import router as notifications_router, run_reminders
 from app.api.panel import router as panel_router
+from app.api.parcels import router as parcels_router
 from app.api.phone import router as phone_router
 from app.api.router import router
 from app.api.session import router as session_router
@@ -75,6 +77,7 @@ from app.application.document_hub import run_document_hub
 from app.application.habits import run_habits
 from app.application.knowledge_indexer import run_indexer
 from app.application.muse_hub import run_muse_hub
+from app.application.parcels import run_parcels
 from app.application.proactive import run_proactive
 from app.application.routine_nudge import run_routine_nudge
 from app.application.routine_sync import run_routine_sync
@@ -239,6 +242,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     _start(background, "diagnostic_alerts", _diagnostic_alerts)
     _start(background, "documents", _documents_loop)
     _start(background, "muse", _muse_loop)
+    _start(background, "parcels", lambda: run_parcels(get_parcels(), get_logger()))
     _start(background, "indexer", lambda: _indexer_loop(settings))
     _start(background, "routine_sync", lambda: _routine_sync_loop(settings))
     yield
@@ -285,6 +289,7 @@ app.include_router(documents_router, prefix="/api/v1")
 app.include_router(session_router, prefix="/api/v1")
 app.include_router(diagnostics_router, prefix="/api/v1")
 app.include_router(phone_router, prefix="/api/v1")
+app.include_router(parcels_router, prefix="/api/v1")
 install_error_handlers(app)
 
 

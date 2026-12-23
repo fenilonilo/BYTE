@@ -18,6 +18,8 @@ from app.domain.reminders import (
     HELD_PREFIX,
     MUSE_PREFIX,
     NUDGE_PREFIX,
+    PARCEL_KIND,
+    PARCEL_PREFIX,
     WEEK_PREFIX,
     Reminder,
     ReminderKind,
@@ -35,6 +37,7 @@ _SCHEDULED = (
     MUSE_PREFIX,
     DOCUMENT_PREFIX,
     HELD_PREFIX,
+    PARCEL_PREFIX,
 )
 
 
@@ -124,7 +127,11 @@ def day_key(now: datetime) -> date:
 
 
 def kind_of(reminder_id: str) -> str:
-    """`auto-<kind>-<rest>`."""
+    """What "menos disso" silences: `auto-<kind>-<rest>` or a parcel's; "" for anything else."""
+    if reminder_id.startswith(PARCEL_PREFIX):
+        return PARCEL_KIND
+    if not reminder_id.startswith(AUTO_PREFIX):
+        return ""
     return reminder_id.removeprefix(AUTO_PREFIX).split("-", 1)[0]
 
 

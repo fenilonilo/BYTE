@@ -28,6 +28,12 @@ def no_conversation_file(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def no_parcels_file(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The parcel loop runs on boot: never on the repo's `data/`."""
+    monkeypatch.setenv("BYTE_PARCELS_PATH", str(tmp_path / "parcels.json"))
+
+
+@pytest.fixture(autouse=True)
 def clear_dependency_caches() -> Iterator[None]:
     """`lru_cache` singletons must not leak between tests."""
     for fn in _CACHED:

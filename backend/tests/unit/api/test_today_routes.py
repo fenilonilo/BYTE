@@ -20,8 +20,9 @@ from app.api.today import router
 from app.application.holiday_calendar import HolidayCalendar
 from app.application.today import TodayTimeline
 from app.domain.actions import Repeat, ScheduledAction
-from app.domain.exceptions import CalendarError
+from app.domain.exceptions import CalendarError, ParcelStoreError
 from app.domain.finance import Bill
+from app.domain.parcels import Parcel, ParcelStatus
 from app.domain.plans import BlockAlert
 from app.domain.reminders import Reminder, ReminderKind
 from app.domain.routine import RoutineTask
@@ -253,3 +254,48 @@ async def test_no_block_on_a_holiday_unless_the_source_fails(
     )
     items = (await timeline.read()).items
     assert [i.title for i in items if i.kind == "alert"] == blocks
+
+
+async def test_parcels_due_today_are_on_the_timeline(tmp_path: Path) -> None:
+    env = Env(tmp_path)
+    parcels = [
+        Parcel("p1", NOW, product="Fone", status=ParcelStatus.SAIU_PARA_ENTREGA),
+        Parcel("p2", NOW, status=ParcelStatus.ENVIADO, eta=DAY, store="amazon"),
+        Parcel("p3", NOW, status=ParcelStatus.ENVIADO),
+    ]
+
+    async def listed() -> list[Parcel]:
+        return parcels
+
+    env.timeline = TodayTimeline(
+        env.calendar,
+        env.reminders,
+        env.actions,
+        env.expenses,
+        clock=clock,
+        log=env.log,
+        parcels=listed,
+    )
+    items = env.client.get(f"{P}/today", headers=AUTH).json()["items"]
+    assert [(i["kind"], i["title"], i["detail"], i["id"]) for i in items] == [
+        ("parcel", "Fone", "saiu para entrega", "p1"),
+        ("parcel", "Encomenda da Amazon", f"enviada, previsto para {DAY:%d/%m}", "p2"),
+    ]
+
+
+async def test_a_broken_parcel_list_is_only_missing(tmp_path: Path) -> None:
+    env = Env(tmp_path)
+
+    async def listed() -> list[Parcel]:
+        raise ParcelStoreError("broken")
+
+    timeline = TodayTimeline(
+        env.calendar,
+        env.reminders,
+        env.actions,
+        env.expenses,
+        clock=clock,
+        log=env.log,
+        parcels=listed,
+    )
+    assert (await timeline.read()).unavailable == ["parcels"]

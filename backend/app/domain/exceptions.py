@@ -236,6 +236,22 @@ class NothingToConfirmError(DomainError):
     """Raised instead of asking when there is nothing to do; its message is the answer."""
 
 
+class ParcelStoreError(DomainError):
+    """The parcel list could not be read or written."""
+
+
+class ParcelNotFoundError(ParcelStoreError):
+    """No parcel with that id."""
+
+
+class ParcelSourceError(DomainError):
+    """A parcel source could not be read."""
+
+
+class ParcelTooSoonError(DomainError):
+    """The owner asked for another refresh too soon."""
+
+
 class DiaryError(DomainError):
     """The diary could not be read or written."""
 

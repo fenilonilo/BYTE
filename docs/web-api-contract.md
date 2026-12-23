@@ -56,7 +56,7 @@ routes. Never send raw device or spreadsheet ids; an unknown name is `422`.
 | `POST /lists/{title}/items` | `{items: "leite, café"}` (comma or " e " separated). Adds the ones not already open; message like `compras: +leite`. Unknown list is `422`. |
 | `POST /lists/{title}/items/{id}/done` | none. Checks the item off; unknown list or item is `404`. |
 | `GET /scenes` | `{scenes: string[]}`: names of the saved scenes (`BYTE_SCENES_PATH`), empty when none. |
-| `GET /today` | `{date, items: TodayItem[], unavailable: string[]}`: the day's timeline (the holiday, calendar events, Notion tasks, owner reminders and alarms, scheduled actions, configured block alerts, unpaid bills due today), sorted by time with untimed items first (a `holiday` before all). Sources are read concurrently; one that fails is left out and named in `unavailable` (`holidays`, `calendar`, `reminders`, `actions`, `bills`, `notion`), still 200. No Notion configured: no tasks, nothing listed as unavailable. |
+| `GET /today` | `{date, items: TodayItem[], unavailable: string[]}`: the day's timeline (the holiday, calendar events, Notion tasks, owner reminders and alarms, scheduled actions, configured block alerts, unpaid bills due today, parcels arriving today), sorted by time with untimed items first (a `holiday` before all). Sources are read concurrently; one that fails is left out and named in `unavailable` (`holidays`, `calendar`, `reminders`, `actions`, `bills`, `notion`, `parcels`), still 200. A `parcel` item (out for delivery or promised today) has no time; `detail` is its status in pt-BR. No Notion configured: no tasks, nothing listed as unavailable. |
 | `GET /today/card?front=go\|corrida` | `{front, text}`: the spoken card of the day from the plan file (same text as the `today_card` tool). `text` says there is no card when the day has none. `503` without `BYTE_PLANS_DIR`, `502` when the plan file is unreadable, `422` for another `front`. |
 | `GET /documents` | `{documents: [{id, title, status: "queued"\|"working"\|"ready"\|"failed", created, reason, has_pdf}]}`, newest first: the documents Claude writes on the host (`BYTE_DOCS_DIR`). `503` `Documentos não configurados` when unset, `502` when the folder is unreadable. |
 | `GET /documents/{id}/html` | The ready document's `index.html` as `text/html; charset=utf-8`, with `Content-Security-Policy: sandbox` and `X-Content-Type-Options: nosniff` (it is model-written HTML: render it only in a sandboxed viewer). `id` is 12 lowercase hex chars (`422` otherwise); `404` when unknown or not ready; `503`/`502` as above. |
@@ -86,6 +86,24 @@ Forecast {place: {name, region, country, label}, current: Current,
 Current  {temperature, feels_like, humidity, wind_kmh, condition, raining, is_day}
 condition: "clear"|"partly_cloudy"|"cloudy"|"fog"|"drizzle"|"rain"|"storm"
 ```
+
+## Parcels
+
+`Parcel`: `{id, label, product, store, order, code, url, status, eta, updated, delivered_at, note,
+sources: string[]}`. Show `label`, else `product`, else `store`. `product`, `store` and `note` come
+from outside: render as text, never HTML. Any text field may be `""`; `eta` is `YYYY-MM-DD` or
+null, `updated` (last news) and `delivered_at` are ISO 8601 with offset. `status`: `pedido`,
+`enviado`, `em_transito`, `saiu_para_entrega`, `entregue`, `problema`, `desconhecido`.
+
+| Route | Body / response |
+|---|---|
+| `GET /parcels` | `{items: Parcel[], sources: [{name, ok, checked_at}], attribution: {text, url}\|null}`. Closest to arriving first; delivered ones for 14 days. `sources` lists only configured ones (none yet, so `[]`): `ok: false` means the last reading failed, `checked_at` is the last good one (null before the first). When `attribution` is not null, show `text` linking to `url` with the data. |
+| `POST /parcels` | `{value, label?}` (`value` up to 2000: a tracking code or an `https` link; `label` up to 80) → `200 Parcel`. The same code or link again returns the same parcel (a new `label` replaces the old). `422` `{"detail": "isso não é um código de rastreio nem um link https"}` or `"a lista de encomendas está cheia (200); apague alguma antes"`; a body out of shape or length is `422` with FastAPI's `detail` list. |
+| `DELETE /parcels/{id}` | `204`. `404` `{"detail": "Encomenda não encontrada"}`. |
+| `POST /parcels/refresh` | No body. Reads every source now (up to 30 s) and answers like `GET /parcels`. `429` `{"detail": "acabei de atualizar; espere um minuto"}` within a minute of the previous one. |
+
+All four need the token (`401`) and answer `500` when the parcel file cannot be read or written
+(it is then left untouched). None asks confirmation.
 
 ## Actions
 

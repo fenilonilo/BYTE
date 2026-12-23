@@ -3,13 +3,14 @@ from __future__ import annotations
 import datetime as dt
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 from app.domain.actions import Repeat as ActionRepeat
 from app.domain.climate import ClimateMode, FanSpeed
 from app.domain.light import LightMode
 from app.domain.mood import Mood
 from app.domain.music import MediaKind, Repeat, Skip
+from app.domain.parcels import ParcelStatus
 from app.domain.reminders import ReminderKind
 from app.domain.weather import Condition
 
@@ -522,6 +523,49 @@ class TodaySchema(BaseModel):
     date: dt.date
     items: list[TodayItemSchema]
     unavailable: list[str]
+
+
+class ParcelSchema(_View):
+    id: str
+    label: str
+    product: str
+    store: str
+    order: str
+    code: str
+    url: str
+    status: ParcelStatus
+    eta: dt.date | None
+    updated: dt.datetime
+    delivered_at: dt.datetime | None
+    note: str
+    sources: list[str]
+
+    @field_validator("sources", mode="before")
+    @classmethod
+    def _sorted(cls, value: frozenset[str]) -> list[str]:
+        return sorted(value)
+
+
+class ParcelSourceSchema(_View):
+    name: str
+    ok: bool
+    checked_at: dt.datetime | None
+
+
+class AttributionSchema(_View):
+    text: str
+    url: str
+
+
+class ParcelsSchema(BaseModel):
+    items: list[ParcelSchema]
+    sources: list[ParcelSourceSchema]
+    attribution: AttributionSchema | None
+
+
+class ParcelCreateSchema(_Body):
+    value: str = Field(min_length=1, max_length=2000)
+    label: str = Field(default="", max_length=80)
 
 
 class TaskStatusSchema(_Body):
