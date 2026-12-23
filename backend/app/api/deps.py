@@ -126,6 +126,7 @@ if TYPE_CHECKING:
     from google import genai
 
     from app.adapters.pacotevicio.tracker import PacoteVicioTracker
+    from app.adapters.web.link_source import LinkSource
     from app.application.diagnostics import ProbeResult
     from app.application.proactive import Trigger
     from app.application.registry import Registry
@@ -392,9 +393,37 @@ def get_pacotevicio() -> PacoteVicioTracker | None:
 
 
 @lru_cache
+def get_link_source() -> LinkSource | None:
+    """Reads linked tracking pages; off without a chat model."""
+    if isinstance(get_chat_model(), UnavailableChatModel):
+        return None
+
+    def build() -> LinkSource:
+        from app.adapters.web.link_source import LinkSource  # noqa: PLC0415 - optional extra
+
+        settings = get_settings()
+        if settings.chat_provider != "gemini":
+            return LinkSource(get_chat_model(), get_state(), get_logger())
+        from app.adapters.gemini.chat_model import (  # noqa: PLC0415 - optional extra
+            GeminiChatModel,
+        )
+
+        # its own model: the chat one searches the web, and a stranger's page must reach no tool
+        model = GeminiChatModel(
+            get_gemini(),
+            settings.gemini_chat_model,
+            thinking=settings.gemini_thinking_level,
+            search=False,
+        )
+        return LinkSource(model, get_state(), get_logger())
+
+    return _degrade("parcels.links", build, lambda: None)
+
+
+@lru_cache
 def get_parcel_sources() -> tuple[ParcelSourcePort, ...]:
     """Only the configured ones."""
-    return tuple(s for s in (get_pacotevicio(),) if s is not None)
+    return tuple(s for s in (get_pacotevicio(), get_link_source()) if s is not None)
 
 
 @lru_cache
@@ -408,6 +437,7 @@ def get_parcels() -> ParcelService:
         # through the hub: it also forgets what the desk was holding
         cancel=lambda rid: get_reminder_hub().forget(rid),
         muted=lambda: get_notice_desk().is_muted(PARCEL_KIND),
+        probe_seconds=min(6.0, get_settings().tool_timeout_seconds * 0.6),
     )
 
 
@@ -1188,6 +1218,13 @@ def get_diagnostics() -> Diagnostics:
             probes.parcel_tracker(tracker.status, clock)
             if (tracker := get_pacotevicio())
             else None,
+        ),
+        CheckSpec(
+            "parcels.links",
+            "Rastreio por link",
+            info,
+            "modelo de chat; docs/jarvis/FEATURES.md",
+            probes.parcel_links(links.unreadable) if (links := get_link_source()) else None,
         ),
         CheckSpec(
             "speech",

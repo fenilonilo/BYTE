@@ -14,6 +14,7 @@ from app.domain.exceptions import (
     ParcelTooSoonError,
     ReminderNotFoundError,
     ToolArgumentError,
+    UnsafeUrlError,
 )
 from app.domain.parcels import (
     ALL_KINDS,
@@ -24,6 +25,7 @@ from app.domain.parcels import (
     MAX_PRODUCT,
     STALE_NEWS,
     STATUS_KINDS,
+    UNREADABLE_PAGE,
     Parcel,
     ParcelStatus,
     Sighting,
@@ -38,6 +40,7 @@ from app.domain.parcels import (
     parse_value,
 )
 from app.domain.reminders import PARCEL_PREFIX, Reminder, ReminderKind
+from app.ports.parcels import ParcelLinkPort
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Collection, Sequence
@@ -51,7 +54,9 @@ if TYPE_CHECKING:
 LOOP_SECONDS = 1800.0
 SOURCE_TIMEOUT = 30.0
 REFRESH_EVERY = timedelta(minutes=1)  # what the owner may ask for
+PROBE_SECONDS = 6.0  # under the tool's own timeout
 _INVALID = "isso não é um código de rastreio nem um link https"
+_UNSAFE = "não abro esse link: ele não leva a uma página pública"
 _FULL = f"a lista de encomendas está cheia ({MAX_PARCELS}); apague alguma antes"
 
 
@@ -66,6 +71,7 @@ class ParcelService:
         *,
         cancel: Callable[[str], Awaitable[None]] | None = None,
         muted: Callable[[], Awaitable[bool]] | None = None,
+        probe_seconds: float = PROBE_SECONDS,
     ) -> None:
         """`cancel` takes back a notice not said yet; `muted` is the owner's "menos disso"."""
         self._store = store
@@ -75,6 +81,8 @@ class ParcelService:
         self._log = log
         self._cancel_notice = cancel or reminders.remove
         self._muted = muted
+        self._links = next((s for s in self._sources if isinstance(s, ParcelLinkPort)), None)
+        self._probe_seconds = probe_seconds
         self._states = {s.name: SourceState(s.name) for s in self._sources}
         self._lock = asyncio.Lock()  # every change to the list
         self._refreshing = asyncio.Lock()
@@ -82,8 +90,12 @@ class ParcelService:
 
     @property
     def followed(self) -> bool:
-        """Whether anything would bring news by itself."""
-        return bool(self._sources)
+        """Whether anything would bring news of a tracking code by itself."""
+        return any(s is not self._links for s in self._sources)
+
+    @property
+    def watches_links(self) -> bool:
+        return self._links is not None
 
     @property
     def attribution(self) -> Attribution | None:
@@ -107,12 +119,30 @@ class ParcelService:
         return day_line(await self.visible(), self._clock().date())
 
     async def track(self, text: str, label: str = "") -> Parcel:
-        """A code or an https link the owner gave; the same one twice is the same parcel."""
+        """A code or an https link the owner gave; the same one twice is the same parcel.
+
+        A link whose page cannot be read is listed all the same, with why in `note` (not stored).
+        """
         parsed = parse_value(text)
         if parsed is None:
             raise ToolArgumentError(_INVALID)
         kind, value = parsed
-        label = clean(label, MAX_PRODUCT)
+        why_not = await self._probe(value) if kind == "url" else ""
+        parcel = await self._add(kind, value, clean(label, MAX_PRODUCT))
+        return replace(parcel, note=why_not) if why_not else parcel
+
+    async def _probe(self, url: str) -> str:
+        if self._links is None:
+            return ""
+        try:
+            return await asyncio.wait_for(self._links.probe(url), self._probe_seconds)
+        except UnsafeUrlError:
+            raise ToolArgumentError(_UNSAFE) from None
+        except Exception as exc:
+            self._log.warning("parcels.probe_failed", error=type(exc).__name__)
+            return UNREADABLE_PAGE
+
+    async def _add(self, kind: str, value: str, label: str) -> Parcel:
         async with self._lock:
             typed = Sighting(
                 MANUAL,
@@ -212,6 +242,8 @@ class ParcelService:
                 absorbed[other.id] = kept.id
             parcels[kept.id] = merge(kept, seen)
             return True
+        if seen.url and not (seen.code or (seen.store and seen.order)):
+            return True  # a page only changes its own parcel: deleted meanwhile, it stays gone
         if sum(p.removed_at is None for p in parcels.values()) >= MAX_PARCELS:
             return False
         parcel = merge(None, seen)

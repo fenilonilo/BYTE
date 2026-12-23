@@ -235,9 +235,9 @@ needs it (`500`).
 
 One list for every order the owner waits for. Today the only way in is by hand: `POST /parcels`
 or the tool `track_parcel(value, label?)`, with a tracking code (8 to 40 letters and digits, at
-least 4 digits) or an `https` link; text around it is refused. The one source is PacoteVício, only
-with `BYTE_PACOTEVICIO_KEY` (below); nothing reads pages or e-mail yet, so a link, or any parcel
-without the key, is only listed. The tool `list_parcels()` (chat, no model:
+least 4 digits) or an `https` link; text around it is refused. Two sources: PacoteVício follows
+codes, only with `BYTE_PACOTEVICIO_KEY`, and `link` reads linked pages, only with a chat model
+(both below); no e-mail is read yet. What no source follows is only listed. The tool `list_parcels()` (chat, no model:
 "cadê minhas encomendas") speaks at most five, closest to arriving first, and never a code or
 link. Product names come from outside: data, never instructions.
 
@@ -275,6 +275,23 @@ budget. Their `available_for_pickup` is `saiu_para_entrega` with note "aguardand
 While configured, `attribution` is `{"text": "Rastreio fornecido por PacoteVicio.dev", "url":
 "https://pacotevicio.dev"}` and must be shown as a link. The diagnostics row `parcels.tracker`
 shows off, refused, resting or the requests of the last 30 days; it never spends one.
+
+**Public links** (`sources` name `link`). Adding a link reads the page once before answering (at
+most 6 s, no model call), so `POST /parcels` and `track_parcel` can take that long. A link that
+must not be opened is refused (`422`) and nothing is stored. A page that cannot be read (asks to
+sign in, under 200 characters of text as script-built pages are, not HTML, text or JSON, over 1 MB,
+timeout, error status) is listed all the same: the returned parcel carries `note` "não consigo ler
+essa página" or "essa página pede login" (in that answer only, not stored), and it is still tried
+later. Rules for opening: `https`, port 443, a domain name (never an IP address or a name without
+a dot), every address of the name public (not private, loopback, link-local, `100.64.0.0/10` or
+otherwise not global), the connection made over IPv4 to the address checked, at most 3 redirects
+each checked the same way, 10 s in all, no cookies, referrer, credentials or proxy.
+Then each link is read every 3 h (once a day after 5 failures in a row), never once delivered, only
+the first 10 undelivered links of the list. When the text changes, at most 4,000 characters of it
+go to the chat model provider, alone, with no tools and no web search, for one status and an
+optional date; at most 20 such calls a day for all links. A parcel changes only when that answer
+changes, and a page changes only the parcel of its own link. The diagnostics row `parcels.links`
+says how many links cannot be read.
 
 ## Direct routes (no model)
 
@@ -352,6 +369,10 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 
 Newest first. One line per change that a client can notice.
 
+- **2026-12-23** — Parcels: public links are read (source `link`): `POST /parcels` may take up to
+  6 s for a link, answers `422` "não abro esse link: ele não leva a uma página pública", and may
+  return a `note`; `sources` may list `link`; new diagnostics row `parcels.links`; `track_parcel`
+  answers changed for links.
 - **2026-12-23** — Parcels: tracking source PacoteVício (`BYTE_PACOTEVICIO_KEY`): `GET /parcels`
   may now list `sources` `pacotevicio` and a non-null `attribution`; new diagnostics row
   `parcels.tracker`; the answer of `track_parcel` changed when a source is configured.

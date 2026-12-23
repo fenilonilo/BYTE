@@ -17,6 +17,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
 MANUAL = "manual"
+UNREADABLE_PAGE = "não consigo ler essa página"
+LOGIN_PAGE = "essa página pede login"
 MAX_PARCELS = 200
 MAX_PRODUCT = 80
 MAX_STORE = 40

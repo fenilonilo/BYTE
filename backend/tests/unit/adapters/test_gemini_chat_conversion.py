@@ -58,3 +58,8 @@ def test_tools_become_one_declaration_list_plus_web_search() -> None:
 def test_web_search_stays_when_a_segment_has_no_tools() -> None:
     (search,) = to_gemini_tools([])
     assert search.google_search is not None
+
+
+@pytest.mark.unit
+def test_no_tools_at_all_where_web_search_is_off() -> None:
+    assert to_gemini_tools([], search=False) == []

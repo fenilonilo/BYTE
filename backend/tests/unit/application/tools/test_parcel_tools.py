@@ -11,7 +11,7 @@ from app.application.parcels import ParcelService
 from app.application.tools.parcels import ListParcels, TrackParcel
 from app.domain.exceptions import ToolArgumentError
 from app.domain.parcels import Parcel, ParcelStatus as S, Sighting
-from app.ports.parcels import ParcelSourcePort
+from app.ports.parcels import ParcelLinkPort, ParcelSourcePort
 from tests.fakes.logger import RecordingLogger
 
 if TYPE_CHECKING:
@@ -29,6 +29,17 @@ class Silent(ParcelSourcePort):
 
     async def fetch(self, parcels: Sequence[Parcel], now: datetime) -> Sequence[Sighting]:
         return ()
+
+
+class Pages(ParcelLinkPort):
+    name = "link"
+    note = ""
+
+    async def fetch(self, parcels: Sequence[Parcel], now: datetime) -> Sequence[Sighting]:
+        return ()
+
+    async def probe(self, url: str) -> str:
+        return self.note
 
 
 @pytest.fixture
@@ -66,7 +77,26 @@ async def test_track_with_a_tracker_says_when_it_will_look(tmp_path: Path) -> No
     again = await TrackParcel(service).execute({"value": CODE}, "k")
     assert again == "Anotei a encomenda. Aviso quando mudar."
     link = await TrackParcel(service).execute({"value": "https://x.test/1"}, "k")
-    assert link == "Anotei a encomenda. Ainda não acompanho link, só guardo na lista."
+    assert link == "Anotei a encomenda. Não consigo acompanhar link agora, só guardo na lista."
+
+
+async def test_track_a_link_with_and_without_a_readable_page(tmp_path: Path) -> None:
+    pages = Pages()
+    reminders = JsonReminderStore(tmp_path / "r.json")
+    service = ParcelService(
+        InMemoryParcelStore(), (pages,), reminders, lambda: NOW, RecordingLogger()
+    )
+    tool = TrackParcel(service)
+    said = await tool.execute({"value": "https://x.test/1"}, "k")
+    assert said == "Anotei a encomenda. Consulto a página em até meia hora e aviso quando mudar."
+    await service.record([Sighting("link", S.ENVIADO, NOW, url="https://x.test/1")])
+    again = await tool.execute({"value": "https://x.test/1"}, "k")
+    assert again == "Anotei a encomenda. Aviso quando mudar."
+    pages.note = "não consigo ler essa página"
+    said = await tool.execute({"value": "https://x.test/2"}, "k")
+    assert said == "Anotei, mas não consigo ler essa página; só guardo na lista."
+    code = await tool.execute({"value": CODE}, "k")
+    assert code == "Anotei a encomenda. Sem rastreador configurado, só guardo na lista."
 
 
 async def test_list_nothing(service: ParcelService) -> None:

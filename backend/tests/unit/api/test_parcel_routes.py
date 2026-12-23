@@ -13,8 +13,9 @@ from app.api import deps
 from app.api.errors import install_error_handlers
 from app.api.parcels import router
 from app.application.parcels import ParcelService
+from app.domain.exceptions import UnsafeUrlError
 from app.domain.parcels import Attribution, ParcelStatus as S, Sighting
-from app.ports.parcels import ParcelSourcePort
+from app.ports.parcels import ParcelLinkPort, ParcelSourcePort
 from tests.fakes.logger import RecordingLogger
 from tests.fakes.world import TOKEN, make_settings
 
@@ -136,3 +137,27 @@ def test_an_unreadable_file_is_500(env: Env) -> None:
     assert env.api.get(P, headers=AUTH).status_code == 500
     assert env.api.post(P, headers=AUTH, json={"value": CODE}).status_code == 500
     assert env.file.read_text(encoding="utf-8") == "{"
+
+
+class Pages(ParcelLinkPort):
+    name = "link"
+
+    async def fetch(self, parcels: Sequence[Parcel], now: datetime) -> Sequence[Sighting]:
+        return []
+
+    async def probe(self, url: str) -> str:
+        if "privado" in url:
+            raise UnsafeUrlError("x")
+        return "essa página pede login"
+
+
+def test_a_link_is_refused_or_listed_with_a_note(tmp_path: Path) -> None:
+    env = Env(tmp_path, Pages())
+    refused = env.api.post(P, headers=AUTH, json={"value": "https://privado.test/"})
+    assert (refused.status_code, refused.json()["detail"]) == (
+        422,
+        "não abro esse link: ele não leva a uma página pública",
+    )
+    made = env.api.post(P, headers=AUTH, json={"value": "https://loja.test/"})
+    assert (made.status_code, made.json()["note"]) == (200, "essa página pede login")
+    assert len(env.api.get(P, headers=AUTH).json()["items"]) == 1

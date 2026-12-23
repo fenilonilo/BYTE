@@ -190,11 +190,20 @@ leite". As listas são as do Google Tasks: edite também pelo celular. Painel: s
 
 - "Rastreia AB123456789BR, é o fone" (ou um link https) põe na lista; "cadê minhas encomendas?"
   diz as cinco mais perto de chegar, sem falar código nem link. Por enquanto a lista só entra à
-  mão; nenhuma página ou e-mail é lido ainda.
+  mão; nenhum e-mail é lido ainda.
+- Link público de rastreio: o Byte lê a página ao adicionar e depois a cada 3 h, e um modelo diz
+  em que pé está. Funciona com página pública que já vem escrita. Não funciona com página que pede
+  login, nem com página montada por scripts (vem quase vazia): o Byte avisa na hora e só guarda na
+  lista. Só abre https com nome de domínio público; endereço da rede de casa, da tailnet ou IP é
+  recusado.
+- O que sai de casa com um link: o site recebe o pedido (sem cookies nem nada que identifique o
+  Byte, além do IP de casa); o texto da página (até 4.000 caracteres) vai para o provedor do modelo
+  de chat, só quando o texto muda, no máximo 20 vezes por dia somando todos os links. Só os 10
+  primeiros links não entregues são acompanhados. Depois de 5 falhas seguidas, o link passa a ser
+  tentado uma vez por dia; o diagnóstico conta os que não dão para ler.
 - Rastreio por código (PacoteVício), uma vez: crie a conta grátis em pacotevicio.dev, ponha a
   chave na variável `BYTE_PACOTEVICIO_KEY` da configuração do servidor e reinicie o Byte. Sem a
-  chave o código só fica na lista, e links continuam só na lista. Sai da casa apenas o código de
-  rastreio; o CPF nunca é enviado, então quando a transportadora (J&T) exige CPF o Byte anota e
+  chave o código só fica na lista. Para o PacoteVício sai apenas o código de rastreio; o CPF nunca é enviado, então quando a transportadora (J&T) exige CPF o Byte anota e
   você acompanha pelo site.
 - Limites: código novo é consultado em até meia hora; depois a cada 6 h (2 h quando saiu para
   entrega, menos quando aguarda retirada; 12 h se não encontrado, desistindo em 10 dias); no máximo 8 por vez, 30 por dia e 950

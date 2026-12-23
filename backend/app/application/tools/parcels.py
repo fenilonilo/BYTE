@@ -34,13 +34,17 @@ class TrackParcel(Tool):
         parcel = await self._parcels.track(str_arg(args, "value"), opt_str(args, "label") or "")
         named = name(parcel)
         said = f"Anotei {named}." if named.startswith('"') else f"Anotei a {named}."
-        if not self._parcels.followed:
-            return f"{said} Sem rastreador configurado, só guardo na lista."
         if not parcel.code:
-            return f"{said} Ainda não acompanho link, só guardo na lista."
+            if not self._parcels.watches_links:
+                return f"{said} Não consigo acompanhar link agora, só guardo na lista."
+            if parcel.note:
+                return f"Anotei, mas {parcel.note}; só guardo na lista."
+        elif not self._parcels.followed:
+            return f"{said} Sem rastreador configurado, só guardo na lista."
         if parcel.sources - {MANUAL}:
             return f"{said} Aviso quando mudar."
-        return f"{said} Consulto o rastreio em até meia hora e aviso quando mudar."
+        what = "o rastreio" if parcel.code else "a página"
+        return f"{said} Consulto {what} em até meia hora e aviso quando mudar."
 
 
 class ListParcels(Tool):

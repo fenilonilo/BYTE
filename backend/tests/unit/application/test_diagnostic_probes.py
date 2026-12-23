@@ -158,3 +158,17 @@ async def test_parcel_tracker(state: QuotaState, expected: tuple[str, str]) -> N
     assert await probes.parcel_tracker(read, lambda: datetime(2026, 12, 23, tzinfo=UTC))() == (
         expected
     )
+
+
+@pytest.mark.parametrize(
+    ("count", "expected"),
+    [
+        (0, ("ok", "todos os links são lidos")),
+        (2, ("degraded", "2 link(s) que não consigo ler")),
+    ],
+)
+async def test_parcel_links(count: int, expected: tuple[str, str]) -> None:
+    async def unreadable() -> int:
+        return count
+
+    assert await probes.parcel_links(unreadable)() == expected

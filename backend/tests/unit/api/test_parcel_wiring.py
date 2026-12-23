@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 import pytest
+from pydantic import SecretStr
 
 from app.adapters.memory.unavailable import UnavailableHolidays, UnavailableWeather
 from app.api import deps
@@ -39,20 +40,39 @@ async def test_the_tools_briefing_and_anything_see_the_same_list() -> None:
     assert line in await deps.get_anything().compose()
 
 
-async def test_without_a_key_there_is_no_source(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_without_a_key_or_a_model_there_is_no_source(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BYTE_PACOTEVICIO_KEY", "")
     monkeypatch.setattr(deps.get_settings(), "pacotevicio_key", None)
+    monkeypatch.setattr(deps.get_settings(), "openai_api_key", None)
+    monkeypatch.setattr(deps.get_settings(), "chat_provider", "openai")
     assert deps.get_parcel_sources() == ()
     assert deps.get_parcels().attribution is None
     checks = (await deps.get_diagnostics().run()).checks
-    assert next(c for c in checks if c.key == "parcels.tracker").status == "off"
+    for key in ("parcels.tracker", "parcels.links"):
+        assert next(c for c in checks if c.key == key).status == "off"
 
 
 async def test_with_a_key_the_tracker_is_the_source(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BYTE_PACOTEVICIO_KEY", "pv_test")
     service = deps.get_parcels()
-    assert [s.name for s in service.sources()] == ["pacotevicio"]
+    assert [s.name for s in service.sources()] == ["pacotevicio", "link"]
     assert service.attribution is not None
     checks = (await deps.get_diagnostics().run()).checks
     row = next(c for c in checks if c.key == "parcels.tracker")
     assert (row.status, row.reason) == ("ok", "0 consultas em 30 dias")
+
+
+async def test_with_a_model_links_are_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(deps.get_settings(), "pacotevicio_key", None)
+    assert [s.name for s in deps.get_parcels().sources()] == ["link"]
+    checks = (await deps.get_diagnostics().run()).checks
+    row = next(c for c in checks if c.key == "parcels.links")
+    assert (row.status, row.reason) == ("ok", "todos os links são lidos")
+
+
+def test_the_page_reader_has_no_web_search(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(deps.get_settings(), "chat_provider", "gemini")
+    monkeypatch.setattr(deps.get_settings(), "gemini_api_key", SecretStr("g-test"))
+    source = deps.get_link_source()
+    assert source is not None
+    assert source.model is not deps.get_chat_model()

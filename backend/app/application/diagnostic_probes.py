@@ -168,6 +168,18 @@ def parcel_tracker(
     return probe
 
 
+def parcel_links(
+    unreadable: Callable[[], Awaitable[int]],
+) -> Callable[[], Awaitable[ProbeResult]]:
+    async def probe() -> ProbeResult:
+        count = await unreadable()  # reads the state, never opens a page
+        if count:
+            return "degraded", f"{count} link(s) que não consigo ler"
+        return "ok", "todos os links são lidos"
+
+    return probe
+
+
 def speech(port: SpeechPort) -> Callable[[], Awaitable[ProbeResult]]:
     async def probe() -> ProbeResult:
         if not await port.synthesize("ok"):

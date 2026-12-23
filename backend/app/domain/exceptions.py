@@ -248,6 +248,14 @@ class ParcelSourceError(DomainError):
     """A parcel source could not be read."""
 
 
+class ParcelLoginError(ParcelSourceError):
+    """A tracking page that asks to sign in."""
+
+
+class UnsafeUrlError(DomainError):
+    """A link that must not be opened. Not a ParcelSourceError: it is refused, never listed."""
+
+
 class ParcelTooSoonError(DomainError):
     """The owner asked for another refresh too soon."""
 

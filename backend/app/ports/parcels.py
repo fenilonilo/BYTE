@@ -21,6 +21,15 @@ class ParcelSourcePort(ABC):
         """What it sees now; `parcels` is what is listed. Cannot look -> ParcelSourceError."""
 
 
+class ParcelLinkPort(ParcelSourcePort):
+    """A source that reads the pages the owner links to."""
+
+    @abstractmethod
+    async def probe(self, url: str) -> str:
+        """One reading, when the link is added: "" when readable, else why not, in pt-BR.
+        A link that must not be opened -> UnsafeUrlError."""
+
+
 class ParcelStorePort(ABC):
     """The one list, in the order the parcels were first stored."""
 

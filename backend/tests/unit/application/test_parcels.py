@@ -20,16 +20,23 @@ from app.domain.exceptions import (
     ParcelSourceError,
     ParcelTooSoonError,
     ToolArgumentError,
+    UnsafeUrlError,
 )
 from app.domain.notices import NoticeClass, notice_class
-from app.domain.parcels import MANUAL, Parcel, ParcelStatus as S, Sighting
+from app.domain.parcels import (
+    MANUAL,
+    UNREADABLE_PAGE,
+    Parcel,
+    ParcelStatus as S,
+    Sighting,
+)
 from app.domain.reminders import PARCEL_KIND
-from app.ports.parcels import ParcelSourcePort
+from app.ports.parcels import ParcelLinkPort, ParcelSourcePort
 from tests.fakes.logger import RecordingLogger
 from tests.fakes.push import RecordingPush
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Awaitable, Callable, Sequence
     from pathlib import Path
 
 pytestmark = pytest.mark.unit
@@ -66,7 +73,7 @@ class Counting(InMemoryParcelStore):
 
 
 class Kit:
-    def __init__(self, tmp_path: Path, *sources: Source, **kwargs: object) -> None:
+    def __init__(self, tmp_path: Path, *sources: ParcelSourcePort, **kwargs: object) -> None:
         self.now = NOW
         self.store = Counting()
         self.reminders = JsonReminderStore(tmp_path / "reminders.json")
@@ -437,3 +444,89 @@ async def test_away_the_phone_gets_it_and_menos_disso_still_reaches(tmp_path: Pa
     await hub.tick(NOW)
     assert await kit.reminders.all() == ()
     assert await desk.last_kind() == PARCEL_KIND
+
+
+LINK = "https://loja.test/r/1"
+
+
+class Links(ParcelLinkPort):
+    name = "link"
+
+    def __init__(self, answer: str | Exception = "") -> None:
+        self.answer = answer
+        self.hang = False
+        self.probed: list[str] = []
+        self.during: Callable[[], Awaitable[object]] | None = None
+
+    async def fetch(self, parcels: Sequence[Parcel], now: datetime) -> Sequence[Sighting]:
+        return ()
+
+    async def probe(self, url: str) -> str:
+        self.probed.append(url)
+        if self.during:
+            await self.during()
+        if self.hang:
+            await asyncio.sleep(60)
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+async def test_a_link_is_read_once_when_added(tmp_path: Path) -> None:
+    links = Links()
+    kit = Kit(tmp_path, links)
+    added = await kit.service.track(LINK)
+    assert (links.probed, added.note) == ([LINK], "")
+    await kit.service.track(CODE)
+    assert links.probed == [LINK]
+
+
+async def test_a_link_that_must_not_be_opened_is_refused(tmp_path: Path) -> None:
+    kit = Kit(tmp_path, Links(UnsafeUrlError("10.0.0.1 is private")))
+    with pytest.raises(ToolArgumentError) as caught:
+        await kit.service.track(LINK)
+    assert str(caught.value) == "não abro esse link: ele não leva a uma página pública"
+    assert await kit.store.all() == ()
+
+
+async def test_a_page_that_cannot_be_read_is_listed_with_a_note_not_kept(tmp_path: Path) -> None:
+    kit = Kit(tmp_path, Links(UNREADABLE_PAGE))
+    assert (await kit.service.track(LINK)).note == UNREADABLE_PAGE
+    assert (await kit.only()).note == ""
+
+
+@pytest.mark.parametrize("failure", ["hang", "bug"])
+async def test_the_reading_at_add_time_is_bounded_and_guarded(tmp_path: Path, failure: str) -> None:
+    links = Links(RuntimeError(LINK) if failure == "bug" else "")
+    links.hang = failure == "hang"
+    kit = Kit(tmp_path, links, probe_seconds=0.05)
+    async with asyncio.timeout(1):
+        assert (await kit.service.track(LINK)).note == UNREADABLE_PAGE
+    assert LINK not in repr(kit.log.events)
+
+
+async def test_the_page_is_read_outside_the_lock(tmp_path: Path) -> None:
+    links = Links()
+    kit = Kit(tmp_path, links)
+    links.during = lambda: kit.see(S.ENVIADO)
+    async with asyncio.timeout(1):
+        await kit.service.track(LINK)
+    assert len(await kit.store.all()) == 2
+
+
+async def test_a_links_news_never_creates_a_parcel(kit: Kit) -> None:
+    """Deleted while its page was being read, it must not come back."""
+    p = await kit.service.track(LINK)
+    await kit.service.forget(p.id)
+    await kit.service.record([Sighting("link", S.ENTREGUE, NOW, url=LINK)])
+    assert await kit.store.all() == ()
+    assert await kit.reminders.all() == ()
+
+
+async def test_a_page_changes_only_its_own_parcel(kit: Kit) -> None:
+    mine = await kit.service.track(LINK)
+    await kit.see(S.EM_TRANSITO)
+    await kit.service.record([Sighting("link", S.ENTREGUE, NOW, url=LINK)])
+    by_id = {p.id: p for p in await kit.store.all()}
+    assert by_id[mine.id].status is S.ENTREGUE
+    assert [p.status for i, p in by_id.items() if i != mine.id] == [S.EM_TRANSITO]
