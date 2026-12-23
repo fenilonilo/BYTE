@@ -38,6 +38,7 @@ from app.application.tools.finance import (
     PendingBills,
 )
 from app.application.tools.health import HealthAlerts, HealthExam
+from app.application.tools.holidays import Holidays
 from app.application.tools.lights import ListLights, SetLight
 from app.application.tools.lists import AddToList, CheckOff, ShowList, ShowLists
 from app.application.tools.lynus import LynusStatus, StartLynus
@@ -74,6 +75,7 @@ if TYPE_CHECKING:
     from app.application.camera_hub import CameraHub
     from app.application.camera_live import CameraLive
     from app.application.diagnostics import Diagnostics
+    from app.application.holiday_calendar import HolidayCalendar
     from app.application.lynus import Lynus
     from app.application.notice_desk import NoticeDesk
     from app.application.owner_filter import OwnerFilter
@@ -144,6 +146,7 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
     owner_filter: OwnerFilter | None = None,
     notices: NoticeDesk | None = None,
     questions: Questions | None = None,
+    holidays: tuple[HolidayCalendar, Callable[[], datetime]] | None = None,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     wall_clock: Callable[[], datetime] | None = None,
 ) -> Registry[Tool]:
@@ -174,6 +177,7 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
     `owner_filter` relays "only my voice" to the voice client; without it, no `set_owner_filter`.
     `notices` is the gate of what Byte says on its own; without it, no `quiet`.
     `questions` is what Byte asked on its own; without it, no `answer_question`.
+    `holidays` is the holiday calendar plus the clock; without it, no `holidays`.
     `sleep` waits while a camera moves (tests pass a fake).
     `wall_clock` is the owner's clock for the money tools; defaults to the reminders' clock."""
     known = known or KnownUris()
@@ -261,6 +265,8 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
         tools += (Quiet(notices),)
     if questions is not None:
         tools += (AnswerQuestion(questions),)
+    if holidays is not None:
+        tools += (Holidays(*holidays),)
     if owner_filter is not None:
         tools += (SetOwnerFilter(owner_filter),)
     if weekly is not None:

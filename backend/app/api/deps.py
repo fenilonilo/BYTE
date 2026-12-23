@@ -39,6 +39,7 @@ from app.adapters.memory.in_memory_music import InMemoryMusic
 from app.adapters.memory.silent_speech import SilentSpeech
 from app.adapters.memory.unavailable import (
     UnavailableChatModel,
+    UnavailableHolidays,
     UnavailableLive,
     UnavailableWeather,
 )
@@ -59,6 +60,7 @@ from app.application.claude_bridge import ClaudeBridge
 from app.application.device_auth import DeviceAuth
 from app.application.diagnostics import CheckSpec, Diagnostics
 from app.application.document_hub import DocumentHub
+from app.application.holiday_calendar import HolidayCalendar
 from app.application.knowledge_indexer import KnowledgeIndexer
 from app.application.lynus import Lynus, LynusLimits
 from app.application.muse_hub import MuseHub
@@ -110,6 +112,7 @@ if TYPE_CHECKING:
     from app.ports.embedder import EmbedderPort
     from app.ports.expenses import ExpensesPort
     from app.ports.health import HealthPort
+    from app.ports.holidays import HolidayPort
     from app.ports.host_status import HostStatusPort
     from app.ports.knowledge import KnowledgeStorePort
     from app.ports.light import LightPort
@@ -443,6 +446,24 @@ def get_questions() -> Questions:
 
 
 @lru_cache
+def get_holiday_port() -> HolidayPort:
+
+    def build() -> HolidayPort:
+        from app.adapters.brasilapi.holidays import (  # noqa: PLC0415 - optional extra
+            BrasilApiHolidays,
+        )
+
+        return BrasilApiHolidays()
+
+    return _degrade("holidays", build, UnavailableHolidays)
+
+
+@lru_cache
+def get_holiday_calendar() -> HolidayCalendar:
+    return HolidayCalendar(get_holiday_port(), get_state(), get_wall_clock(), get_logger())
+
+
+@lru_cache
 def get_reminder_hub() -> ReminderHub:
     return ReminderHub(
         get_reminder_store(),
@@ -693,6 +714,7 @@ def get_briefing() -> Briefing:
         get_wall_clock(),
         [lambda: lists_briefing(get_lists()), _bills_section],
         owner=s.owner_name,
+        holidays=get_holiday_calendar(),
     )
 
 
@@ -706,6 +728,7 @@ def get_today() -> TodayTimeline:
         log=get_logger(),
         routine=get_notion(),
         alerts=get_block_alerts(),
+        holidays=get_holiday_calendar(),
     )
 
 
@@ -973,6 +996,13 @@ def get_diagnostics() -> Diagnostics:
             probes.weather(get_weather(), s.weather_home),
         ),
         CheckSpec(
+            "holidays",
+            "Feriados (BrasilAPI)",
+            info,
+            "extra 'weather' (aiohttp)",
+            probes.holidays(get_holiday_calendar(), clock),
+        ),
+        CheckSpec(
             "speech",
             "Voz dos lembretes (Piper)",
             core,
@@ -1081,6 +1111,7 @@ def get_tools() -> Registry[Tool]:
         owner_filter=get_owner_filter(),
         notices=get_notice_desk(),
         questions=get_questions(),
+        holidays=(get_holiday_calendar(), get_wall_clock()),
         documents=(store, get_week_data(), get_wall_clock())
         if (store := get_documents())
         else None,
@@ -1113,6 +1144,7 @@ def get_block_alert_runner() -> BlockAlerts | None:
         get_logger(),
         scenes=get_scenes(),
         runner=get_runner(),
+        holidays=get_holiday_calendar(),
     )
 
 
@@ -1124,6 +1156,7 @@ def get_action_scheduler() -> ActionScheduler:
         get_wall_clock(),
         get_logger(),
         get_reminder_store() if get_settings().actions_announce else None,
+        holidays=get_holiday_calendar(),
     )
 
 

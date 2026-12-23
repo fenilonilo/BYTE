@@ -9,10 +9,13 @@ import pytest
 from app.adapters.memory.in_memory_calendar import InMemoryCalendar
 from app.adapters.memory.in_memory_climate import InMemoryClimate
 from app.adapters.memory.in_memory_expenses import InMemoryExpenses
+from app.adapters.memory.in_memory_holidays import InMemoryHolidays
 from app.adapters.memory.in_memory_light import InMemoryLight
 from app.adapters.memory.in_memory_music import InMemoryMusic
+from app.adapters.memory.in_memory_state import InMemoryState
 from app.adapters.memory.in_memory_weather import InMemoryWeather
 from app.application.briefing import Briefing, BriefingSchedule, run_briefing
+from app.application.holiday_calendar import HolidayCalendar
 from app.application.tools.briefing import DailyBriefing
 from app.application.tools.catalog import build_tool_registry
 from app.application.tools.reminders import CancelReminder, ListReminders
@@ -212,3 +215,30 @@ async def test_loop_survives_a_failing_store() -> None:
 
     log = await run_loop(Broken(), [NOW, NOW])
     assert "briefing.failed" in log.names()
+
+
+@pytest.mark.parametrize(
+    ("day", "expected"),
+    [
+        (date(2026, 12, 4), "Hoje é feriado: Ponte."),
+        (date(2026, 12, 11), "Próximo feriado: Ponte, sexta-feira, 11 de dezembro."),
+        (date(2026, 12, 12), None),
+    ],
+)
+async def test_the_briefing_names_the_holiday(day: date, expected: str | None) -> None:
+    calendar = HolidayCalendar(InMemoryHolidays(), InMemoryState(), lambda: NOW, RecordingLogger())
+    await calendar.teach(day, "Ponte", yearly=False)
+    weather = InMemoryWeather()
+    text = await Briefing(
+        weather,
+        WeatherDisplay(weather, "Goiânia, GO"),
+        InMemoryCalendar(),
+        MemReminders(),
+        None,
+        lambda: NOW,
+        holidays=calendar,
+    ).compose()
+    if expected is None:
+        assert "feriado" not in text
+    else:
+        assert f"4 de dezembro. {expected}" in text

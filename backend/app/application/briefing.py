@@ -10,6 +10,7 @@ from app.domain.briefing import (
     date_words,
     events_line,
     greeting,
+    holiday_line,
     reminders_line,
     tasks_line,
     weather_line,
@@ -20,6 +21,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Sequence
     from datetime import datetime, time
 
+    from app.application.holiday_calendar import HolidayCalendar
     from app.application.weather_display import WeatherDisplay
     from app.ports.calendar import CalendarPort
     from app.ports.logger import LoggerPort
@@ -30,6 +32,7 @@ if TYPE_CHECKING:
 SECTION_TIMEOUT = 5.0
 POLL_SECONDS = 30.0
 VALID_FOR = timedelta(hours=2)  # a briefing nobody heard by then is stale
+HOLIDAY_AHEAD_DAYS = 7
 
 
 class Briefing:
@@ -46,6 +49,7 @@ class Briefing:
         extra: Sequence[Callable[[], Awaitable[str | None]]] = (),
         *,
         owner: str = "",
+        holidays: HolidayCalendar | None = None,
         timeout: float = SECTION_TIMEOUT,
     ) -> None:
         self._weather = weather
@@ -57,11 +61,13 @@ class Briefing:
         self._extra = tuple(extra)
         self._owner = owner
         self._timeout = timeout
+        self._holidays = holidays
 
     async def compose(self) -> str:
         now = self._clock()
         head = f"{greeting(now, self._owner)} Hoje é {date_words(now.date())}."
         sections = (
+            self._holiday_part,  # first: `cap` cuts the tail
             self._weather_part,
             self._events,
             self._reminder_part,
@@ -76,6 +82,13 @@ class Briefing:
             return await asyncio.wait_for(section(), self._timeout)
         except Exception:
             return None
+
+    async def _holiday_part(self) -> str | None:
+        if self._holidays is None:
+            return None
+        today = self._clock().date()
+        holiday = await self._holidays.on(today) or await self._holidays.next(HOLIDAY_AHEAD_DAYS)
+        return holiday_line(holiday, today) if holiday else None
 
     async def _weather_part(self) -> str | None:
         forecast = await self._weather.forecast(await self._home.home())

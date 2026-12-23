@@ -67,6 +67,11 @@ A resposta vale por 15 minutos (chat, app ou voz) e é aplicada pela tool `answe
 pergunta nova substitui a anterior.
 - **Notificações no celular** — ver `docs/jarvis/ntfy.md` (plano 08).
 
+- **Feriados** — o Byte conhece os nacionais (BrasilAPI) e os locais que você ensinar: "dia 24
+de outubro é feriado aqui, todo ano", "quais os próximos feriados?", "esquece o feriado da
+padroeira" (tool `holidays`). O briefing e a tela "Hoje" mostram o feriado, e nele os avisos de
+estudo e corrida ficam calados.
+
 ## Listas (Google Tasks)
 
 - "Adiciona leite, café e pão na lista de compras", "o que tem na lista de compras", "risca o

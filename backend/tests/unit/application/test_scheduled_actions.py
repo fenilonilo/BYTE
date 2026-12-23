@@ -11,8 +11,11 @@ from app.adapters.memory.in_memory_actions import InMemoryActions
 from app.adapters.memory.in_memory_calendar import InMemoryCalendar
 from app.adapters.memory.in_memory_climate import InMemoryClimate
 from app.adapters.memory.in_memory_expenses import InMemoryExpenses
+from app.adapters.memory.in_memory_holidays import InMemoryHolidays
 from app.adapters.memory.in_memory_light import InMemoryLight
 from app.adapters.memory.in_memory_music import InMemoryMusic
+from app.adapters.memory.in_memory_state import InMemoryState
+from app.application.holiday_calendar import HolidayCalendar
 from app.application.pending_actions import PendingActionStore
 from app.application.scheduled_actions import ActionScheduler, run_actions
 from app.application.tool_runner import ToolRunner
@@ -189,3 +192,50 @@ async def test_loop_survives_a_failing_store() -> None:
         await run_actions(scheduler, log, sleep=sleep)
     assert ticks == 2
     assert log.names().count("actions.loop_failed") == 2
+
+
+def with_holidays(env: Env, state: InMemoryState | None = None) -> HolidayCalendar:
+    calendar = HolidayCalendar(
+        InMemoryHolidays(), state or InMemoryState(), lambda: env.now, env.log
+    )
+    env.scheduler = ActionScheduler(
+        env.store, env.runner, lambda: env.now, env.log, holidays=calendar
+    )
+    return calendar
+
+
+@pytest.mark.unit
+async def test_a_skipped_day_moves_the_weekdays_action_without_running_it(env: Env) -> None:
+    calendar = with_holidays(env)
+    await calendar.skip(NOW.date())
+    await env.add("wk", repeat=Repeat.WEEKDAYS)
+    await env.add("daily", repeat=Repeat.DAILY, device="quarto")
+    await env.scheduler.tick()
+    assert not await env.on("sala")
+    assert await env.on("quarto")  # only "dias úteis" is skipped
+    moved = next(a for a in await env.store.all() if a.id == "wk")
+    assert moved.at == datetime(2026, 10, 26, 6, 50, tzinfo=SP)
+    assert "actions.skipped_holiday" in env.log.names()
+
+
+@pytest.mark.unit
+async def test_the_local_due_date_decides_not_the_day_of_the_tick(env: Env) -> None:
+    calendar = with_holidays(env)
+    await calendar.skip(NOW.date())
+    env.now = datetime(2026, 10, 24, 0, 1, tzinfo=SP)
+    due = datetime(2026, 10, 23, 23, 58, tzinfo=SP).astimezone(ZoneInfo("UTC"))
+    await env.add("late", due, repeat=Repeat.WEEKDAYS)
+    await env.scheduler.tick()
+    assert not await env.on("sala")
+
+
+@pytest.mark.unit
+async def test_an_unreadable_skip_list_lets_the_action_run(env: Env) -> None:
+    class Broken(InMemoryState):
+        async def read(self, key: str) -> dict[str, object]:
+            raise OSError("disk")
+
+    with_holidays(env, Broken())
+    await env.add("wk", repeat=Repeat.WEEKDAYS)
+    await env.scheduler.tick()
+    assert await env.on("sala")

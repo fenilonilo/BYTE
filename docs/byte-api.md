@@ -90,6 +90,15 @@ replaces it. Meanwhile chat (unless an action awaits confirmation) and new `/liv
 told what was asked, and the tool `answer_question` applies the answer. A question never goes
 inside a `held-` notice.
 
+### Holidays
+
+National holidays come from BrasilAPI (fetched once per year and cached; no key) and local ones
+are taught by voice or chat (tool `holidays`: list, teach a date once or every year, forget a
+taught one). On a holiday the Go and running block alerts and their scenes do not run. The
+briefing says "Hoje é feriado: X." or, up to 7 days ahead, "Próximo feriado: X, ...", and
+`GET /today` carries an item of kind `holiday`. `GET /diagnostics` has item `holidays`
+(`degraded` while this year's national holidays are unknown).
+
 ### Segments and tools
 
 `segment` narrows the tools Byte may use. Omit it or send `auto` for all; an unknown segment is
@@ -99,7 +108,7 @@ inside a `held-` notice.
 |---|---|
 | `home` | `set_light`, `list_lights`, `set_climate`, `list_climates`, `home_status`, `run_scene`, `save_scene`, `delete_scene`, `list_scenes`, `schedule_action`, `list_scheduled_actions`, `cancel_scheduled_action`, `setup_routine`, `server_status`, `diagnostics`, `set_owner_filter` |
 | `music` | `play_music`, `queue_music`, `control_music`, `music_state`, `search_music`, `list_playlists`, `list_music_devices` |
-| `agenda` | `list_events`, `create_event`, `update_event`, `delete_event`, `create_reminder`, `list_reminders`, `cancel_reminder`, `daily_briefing`, `weekly_report`, `today_card`, `update_card`, `routine_tasks`, `checkin_task`, `create_task`, `edit_task`, `search_routine`, `remember`, `forget`, `list_memories`, `notify_phone`, `say`, `quiet`, `answer_question` |
+| `agenda` | `list_events`, `create_event`, `update_event`, `delete_event`, `create_reminder`, `list_reminders`, `cancel_reminder`, `daily_briefing`, `weekly_report`, `today_card`, `update_card`, `routine_tasks`, `checkin_task`, `create_task`, `edit_task`, `search_routine`, `remember`, `forget`, `list_memories`, `notify_phone`, `say`, `quiet`, `answer_question`, `holidays` |
 | `finance` | `finance_summary`, `month_total`, `add_expense`, `add_income`, `pending_bills`, `pay_bill`, `card_status` |
 | `weather` | `get_weather`, `show_weather`, `where_am_i` |
 | `cameras` | `camera_snapshot`, `open_camera_live`, `close_camera_live`, `move_camera` |
@@ -182,6 +191,9 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 
 Newest first. One line per change that a client can notice.
 
+- **2026-12-23** — Holidays: new tool `holidays`, `GET /today` items of kind `holiday` (no time,
+  first in the list), the briefing names today's or the next one, block alerts stay silent on a
+  holiday, `GET /diagnostics` gains item `holidays`.
 - **2026-12-23** — Byte may ask: a `/ws/notifications` reminder can carry `"ask": true`, and the
   new tool `answer_question` applies the answer for 15 minutes.
 - **2026-12-23** — A `held-` notice now reaches the phone when any of its parts may, so a

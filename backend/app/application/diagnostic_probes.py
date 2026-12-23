@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from app.application.diagnostics import ProbeResult
+    from app.application.holiday_calendar import HolidayCalendar
     from app.ports.calendar import CalendarPort
     from app.ports.climate import ClimatePort
     from app.ports.document_store import DocumentStorePort
@@ -133,6 +134,18 @@ def weather(port: WeatherPort, home: str) -> Callable[[], Awaitable[ProbeResult]
     async def probe() -> ProbeResult:
         await port.forecast(await port.find_place(home))
         return OK
+
+    return probe
+
+
+def holidays(
+    calendar: HolidayCalendar, clock: Callable[[], datetime]
+) -> Callable[[], Awaitable[ProbeResult]]:
+    async def probe() -> ProbeResult:
+        # through the cache: a source that is down must not alert while the year is known
+        if await calendar.ready(clock().year):
+            return OK
+        return "degraded", "sem os feriados nacionais deste ano"
 
     return probe
 

@@ -149,6 +149,10 @@ class WeatherUnavailableError(WeatherError):
     """Raised when the weather service fails or returns something unreadable."""
 
 
+class HolidayError(DomainError):
+    """Raised when the holiday source fails or returns something unreadable."""
+
+
 class HealthError(DomainError):
     """Raised when the exam source fails or has no such exam."""
 

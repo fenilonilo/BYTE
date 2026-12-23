@@ -11,10 +11,13 @@ from app.adapters.files.json_reminder_store import JsonReminderStore
 from app.adapters.memory.in_memory_actions import InMemoryActions
 from app.adapters.memory.in_memory_calendar import InMemoryCalendar
 from app.adapters.memory.in_memory_expenses import InMemoryExpenses
+from app.adapters.memory.in_memory_holidays import InMemoryHolidays
 from app.adapters.memory.in_memory_plans import InMemoryPlans
 from app.adapters.memory.in_memory_routine import InMemoryRoutine
+from app.adapters.memory.in_memory_state import InMemoryState
 from app.api import deps
 from app.api.today import router
+from app.application.holiday_calendar import HolidayCalendar
 from app.application.today import TodayTimeline
 from app.domain.actions import Repeat, ScheduledAction
 from app.domain.exceptions import CalendarError
@@ -196,3 +199,30 @@ def test_sort_puts_untimed_first_and_keeps_ties() -> None:
         TodayItem("10:00", "task", "c"),
     )
     assert sort_items([a, b, c]) == [b, a, c]
+
+
+async def test_a_holiday_comes_first_and_has_no_time(tmp_path: Path) -> None:
+    env = Env(tmp_path)
+    calendar = HolidayCalendar(InMemoryHolidays(), InMemoryState(), clock, env.log)
+    await calendar.teach(DAY, "Padroeira", yearly=False)
+    env.expenses.add_bill(Bill("b1", "Luz", 18690, DAY))
+    env.timeline = TodayTimeline(
+        env.calendar,
+        env.reminders,
+        env.actions,
+        env.expenses,
+        clock=clock,
+        log=env.log,
+        routine=env.routine,
+        holidays=calendar,
+    )
+    items = env.client.get(f"{P}/today", headers=AUTH).json()["items"]
+    assert items[0] == {
+        "time": None,
+        "kind": "holiday",
+        "title": "Padroeira",
+        "detail": None,
+        "status": None,
+        "id": None,
+    }
+    assert "bill" in [i["kind"] for i in items]

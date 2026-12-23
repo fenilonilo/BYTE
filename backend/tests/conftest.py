@@ -8,6 +8,7 @@ from app.api import deps
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from pathlib import Path
 
 _CACHED = (
     deps.get_settings,
@@ -54,7 +55,16 @@ _CACHED = (
     deps.get_presence,
     deps.get_notice_desk,
     deps.get_questions,
+    deps.get_holiday_port,
+    deps.get_holiday_calendar,
 )
+
+
+@pytest.fixture(autouse=True)
+def no_brasilapi(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The briefing and Hoje ask for holidays: never the real vendor, never the repo's state."""
+    monkeypatch.setattr("app.adapters.brasilapi.holidays.URL", "http://127.0.0.1:9/{year}")
+    monkeypatch.setenv("BYTE_STATE_DIR", str(tmp_path / "state"))
 
 
 @pytest.fixture(autouse=True)

@@ -5,9 +5,12 @@ from datetime import datetime, time
 
 import pytest
 
+from app.adapters.memory.in_memory_holidays import InMemoryHolidays
 from app.adapters.memory.in_memory_plans import InMemoryPlans
 from app.adapters.memory.in_memory_scenes import InMemoryScenes
+from app.adapters.memory.in_memory_state import InMemoryState
 from app.application.block_alerts import BlockAlerts, run_block_alerts
+from app.application.holiday_calendar import HolidayCalendar
 from app.application.tool_runner import ToolRunner
 from app.domain.exceptions import PlanError, ReminderNotFoundError
 from app.domain.plans import BlockAlert
@@ -168,3 +171,24 @@ async def test_loop_survives_a_failing_tick() -> None:
     with pytest.raises(asyncio.CancelledError):
         await run_block_alerts(boom, log, sleep=sleep)
     assert log.names() == ["block_alerts.loop_failed"] * 2
+
+
+async def test_a_holiday_silences_the_alert_and_the_scene() -> None:
+    log, store, runner, scenes = RecordingLogger(), Store(), Runner(), InMemoryScenes()
+    await scenes.put(Scene("estudo", (SceneStep("show_weather", {}),)))
+    calendar = HolidayCalendar(InMemoryHolidays(), InMemoryState(), lambda: TUESDAY, log)
+    await calendar.teach(TUESDAY.date(), "Padroeira", yearly=False)
+    plans = InMemoryPlans({"go": GO})
+    alerts = BlockAlerts(
+        ALERTS,
+        plans,
+        store,
+        lambda: TUESDAY,
+        log,
+        scenes=scenes,
+        runner=runner,
+        holidays=calendar,
+    )
+    await alerts.tick()
+    assert not store.items
+    assert runner.calls == []

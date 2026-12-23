@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Sequence
     from datetime import date, datetime
 
+    from app.application.holiday_calendar import HolidayCalendar
     from app.domain.plans import BlockAlert
     from app.ports.actions import ActionStorePort
     from app.ports.calendar import CalendarPort
@@ -47,6 +48,7 @@ class TodayTimeline:
         log: LoggerPort,
         routine: RoutineSourcePort | None = None,
         alerts: Sequence[BlockAlert] = (),
+        holidays: HolidayCalendar | None = None,
     ) -> None:
         self._calendar = calendar
         self._reminders = reminders
@@ -56,11 +58,15 @@ class TodayTimeline:
         self._log = log
         self._routine = routine
         self._alerts = alerts
+        self._holidays = holidays
 
     async def read(self) -> Today:
         now = self._clock()
         day = now.date()
-        sources: dict[str, Awaitable[list[TodayItem]]] = {
+        sources: dict[str, Awaitable[list[TodayItem]]] = {}
+        if self._holidays is not None:  # first source: it heads the untimed items
+            sources["holidays"] = self._holiday(day, self._holidays)
+        sources |= {
             "calendar": self._events(day, now),
             "reminders": self._owned_reminders(day, now),
             "actions": self._due_actions(day, now),
@@ -83,6 +89,10 @@ class TodayTimeline:
             else:
                 items.extend(result)
         return Today(day, sort_items(items), unavailable)
+
+    async def _holiday(self, day: date, holidays: HolidayCalendar) -> list[TodayItem]:
+        holiday = await holidays.on(day)
+        return [TodayItem(None, "holiday", holiday.name)] if holiday else []
 
     async def _events(self, day: date, now: datetime) -> list[TodayItem]:
         return [
