@@ -315,6 +315,17 @@ class MemoriesSchema(BaseModel):
     memories: list[MemorySchema]
 
 
+class DiaryEntrySchema(_View):
+    id: str
+    at: dt.datetime
+    text: str
+    summary: str
+
+
+class DiarySchema(BaseModel):
+    entries: list[DiaryEntrySchema]
+
+
 class ScenesSchema(BaseModel):
     scenes: list[str]
 

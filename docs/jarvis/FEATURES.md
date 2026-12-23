@@ -56,6 +56,17 @@ do foco" encerra antes, sem a frase final, e o que ficou guardado sai em seguida
 (animado, normal, sonolento, preocupado, orgulhoso), até quando vai o foco e atenção (ainda
 vazia). O humor só aparece; não muda o que o Byte faz.
 
+## Diário
+
+"Anota no diário...", "diário: ..." ou "quero desabafar e guardar": o Byte guarda o que você
+disse e um resumo de uma linha, e responde só uma frase curta. Se ouvir tarefas, pergunta se põe
+na lista "tarefas" (só com o Google Tasks configurado); essa pergunta passa na frente de qualquer
+outra em aberto. O texto passa pelo provedor do modelo para ser entendido e fica guardado só no
+servidor: arquivos privados em `data/diary/` (um por mês), que você pode ler e apagar
+(`GET /api/v1/diary`, `DELETE /api/v1/diary/{id}`). O histórico da conversa, também no servidor,
+guarda a mensagem como qualquer outra. O relatório semanal fala os três últimos resumos da semana
+(e, como todo relatório não ouvido, pode ir para o celular).
+
 ## Memória
 
 - "Lembra que eu prefiro o ar em 23" → guardado em `data/memory.json` e colocado em todo prompt

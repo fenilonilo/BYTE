@@ -7,13 +7,15 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.adapters.memory.in_memory_diary import InMemoryDiary
 from app.adapters.memory.in_memory_expenses import InMemoryExpenses
 from app.adapters.memory.in_memory_routine import InMemoryRoutine
 from app.api import deps
 from app.api.control import router
 from app.application.tools.weekly_report import WeeklyReportTool
 from app.application.weekly_report import WeeklyReport, run_weekly_report
-from app.domain.exceptions import ConfigError, RoutineSourceError
+from app.domain.diary import DiaryEntry
+from app.domain.exceptions import ConfigError, DiaryError, RoutineSourceError
 from app.domain.routine import RoutineTask
 from app.domain.weekly import (
     WeeklySchedule,
@@ -116,6 +118,39 @@ async def test_compose_survives_failing_and_slow_sections() -> None:
     slow = await WeeklyReport(Slow(), await money(), clock, timeout=0.01).compose()
     assert "Gastos" in slow
     assert await WeeklyReport(None, InMemoryExpenses(), clock).compose() == "Resumo da semana."
+
+
+async def diary(*entries: tuple[int, str]) -> InMemoryDiary:
+    store = InMemoryDiary()
+    for n, (days_ago, summary) in enumerate(entries):
+        await store.add(DiaryEntry(str(n), SUNDAY - timedelta(days=days_ago), "t", summary))
+    return store
+
+
+async def test_diary_lists_the_last_three_summaries_of_the_week() -> None:
+    store = await diary(
+        (7, "semana passada"), (6, "um."), (4, "dois"), (2, "três "), (0, "quatro.")
+    )
+    text = await WeeklyReport(None, InMemoryExpenses(), clock, diary=store).compose()
+    assert text == "Resumo da semana. No diário: dois; três; quatro."
+
+
+async def test_full_diary_summaries_do_not_push_the_other_sections_out() -> None:
+    store = await diary((2, "a" * 120), (1, "b" * 120), (0, "c" * 120))
+    tasks = [*week(), task(date(2026, 12, 7), "Planejada", "Go", "Treino")]
+    text = await WeeklyReport(InMemoryRoutine(tasks), await money(), clock, diary=store).compose()
+    assert "Segunda começa com: Treino." in text
+    assert len(text) <= 600
+
+
+async def test_an_unreadable_diary_costs_only_its_line() -> None:
+    class Bad(InMemoryDiary):
+        async def list(self, since: datetime) -> tuple[DiaryEntry, ...]:
+            raise DiaryError("x")
+
+    text = await WeeklyReport(None, await money(), clock, diary=Bad()).compose()
+    assert "Gastos" in text
+    assert "diário" not in text
 
 
 async def test_tool_returns_the_text() -> None:

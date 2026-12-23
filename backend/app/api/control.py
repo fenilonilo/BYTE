@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-import datetime as dt  # noqa: TC003 - FastAPI reads the query annotation at runtime
+import datetime as dt
 import json
 from collections.abc import Awaitable, Callable  # noqa: TC003 - FastAPI resolves the annotation
 from typing import TYPE_CHECKING, Annotated
@@ -23,6 +23,7 @@ from app.api.deps import (
     get_briefing,
     get_calendar,
     get_climate,
+    get_diary,
     get_expenses,
     get_health,
     get_host_status,
@@ -57,6 +58,7 @@ from app.api.schemas import (
     ClimatesSchema,
     ColorSchema,
     ConfirmSchema,
+    DiarySchema,
     EventCreateSchema,
     EventsSchema,
     ExamAlertSchema,
@@ -112,6 +114,7 @@ from app.application.weekly_report import WeeklyReport  # noqa: TC001
 from app.config import Settings  # noqa: TC001
 from app.domain.climate import ClimateMode, FanSpeed
 from app.domain.exceptions import (
+    DiaryNotFoundError,
     DomainError,
     EventNotFoundError,
     MemoryNotFoundError,
@@ -125,6 +128,7 @@ from app.domain.tools import ToolCall
 from app.ports.actions import ActionStorePort  # noqa: TC001
 from app.ports.calendar import CalendarPort  # noqa: TC001
 from app.ports.climate import ClimatePort  # noqa: TC001
+from app.ports.diary import DiaryPort
 from app.ports.expenses import ExpensesPort
 from app.ports.health import HealthPort  # noqa: TC001
 from app.ports.host_status import HostStatusPort  # noqa: TC001
@@ -144,6 +148,7 @@ if TYPE_CHECKING:
 # One owner, one panel: all direct-control actions share one conversation, so there is one
 # pending action at a time and it can never be confirmed from chat or live.
 PANEL = "panel"
+MAX_DIARY_ENTRIES = 200
 ERROR_PREFIX = "erro: "
 INTERNAL_FAILURE = "erro: falha interna na ferramenta"
 
@@ -155,6 +160,7 @@ Pending = Annotated[PendingActionStore, Depends(get_pending)]
 Weather = Annotated[WeatherPort, Depends(get_weather)]
 Display = Annotated[WeatherDisplay, Depends(get_weather_display)]
 Screens = Annotated[StatusHub, Depends(get_status_hub)]
+Diary = Annotated[DiaryPort, Depends(get_diary)]
 
 
 async def _run(runner: ToolRunner, tool: str, args: dict[str, object]) -> str:
@@ -657,6 +663,24 @@ async def delete_memory(
         await store.remove(memory_id)
     except MemoryNotFoundError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown memory") from exc
+
+
+@router.get("/diary", response_model=DiarySchema)
+async def list_diary(
+    diary: Diary,
+    clock: Annotated[Callable[[], dt.datetime], Depends(get_wall_clock)],
+    days: Annotated[int, Query(ge=1, le=366)] = 30,
+) -> DiarySchema:
+    entries = await diary.list(clock() - dt.timedelta(days=days))
+    return DiarySchema.model_validate({"entries": entries[:MAX_DIARY_ENTRIES]})
+
+
+@router.delete("/diary/{entry_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_diary_entry(entry_id: Name, diary: Diary) -> None:
+    try:
+        await diary.remove(entry_id)
+    except DiaryNotFoundError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown diary entry") from exc
 
 
 @router.get("/scenes", response_model=ScenesSchema)

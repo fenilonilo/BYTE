@@ -33,6 +33,18 @@ def _question(qid: str, entry: Mapping[str, object]) -> Question:
     return Question(qid, str(entry["text"]), tuple(cast("list[str]", entry["options"])))
 
 
+def _entry(
+    kind: str, question: Question, data: Mapping[str, object], now: datetime
+) -> dict[str, object]:
+    return {
+        "kind": kind,
+        "text": question.text,
+        "options": list(question.options),
+        "data": dict(data),
+        "asked": now.isoformat(),
+    }
+
+
 def _alive(entry: Mapping[str, object], now: datetime) -> bool:
     delivered = entry.get("delivered")
     if isinstance(delivered, str):
@@ -43,9 +55,17 @@ def _alive(entry: Mapping[str, object], now: datetime) -> bool:
 class Questions:
     """Stored questions; only one delivered less than 15 minutes ago can be answered."""
 
-    def __init__(self, state: StatePort, clock: Callable[[], datetime]) -> None:
+    def __init__(
+        self,
+        state: StatePort,
+        clock: Callable[[], datetime],
+        *,
+        forget: Callable[[str], Awaitable[None]] | None = None,
+    ) -> None:
+        """`forget` drops the reminder that was going to say a question."""
         self._state = state
         self._clock = clock
+        self._forget = forget
         self._handlers: dict[str, Handler] = {}
         self._lock = asyncio.Lock()
         # apart from the state lock: a handler may ask, and a delivery must not wait for it
@@ -57,14 +77,24 @@ class Questions:
 
     async def ask(self, kind: str, question: Question, data: Mapping[str, object]) -> None:
         """Call before storing the reminder that says it: its ack must find the question."""
-        entry: dict[str, object] = {
-            "kind": kind,
-            "text": question.text,
-            "options": list(question.options),
-            "data": dict(data),
-            "asked": self._clock().isoformat(),
-        }
+        entry = _entry(kind, question, data, self._clock())
         await self._change(lambda items: items.update({question.id: entry}))
+
+    async def ask_now(self, kind: str, question: Question, data: Mapping[str, object]) -> None:
+        """A question said in the conversation itself: heard already, and the only one open."""
+        now = self._clock()
+        entry = _entry(kind, question, data, now) | {"delivered": now.isoformat()}
+        replaced: list[str] = []
+
+        def only(items: dict[str, dict[str, object]]) -> None:
+            replaced.extend(i for i in items if i != question.id)
+            items.clear()
+            items[question.id] = entry
+
+        await self._change(only)
+        if self._forget is not None:
+            for reminder_id in replaced:  # nobody may hear a question that no longer exists
+                await self._forget(reminder_id)
 
     async def delivered(self, reminder_id: str) -> None:
         """Start the 15 minutes; an id that asked nothing is ignored."""

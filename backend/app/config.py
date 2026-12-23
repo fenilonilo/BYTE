@@ -108,6 +108,7 @@ class Settings(BaseSettings):
     scenes_path: str = "data/scenes.json"  # named device presets, read on every call
     persona_path: str = "data/persona.md"  # the owner's taste in tone, put in every prompt
     state_dir: str = "data/state"  # small values that survive a restart, one JSON file each
+    diary_dir: str = "data/diary"  # the owner's diary, one private JSON file per month
     # Byte holds what it would say on its own in this local window ("22:00-07:00"); empty: never.
     quiet_hours: str = ""
     routine_path: str = "data/rotina.md"  # the owner's routine, Markdown, in the vector index

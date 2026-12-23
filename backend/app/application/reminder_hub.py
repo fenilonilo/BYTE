@@ -111,7 +111,7 @@ class ReminderHub:
                 key=lambda r: (r.ask, notice_class(r) is not NoticeClass.OWNER),
             ):
                 if reminder.is_expired(now):
-                    await self._forget(reminder.id)
+                    await self.forget(reminder.id)
                 elif reminder.is_due(now) and await self._stored(reminder):
                     await self._fire(reminder, ctx, now)
 
@@ -145,14 +145,14 @@ class ReminderHub:
                 continue
             if reminder.is_expired(now):  # sent but never acked is not delivered
                 await self._ask(desk.missed(reminder), None)
-                await self._forget(reminder.id)
+                await self.forget(reminder.id)
             elif (
                 reminder.id not in self._sent
                 and reminder.is_due(now)
                 and await self._ask(desk.silenced(reminder), False)
                 and await self._miss(desk, reminder)
             ):
-                await self._forget(reminder.id)
+                await self.forget(reminder.id)
 
     async def _miss(self, desk: NoticeDesk, reminder: Reminder) -> bool:
         async def record() -> bool:
@@ -191,7 +191,7 @@ class ReminderHub:
             if reminder.text.rstrip(" .") not in one.text:  # cut off by the spoken limit
                 await self._ask(desk.missed(reminder), None)
             await self._ask(desk.delivered(reminder), None)
-            await self._forget(reminder.id)
+            await self.forget(reminder.id)
         self._released += spontaneous
         self._log.info("notices.merged", reminder_id=one.id, count=len(batch))
 
@@ -280,7 +280,7 @@ class ReminderHub:
             self._warned.add(reminder_id)
         if self._asked is not None and reminder_id.startswith(AUTO_PREFIX):
             await self._ask(self._asked(reminder_id), None)
-        await self._forget(reminder_id)
+        await self.forget(reminder_id)
 
     async def _to_phone(
         self, phone: PushPort, reminder: Reminder, now: datetime, path: Route
@@ -319,7 +319,7 @@ class ReminderHub:
         self._warned &= fresh.keys()
         stored = {r.id for r in await self._store.all() if r.is_calendar}
         for stale in stored - fresh.keys():
-            await self._forget(stale)
+            await self.forget(stale)
         for wid in fresh.keys() - stored - self._warned:
             await self._store.put(fresh[wid])
 
@@ -331,7 +331,8 @@ class ReminderHub:
             self._log.warning("reminders.speech_failed", error=type(exc.__cause__).__name__)
             return b""
 
-    async def _forget(self, reminder_id: str) -> None:
+    async def forget(self, reminder_id: str) -> None:
+        """It will never be said: out of the store and of what the desk holds."""
         self._sent.discard(reminder_id)
         if reminder_id not in self._uncopied:
             self._phone_retry.pop(reminder_id, None)

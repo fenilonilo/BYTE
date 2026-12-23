@@ -234,3 +234,11 @@ class MuseError(DomainError):
 
 class NothingToConfirmError(DomainError):
     """Raised instead of asking when there is nothing to do; its message is the answer."""
+
+
+class DiaryError(DomainError):
+    """The diary could not be read or written."""
+
+
+class DiaryNotFoundError(DiaryError):
+    """Raised when a diary entry id does not exist."""

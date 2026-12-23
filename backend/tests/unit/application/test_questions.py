@@ -7,11 +7,18 @@ from typing import TYPE_CHECKING
 import pytest
 
 from app.adapters.files.json_state import JsonState
-from app.api.deps import get_questions, get_reminder_hub, get_runner
+from app.api.deps import (
+    get_notice_desk,
+    get_questions,
+    get_reminder_hub,
+    get_reminder_store,
+    get_runner,
+)
 from app.application.prompts import stored_question_line
 from app.application.questions import NO_QUESTION, Question, Questions
 from app.application.tools.questions import AnswerQuestion
 from app.domain.exceptions import StateError, ToolArgumentError
+from app.domain.reminders import Reminder, ReminderKind
 from tests.fakes.live import LiveWorld, eventually
 from tests.fakes.logger import RecordingLogger
 from tests.fakes.world import TOKEN, World as ChatWorld, text_turn
@@ -241,3 +248,41 @@ def test_the_app_wires_the_hub_and_the_tool_to_one_store(monkeypatch: pytest.Mon
     hub = get_reminder_hub()
     assert hub._asked == get_questions().delivered  # pyright: ignore[reportPrivateUsage]
     assert "answer_question" in [t.name for t in get_runner().specs("agenda")]
+
+
+@pytest.mark.unit
+async def test_a_question_asked_in_conversation_drops_the_others_and_their_reminders(
+    w: World,
+) -> None:
+    dropped: list[str] = []
+
+    async def forget(reminder_id: str) -> None:
+        dropped.append(reminder_id)
+
+    w.questions = Questions(w.state, lambda: w.now, forget=forget)
+    w.questions.register("study", w.handle)
+    w.questions.register("bill", w.handle)
+    await w.deliver(STUDY)
+    await w.questions.ask("study", Question("auto-held-1", "Outra?", ("sim",)), {})
+    await w.questions.ask_now("bill", BILL, {"id": 9})
+    assert await w.questions.pending() == BILL
+    assert sorted(dropped) == ["auto-held-1", STUDY.id]
+    await w.questions.ask_now("bill", BILL, {"id": 9})  # a repeat must not drop its own
+    assert len(dropped) == 2
+    assert await w.questions.answer("paguei") == "Anotado."
+    assert w.answered == [({"id": 9}, "paguei")]
+
+
+@pytest.mark.unit
+async def test_the_app_drops_the_stored_reminder_and_its_held_mark(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("BYTE_API_TOKEN", TOKEN)
+    monkeypatch.setenv("BYTE_REMINDERS_PATH", str(tmp_path / "reminders.json"))
+    store, desk, questions = get_reminder_store(), get_notice_desk(), get_questions()
+    await questions.ask("study", STUDY, {})
+    await store.put(Reminder(STUDY.id, STUDY.text, NOW, ReminderKind.REMINDER, ask=True))
+    await desk.hold(STUDY.id)
+    await questions.ask_now("bill", BILL, {})
+    assert await store.all() == ()
+    assert await desk.held() == frozenset()

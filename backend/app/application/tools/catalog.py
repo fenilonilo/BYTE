@@ -28,6 +28,7 @@ from app.application.tools.cameras import (
 )
 from app.application.tools.climate import ListClimates, SetClimate
 from app.application.tools.diagnostics import DiagnosticsTool
+from app.application.tools.diary import WriteDiary
 from app.application.tools.documents import CreateDocument
 from app.application.tools.finance import (
     AddExpense,
@@ -93,6 +94,7 @@ if TYPE_CHECKING:
     from app.ports.actions import ActionStorePort
     from app.ports.calendar import CalendarPort
     from app.ports.climate import ClimatePort
+    from app.ports.diary import DiaryPort
     from app.ports.document_store import DocumentStorePort
     from app.ports.embedder import EmbedderPort
     from app.ports.expenses import ExpensesPort
@@ -153,6 +155,7 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
     holidays: tuple[HolidayCalendar, Callable[[], datetime]] | None = None,
     anything: AnythingToKnow | None = None,
     focus: Focus | None = None,
+    diary: tuple[DiaryPort, Callable[[], datetime], TaskListsPort | None] | None = None,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     wall_clock: Callable[[], datetime] | None = None,
 ) -> Registry[Tool]:
@@ -186,6 +189,8 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
     `holidays` is the holiday calendar plus the clock; without it, no `holidays`.
     `anything` is what the owner should know now; without it, no `anything_to_know`.
     `focus` is focus mode (it runs the scene "foco" when `scenes` has one); without it, no `focus`.
+    `diary` is the store, the clock and the lists that keep for good (None: tasks are not
+    offered); without it, no `write_diary`.
     `sleep` waits while a camera moves (tests pass a fake).
     `wall_clock` is the owner's clock for the money tools; defaults to the reminders' clock."""
     known = known or KnownUris()
@@ -269,6 +274,9 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
         tools += (DailyBriefing(briefing),)
     if focus is not None:
         tools += (SetFocus(focus, focus_scene),)
+    if diary is not None:
+        store, clock, todo = diary
+        tools += (WriteDiary(store, clock, questions=questions, lists=todo),)
     if anything is not None:
         tools += (AnythingToKnowTool(anything),)
     if documents is not None:

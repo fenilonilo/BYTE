@@ -19,6 +19,7 @@ from app.adapters.files.file_plans import FILES as PLAN_FILES, FilePlans
 from app.adapters.files.json_actions import JsonActionStore
 from app.adapters.files.json_conversation_store import JsonConversationStore
 from app.adapters.files.json_device_grants import JsonDeviceGrantStore
+from app.adapters.files.json_diary import JsonDiary
 from app.adapters.files.json_host_status import JsonHostStatus
 from app.adapters.files.json_memory_store import JsonMemoryStore
 from app.adapters.files.json_reminder_store import JsonReminderStore
@@ -131,6 +132,7 @@ if TYPE_CHECKING:
     from app.ports.chat_model import ChatModelPort
     from app.ports.climate import ClimatePort
     from app.ports.conversation_store import ConversationStorePort
+    from app.ports.diary import DiaryPort
     from app.ports.document_store import DocumentStorePort
     from app.ports.embedder import EmbedderPort
     from app.ports.expenses import ExpensesPort
@@ -362,6 +364,11 @@ def get_memory_store() -> MemoryStorePort:
 
 
 @lru_cache
+def get_diary() -> DiaryPort:
+    return JsonDiary(Path(get_settings().diary_dir))
+
+
+@lru_cache
 def get_scenes() -> ScenesPort:
     return JsonScenes(Path(get_settings().scenes_path))
 
@@ -501,7 +508,10 @@ def get_habit_log() -> HabitLog:
 
 @lru_cache
 def get_questions() -> Questions:
-    return Questions(get_state(), get_wall_clock())
+    # the hub is built on first use: it needs these questions
+    return Questions(
+        get_state(), get_wall_clock(), forget=lambda rid: get_reminder_hub().forget(rid)
+    )
 
 
 @lru_cache
@@ -865,7 +875,7 @@ def get_camera_live() -> CameraLive | None:
 
 @lru_cache
 def get_weekly_report() -> WeeklyReport:
-    return WeeklyReport(get_notion(), get_expenses(), get_wall_clock())
+    return WeeklyReport(get_notion(), get_expenses(), get_wall_clock(), diary=get_diary())
 
 
 def get_weekly_schedule() -> WeeklySchedule | None:
@@ -1202,6 +1212,12 @@ def get_tools() -> Registry[Tool]:
         holidays=(get_holiday_calendar(), get_wall_clock()),
         anything=get_anything(),
         focus=get_focus(),
+        diary=(
+            get_diary(),
+            get_wall_clock(),
+            # the in-memory stand-in forgets on restart: a task must not be left there
+            None if isinstance(lists := get_lists(), InMemoryLists) else lists,
+        ),
         documents=(store, get_week_data(), get_wall_clock())
         if (store := get_documents())
         else None,

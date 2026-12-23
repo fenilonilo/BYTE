@@ -49,6 +49,7 @@ routes. Never send raw device or spreadsheet ids; an unknown name is `422`.
 | `POST /cameras/{name}/stop` | Stops the move; `204`. Send it on release, pointer leave and blur. |
 | `POST /cameras/{name}/snapshot` | Runs `camera_snapshot` through `ToolRunner`: `{message}`; the frame then arrives like any snapshot (`{"type":"camera"}`). `404` unknown camera. |
 | `GET /memories` | `{memories: [{id, text, created_at}]}`, newest first: the facts Byte remembers about the owner (`BYTE_MEMORY_PATH`). |
+| `GET /diary?days=30` | `{entries: [{id, at, text, summary}]}`, newest first, at most 200: the owner's diary (`days` 1 to 366, else `422`). Private: show it only behind the device's own lock. |
 | `GET /lists` | `{lists: [{title, items: [{id, title}]}]}`: every Google Tasks list with its open items (in-memory "compras" and "tarefas" without Google credentials). |
 | `POST /lists/{title}/items` | `{items: "leite, café"}` (comma or " e " separated). Adds the ones not already open; message like `compras: +leite`. Unknown list is `422`. |
 | `POST /lists/{title}/items/{id}/done` | none. Checks the item off; unknown list or item is `404`. |
@@ -103,6 +104,7 @@ All send only the fields to change (omit the rest; unknown fields are `422`).
 | `DELETE /reminders/{id}` | none. Unknown id is `422`. |
 | `DELETE /actions/{id}` | none. Cancels a scheduled action. Unknown id is `422`. |
 | `DELETE /memories/{id}` | none. Forgets one fact at once, no confirmation. `204`; unknown id is `404`. |
+| `DELETE /diary/{id}` | none. Forgets one diary entry at once, no confirmation. `204`; unknown id is `404`. |
 
 Response (`200`), shape `Action`:
 

@@ -149,7 +149,7 @@ briefing says "Hoje é feriado: X." or, up to 7 days ahead, "Próximo feriado: X
 |---|---|
 | `home` | `set_light`, `list_lights`, `set_climate`, `list_climates`, `home_status`, `run_scene`, `save_scene`, `delete_scene`, `list_scenes`, `schedule_action`, `list_scheduled_actions`, `cancel_scheduled_action`, `setup_routine`, `server_status`, `diagnostics`, `set_owner_filter` |
 | `music` | `play_music`, `queue_music`, `control_music`, `music_state`, `search_music`, `list_playlists`, `list_music_devices` |
-| `agenda` | `list_events`, `create_event`, `update_event`, `delete_event`, `create_reminder`, `list_reminders`, `cancel_reminder`, `daily_briefing`, `weekly_report`, `today_card`, `update_card`, `routine_tasks`, `checkin_task`, `create_task`, `edit_task`, `search_routine`, `remember`, `forget`, `list_memories`, `notify_phone`, `say`, `quiet`, `answer_question`, `holidays`, `anything_to_know`, `shift_today`, `focus` |
+| `agenda` | `list_events`, `create_event`, `update_event`, `delete_event`, `create_reminder`, `list_reminders`, `cancel_reminder`, `daily_briefing`, `weekly_report`, `today_card`, `update_card`, `routine_tasks`, `checkin_task`, `create_task`, `edit_task`, `search_routine`, `remember`, `forget`, `list_memories`, `notify_phone`, `say`, `quiet`, `answer_question`, `holidays`, `anything_to_know`, `shift_today`, `focus`, `write_diary` |
 | `finance` | `finance_summary`, `month_total`, `add_expense`, `add_income`, `pending_bills`, `pay_bill`, `card_status` |
 | `weather` | `get_weather`, `show_weather`, `where_am_i` |
 | `cameras` | `camera_snapshot`, `open_camera_live`, `close_camera_live`, `move_camera` |
@@ -182,6 +182,28 @@ held; alarms, reminders and calendar warnings are not. At the end Byte says a sh
 skips that line, but what was held is spoken right after; "pode falar" ends it the same way ("fica quieto"
 and "menos disso" leave it running). A new start replaces the running one.
 
+## Diary
+
+Tool `write_diary(text, summary, tasks?)`, called only when the owner clearly asks to keep
+something in the diary. It keeps `text` (cut at 4000 characters) and a one-line `summary` (120),
+answers one short sentence and asks no confirmation. Up to 10 `tasks` (120 characters each) become
+a question, answerable like any other (`answer_question`, 15 minutes), that names three of them;
+`sim` adds them all to the "tarefas" list. It is only asked with Google Tasks configured, and it
+replaces any other open question, whose reminder is dropped.
+
+The entries are one private JSON file per month in `BYTE_DIARY_DIR` (`data/diary`), never logged,
+never put in a prompt or in a search index. The words pass through the model provider to be
+understood, and the chat history keeps them like any message. The weekly report says the last
+three summaries of its week.
+
+| Route | What |
+|---|---|
+| `GET /diary?days=30` | `{entries: [{id, at, text, summary}]}`, newest first, at most 200. `days` is 1 to 366. |
+| `DELETE /diary/{id}` | Forgets one entry at once. `204`; unknown id is `404`. |
+
+A month file that cannot be read is left untouched: writing to it fails, and so does a `GET` that
+needs it (`500`).
+
 ## Direct routes (no model)
 
 Full shapes, bodies and error codes: [`web-api-contract.md`](web-api-contract.md). Summary:
@@ -191,7 +213,7 @@ Full shapes, bodies and error codes: [`web-api-contract.md`](web-api-contract.md
 | Health and status | `GET /health` (no auth), `GET /diagnostics`, `GET /server`, `GET /state` |
 | Home | `GET /lights`, `PATCH /lights/{name}`, `GET /climate`, `PATCH /climate/{name}`, `GET /scenes`, `POST /scenes/{name}/run`, `GET /actions`, `DELETE /actions/{id}` |
 | Music | `GET /music/state`, `GET /music/devices`, `GET /music/search`, `GET /music/playlists`, `POST /music/play`, `POST /music/control`, `POST /music/device` |
-| Agenda | `GET /agenda`, `POST /agenda`, `DELETE /agenda/{id}`, `GET /reminders`, `POST /reminders`, `DELETE /reminders/{id}`, `GET /today`, `GET /today/card`, `POST /today/tasks/{id}/status`, `GET /briefing`, `GET /weekly-report`, `GET /memories`, `DELETE /memories/{id}` |
+| Agenda | `GET /agenda`, `POST /agenda`, `DELETE /agenda/{id}`, `GET /reminders`, `POST /reminders`, `DELETE /reminders/{id}`, `GET /today`, `GET /today/card`, `POST /today/tasks/{id}/status`, `GET /briefing`, `GET /weekly-report`, `GET /memories`, `DELETE /memories/{id}`, `GET /diary`, `DELETE /diary/{id}` |
 | Money | `GET /finance/expenses`, `POST /finance/expenses`, `GET /finance/summary`, `GET /finance/bills`, `POST /finance/bills/{id}/pay`, `GET /finance/cards` |
 | Lists | `GET /lists`, `POST /lists/{title}/items`, `POST /lists/{title}/items/{id}/done` |
 | Weather | `GET /weather`, `DELETE /weather/display` |
@@ -256,6 +278,9 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 
 Newest first. One line per change that a client can notice.
 
+- **2026-12-23** — New diary: tool `write_diary`, `GET /diary` and `DELETE /diary/{id}`. The
+  weekly report may add "No diário: ...". A diary task question replaces any open question and
+  its reminder.
 - **2026-12-23** — Status changes are pushed within 5 s (was 30 s). The `orgulhoso` mood shows
   during the day, not only after the last task. "Pode falar" (`quiet` normal) also ends a focus.
 - **2026-12-23** — New `GET /status` (mood, focus, attention) and a `{"type":"status"}` push on
