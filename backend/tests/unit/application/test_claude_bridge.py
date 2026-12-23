@@ -151,6 +151,7 @@ def test_settings_point_every_hook_at_byte_with_the_session_token() -> None:
         "hooks": {
             "PermissionRequest": [{"matcher": "*", "hooks": [http(120)]}],
             "Stop": [{"hooks": [http(5)]}],
+            "StopFailure": [{"hooks": [http(5)]}],
             "UserPromptSubmit": [{"hooks": [http(5)]}],
         }
     }

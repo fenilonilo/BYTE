@@ -69,6 +69,13 @@ async def test_a_finished_turn_marks_claude_until_the_next_prompt() -> None:
     assert "UserPromptSubmit" in bridge.settings()["hooks"]  # pyright: ignore[reportOperatorIssue]
 
 
+async def test_a_turn_cut_by_an_api_error_marks_claude() -> None:
+    attention = Attention()
+    bridge = ClaudeBridge("http://x", RecordingLogger(), attention=attention)
+    assert await bridge.hook({"hook_event_name": "StopFailure"}) == {}
+    assert attention.value == "claude"
+
+
 async def test_a_turn_lynus_is_piloting_does_not_mark_claude() -> None:
     attention = Attention()
     bridge = ClaudeBridge("http://x", RecordingLogger(), attention=attention)

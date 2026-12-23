@@ -53,8 +53,8 @@ passo `play_music` com a playlist.
 segura os avisos que o Byte puxaria sozinho. Alarmes, seus lembretes e avisos da agenda tocam
 normalmente. No fim ele diz uma frase curta e depois o que ficou guardado. "Para o foco" ou "sai
 do foco" encerra antes, sem a frase final, e o que ficou guardado sai em seguida. Painel, app e corpo recebem o mesmo status (`GET /status`): humor
-(animado, normal, sonolento, preocupado, orgulhoso), até quando vai o foco e atenção (ainda
-vazia). O humor só aparece; não muda o que o Byte faz.
+(animado, normal, sonolento, preocupado, orgulhoso), até quando vai o foco e atenção (ver
+abaixo). O humor só aparece; não muda o que o Byte faz.
 
 ## Recado de voz, achar o celular e aviso de término
 
@@ -260,7 +260,7 @@ cortar o Byte continuam valendo para qualquer voz.
 
 - **Atalho local** (`BYTE_FAST_PATH=true`): no chat, frases curtas rodam sem chamar o modelo —
 "apaga/acende a luz", "liga/desliga o ar", "pausa", "continua", "próxima", "volume 30",
-"bom dia", "algo que eu deva saber", "alguma novidade", "o que eu perdi", "foco por 25 minutos", "para o foco", "fica quieto hoje", "pode
+"bom dia", "algo que eu deva saber", "alguma novidade", "o que eu perdi", "cadê meu celular", "acha meu celular", "foco por 25 minutos", "para o foco", "fica quieto hoje", "pode
 falar", "menos disso", "diagnóstico", "só me escuta", "escuta todo mundo", o nome de uma cena, "modo X", "ativa a cena X". Qualquer coisa a mais (horário,
 condição, pergunta, "e", cômodo) vai para o modelo.
 

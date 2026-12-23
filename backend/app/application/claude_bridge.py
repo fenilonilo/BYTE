@@ -86,6 +86,9 @@ class ClaudeBridge:
             if self._attention is not None:
                 self._attention.clear("claude")
             return {}
+        if name == "StopFailure":  # an API error ends the turn without a Stop
+            self._finished()
+            return {}
         if name == "Stop":
             self._finished()
             text = event.get("last_assistant_message")
@@ -118,6 +121,7 @@ class ClaudeBridge:
             "hooks": {
                 "PermissionRequest": [{"matcher": "*", "hooks": [http(PERMISSION_TIMEOUT)]}],
                 "Stop": [{"hooks": [http(HOOK_TIMEOUT)]}],
+                "StopFailure": [{"hooks": [http(HOOK_TIMEOUT)]}],
                 "UserPromptSubmit": [{"hooks": [http(HOOK_TIMEOUT)]}],
             }
         }
