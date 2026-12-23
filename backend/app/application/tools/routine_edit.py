@@ -276,6 +276,9 @@ class ShiftToday(Tool):
         if failed:
             total = done + sum(i not in moves or not moves[i].done for i, _ in todo)
             head = f"Empurrei {done} de {_tasks_words(total)}. Parei porque falhou em {failed}."
+            if done:  # a new shift counts from the new times
+                head += " Mova as que faltam pelo nome, porque outro atraso empurra de novo"
+                head += " as já movidas."
             return head + _staying(staying)
         if not done:
             return "Não há tarefas de hoje para empurrar." + _staying(staying)

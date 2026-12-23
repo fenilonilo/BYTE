@@ -32,6 +32,7 @@ if TYPE_CHECKING:
 NOTHING = "Nada fora do normal."
 STALE_REPORT = timedelta(hours=1)  # the alert loop checks every 10 minutes
 LONG_NOTICE = 200
+MISSED_CHARS = 300  # one longer than the whole answer would never count as heard
 
 
 class AnythingToKnow:
@@ -129,12 +130,18 @@ def _sentence(text: str) -> str:
     return text if text.endswith((".", "!", "?")) else f"{text}."
 
 
+def _short(text: str) -> str:
+    if len(text) <= MISSED_CHARS:
+        return text
+    return text[: MISSED_CHARS - 1].rsplit(" ", 1)[0].rstrip(" ,;:")
+
+
 def _missed_sentence(missed: Missed, now: datetime) -> str:
     """Says the day of an old one: "vence hoje" from yesterday is not true today."""
     day = missed.at.astimezone(now.tzinfo).date()
     ago = (now.date() - day).days
     when = "" if ago <= 0 else "Ontem: " if ago == 1 else f"Dia {day.day}: "
-    return when + _sentence(missed.text)
+    return when + _sentence(_short(missed.text))
 
 
 class HeldAndMissed:

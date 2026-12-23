@@ -39,6 +39,9 @@ class Repo(InMemoryRoutine):
         return {i: t.start for i, t in self.items.items()}
 
 
+BY_NAME = "Mova as que faltam pelo nome, porque outro atraso empurra de novo as já movidas."
+
+
 def make(*tasks: RoutineTask) -> tuple[ShiftToday, Repo]:
     repo = Repo(*tasks)
     return ShiftToday(repo, repo, lambda: datetime(2026, 12, 4, 15, 0)), repo
@@ -82,7 +85,7 @@ async def test_a_write_that_applied_and_timed_out_keeps_its_target() -> None:
     tool, repo = day()
     repo.fails, repo.applies_before_failing = {"c"}, True
     out = await tool.execute({"minutes": 60}, "k")
-    assert out == "Empurrei 1 de 2 tarefas. Parei porque falhou em Tc."
+    assert out == f"Empurrei 1 de 2 tarefas. Parei porque falhou em Tc. {BY_NAME}"
     repo.fails = set()
     assert await tool.execute({"minutes": 60}, "k") == "Empurrei 2 tarefas em 60 minutos."
     assert (repo.starts()["c"], repo.starts()["d"]) == ("17:00", "20:30")

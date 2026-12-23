@@ -85,7 +85,9 @@ owner's reminders, alarms, calendar warnings and `say` are never held.
 model in chat) answers with what is broken (from the last diagnostics report), bills due in 3
 days, missed and held notices, rain still to come today and the next holiday within 7 days, or
 "Nada fora do normal.". Missed notices that were in the answer are then forgotten; held ones are
-still spoken at their time. A muted kind is left out.
+still spoken at their time. A muted kind is left out. A missed notice longer than 300 characters is
+read cut on a word and counts as heard. When `shift_today` stops after moving some tasks, its answer
+also asks to move the remaining ones by name.
 
 The owner's phone says `home` or `away` (`POST /presence`; no other field is accepted). While
 `away`, those notices skip the speaker and go to the phone at once (one that may not use the
@@ -221,6 +223,8 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 
 Newest first. One line per change that a client can notice.
 
+- **2026-12-23** — "Algo que eu deva saber?" reads a missed notice longer than 300 characters cut
+  on a word and clears it. A `shift_today` that stops half way asks to move the rest by name.
 - **2026-12-23** — New tools `anything_to_know` (fast path "algo que eu deva saber", "alguma
   novidade", "o que eu perdi") and `shift_today` (needs confirmation; only with Notion).
 - **2026-12-23** — Spoken notices say "à 1 hora" and "à 1 e 30", no longer "às 1 horas".

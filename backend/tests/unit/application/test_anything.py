@@ -124,14 +124,26 @@ async def test_missed_and_held_are_said_and_only_missed_are_cleared(tmp_path: Pa
 
 async def test_what_the_limit_cuts_off_stays_missed(tmp_path: Path) -> None:
     kit = Kit(tmp_path)
-    await kit.miss("brief-1", "a" * 400)
-    await kit.miss("brief-2", "b" * 400)
-    await kit.miss("brief-3", "curto")
+    await kit.miss("brief-1", "a" * 290)
+    await kit.miss("brief-2", "b" * 290)
+    await kit.miss("brief-3", "c" * 290)
+    await kit.miss("brief-4", "curto")
     text = await kit.ask()
-    assert "a" * 400 in text
+    assert "a" * 290 in text
     assert "curto" in text  # a long one never blocks the short ones
-    assert "b" * 400 not in text
-    assert await kit.left() == ["b" * 400]
+    assert "c" * 290 not in text
+    assert await kit.left() == ["c" * 290]
+
+
+async def test_a_very_long_missed_notice_is_cut_on_a_word_and_counts_as_heard(
+    tmp_path: Path,
+) -> None:
+    kit = Kit(tmp_path)
+    await kit.miss("brief-1", "palavra " * 90)
+    await kit.miss("brief-2", "curto")
+    text = await kit.ask()
+    assert text == f"Avisos que ficaram: curto. {' '.join(['palavra'] * 37)}."
+    assert await kit.left() == []
 
 
 async def test_a_failing_second_source_never_clears_more_than_was_said(tmp_path: Path) -> None:
