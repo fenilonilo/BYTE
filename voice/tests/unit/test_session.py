@@ -41,9 +41,10 @@ class Rig:
         gauge: FakeGauge | None = None,
     ) -> None:
         self.gauge = gauge
-        self.clips: list[tuple[bytes, float]] = []
+        self.clips: list[tuple[bytes, float, str]] = []
         self.sockets: list[FakeSocket] = []
         self.connect_error = connect_error
+        self.clip_error: Exception | None = None
         self.detector = FakeDetector()
         self.speaker = FakeSpeaker()
         self.clock = FakeClock()
@@ -62,8 +63,10 @@ class Rig:
         )
         self.ringing = False
 
-    def _save_clip(self, pcm: bytes, score: float) -> str:
-        self.clips.append((pcm, score))
+    def _save_clip(self, pcm: bytes, score: float, kind: str) -> str:
+        if self.clip_error is not None:
+            raise self.clip_error
+        self.clips.append((pcm, score, kind))
         return f"clip{len(self.clips)}.wav"
 
     async def _connect(self) -> FakeSocket:
@@ -552,7 +555,7 @@ async def test_wake_saves_the_preroll_clip_and_logs_its_name() -> None:
     await feed(rig, 0.0, frame=tone(1))
     await feed(rig, 0.0, frame=tone(2))
     await feed(rig, 0.7, frame=tone(3))
-    assert rig.clips == [(tone(2) + tone(3), 0.7)]
+    assert rig.clips == [(tone(2) + tone(3), 0.7, "wake")]
     assert event(rig, "voice.wake")["clip"] == "clip1.wav"
 
 
@@ -938,3 +941,188 @@ async def test_low_peak_still_cuts_byte_off() -> None:
     rig.speaker.is_busy = True
     await feed(rig, 0.6, 0.6)
     assert "voice.barge_in" in rig.log.names()
+
+
+# ---------------------------------------------------------------- near misses and commands
+
+KEEPING = SessionConfig(preroll_seconds=0.16, echo_tail_seconds=0.3)
+
+
+def saved(rig: Rig, kind: str) -> list[list[int]]:
+    """The first sample of every frame of each recording of this kind."""
+    return [np.frombuffer(p, dtype=np.int16)[::1280].tolist() for p, _, k in rig.clips if k == kind]
+
+
+async def flush() -> None:
+    """Wait for the writer threads; nothing can be written after it."""
+    await settle()
+    await asyncio.get_running_loop().shutdown_default_executor()
+
+
+async def answer(rig: Rig) -> None:
+    await say(rig)
+    await asyncio.sleep(0.02)  # the write runs on a thread
+
+
+async def recording() -> Rig:
+    rig = Rig(KEEPING, gauge=FakeGauge())
+    await rig.go_live()
+    return rig
+
+
+async def test_a_rejected_wake_saves_the_preroll_as_a_near_miss() -> None:
+    rig = Rig(replace(PEAKY, preroll_seconds=0.16))
+    await feed(rig, 0.6, frame=tone(1))
+    await feed(rig, 0.1, frame=tone(2))
+    assert rig.clips == [(tone(1) + tone(2), 0.6, "near")]
+    assert event(rig, "voice.wake_rejected") == {"frames": 1, "score": 0.6, "clip": "clip1.wav"}
+
+
+async def test_a_near_miss_over_byte_holds_what_was_just_heard() -> None:
+    rig = Rig(replace(PEAKY, preroll_seconds=0.16))
+    await feed(rig, 0.9, 0.9, frame=tone(1))
+    rig.socket.push({"type": "ready"})
+    await answer(rig)
+    await feed(rig, 0.6, frame=tone(2))
+    await feed(rig, 0.1, frame=tone(3))
+    assert saved(rig, "near") == [[2, 3]]
+
+
+async def test_a_barge_in_is_not_a_near_miss() -> None:
+    rig = Rig(KEEPING)
+    await rig.go_live()
+    rig.speaker.is_busy = True
+    await rig.wake()
+    await rig.session.on_frame(FRAME)
+    assert "voice.wake_rejected" not in rig.log.names()
+    assert [k for _, _, k in rig.clips] == ["wake"]
+
+
+async def test_a_command_is_what_was_sent_until_byte_answers() -> None:
+    rig = await recording()
+    await mic(rig, 0.0, 100, 200, 300, 400, 500, 600)
+    await mic(rig, 0.9, 700, 800, 900)
+    await mic(rig, 0.0, 1000)
+    assert saved(rig, "command") == []
+    await answer(rig)
+    await flush()
+    assert saved(rig, "command") == [[500, 600, 700, 800, 900, 1000]]
+    assert [s for _, s, k in rig.clips if k == "command"] == [0.0]
+
+
+async def test_speech_held_while_connecting_is_in_the_command() -> None:
+    rig = Rig(KEEPING, gauge=FakeGauge())
+    await rig.wake()
+    await mic(rig, 0.9, 100, 200, 300)
+    rig.socket.push({"type": "ready"})
+    await answer(rig)
+    await flush()
+    assert saved(rig, "command") == [[100, 200, 300]]
+
+
+async def test_a_later_turn_starts_at_the_speech_not_at_the_silence() -> None:
+    rig = await recording()
+    await mic(rig, 0.9, 100, 100, 100)
+    await answer(rig)
+    rig.speaker.is_busy = False
+    rig.clock.advance(1)
+    await mic(rig, 0.0, 10, 20, 30, 40, 50, 60)
+    await mic(rig, 0.9, 700, 800, 900)
+    await answer(rig)
+    await flush()
+    assert saved(rig, "command")[1] == [50, 60, 700, 800, 900]
+
+
+async def test_speech_through_the_echo_tail_is_kept_whole_in_the_command() -> None:
+    rig = await spoke_then_byte_answered_keeping()
+    await mic(rig, 0.9, 300, 400, 410, 420)
+    rig.clock.advance(0.31)
+    await mic(rig, 0.9, 500, 600, 700)
+    await answer(rig)
+    await flush()
+    assert saved(rig, "command")[1] == [300, 400, 410, 420, 500, 600, 700]
+
+
+async def spoke_then_byte_answered_keeping() -> Rig:
+    rig = await recording()
+    await mic(rig, 0.9, 100, 100, 100)
+    await answer(rig)
+    await mic(rig, 0.9, 200)  # Byte's own voice
+    rig.speaker.is_busy = False
+    return rig
+
+
+async def test_silence_after_an_answer_saves_no_command() -> None:
+    rig = await spoke_then_byte_answered_keeping()
+    rig.clock.advance(1)
+    await mic(rig, 0.0, 10, 20, 30)
+    rig.socket.end()
+    await flush()
+    assert len(saved(rig, "command")) == 1
+
+
+async def test_a_session_with_no_speech_saves_no_command() -> None:
+    rig = await recording()
+    await mic(rig, 0.0, 100, 200)
+    rig.socket.end()
+    await flush()
+    assert saved(rig, "command") == []
+
+
+async def test_an_unanswered_command_is_saved_when_the_session_ends() -> None:
+    rig = await recording()
+    await mic(rig, 0.9, 100, 200, 300)
+    rig.socket.end()
+    await flush()
+    assert saved(rig, "command") == [[100, 200, 300]]
+
+
+async def test_the_rest_of_a_cut_answer_does_not_end_the_next_command() -> None:
+    rig = await recording()
+    await answer(rig)
+    await rig.wake()  # barge-in
+    rig.speaker.is_busy = False
+    rig.clock.advance(0.4)
+    await mic(rig, 0.9, 100, 200, 300)
+    rig.socket.push(bytes(48))
+    await settle()
+    await mic(rig, 0.9, 400)
+    rig.socket.end()
+    await flush()
+    assert saved(rig, "command") == [[100, 200, 300, 400]]
+
+
+async def test_a_command_stops_at_thirty_seconds() -> None:
+    rig = await recording()
+    await stream(rig, 31, 0.9)
+    rig.socket.end()
+    await flush()
+    assert [len(c) for c in saved(rig, "command")] == [375]
+
+
+async def test_clips_off_records_no_command_and_no_near_miss() -> None:
+    rig = Rig(replace(PEAKY, preroll_seconds=0.0), gauge=FakeGauge())
+    await feed(rig, 0.6, 0.1)
+    await rig.go_live_with(0.9, 0.9)
+    await mic(rig, 0.9, 100, 200, 300)
+    rig.socket.end()
+    await flush()
+    assert rig.clips == []
+
+
+async def test_without_a_gauge_no_command_is_recorded() -> None:
+    rig = Rig(KEEPING)
+    await rig.go_live()
+    await rig.session.on_frame(tone(100))
+    rig.socket.end()
+    await flush()
+    assert saved(rig, "command") == []
+
+
+async def test_a_command_that_cannot_be_written_leaves_the_session_live() -> None:
+    rig = await recording()
+    await mic(rig, 0.9, 100, 200, 300)
+    rig.clip_error = RuntimeError("disk")
+    await answer(rig)
+    assert rig.session.state == "live"
+    assert ("warning", "voice.clip_failed", {"error": "RuntimeError"}) in rig.log.events

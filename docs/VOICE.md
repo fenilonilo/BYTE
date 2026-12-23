@@ -39,6 +39,29 @@ frames are both speech. Without the detector, audio is sent from the start and t
 A wake opens a conversation only if, besides the usual consecutive frames over the threshold, one of
 them reaches `BYTE_VOICE_MIN_PEAK`. Stopping an alarm and cutting Byte off ignore it.
 
+## What is recorded
+
+To train a better wake word, the service keeps WAV files (PCM16 mono 16 kHz) on this server. The
+files are not sent anywhere.
+
+| Kind | Folder in `/var/lib/byte-voice/voice_clips` | What it holds |
+|---|---|---|
+| Wake | the folder itself | the `BYTE_VOICE_CLIP_SECONDS` (10) before each wake |
+| Near miss | `near/` | the same, each time the wake word almost fired (`voice.wake_rejected`) |
+| Command | `command/` | what was sent for one turn: from your first speech to Byte's answer or the end of the session, at most 30 s |
+
+Each folder keeps the newest `BYTE_VOICE_CLIP_KEEP` (500) files. Folders are `0700` and files
+`0600`; older files are fixed at start. A command is not recorded if the local speech detector heard
+nothing or is unavailable. `BYTE_VOICE_CLIP_DIR` moves the folder.
+
+To turn all three off, set `BYTE_VOICE_CLIP_SECONDS=0` and restart the service. That stops new
+recordings but deletes nothing. To delete them:
+
+```bash
+sudo rm -r /var/lib/byte-voice/voice_clips
+sudo systemctl restart byte-voice
+```
+
 ## Install on Ubuntu Server
 
 The API runs in Docker on the same host and listens on loopback; the voice client runs on the

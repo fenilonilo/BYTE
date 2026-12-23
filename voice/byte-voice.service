@@ -15,7 +15,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectHome=true
 ProtectSystem=strict
-# /var/lib/byte-voice: the audio heard before each wake (voice/clips.py)
+# /var/lib/byte-voice: recorded wakes, near misses and commands (voice/clips.py)
 StateDirectory=byte-voice
 
 [Install]

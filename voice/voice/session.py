@@ -21,12 +21,14 @@ if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable
 
     from app.ports.logger import LoggerPort
+    from voice.clips import ClipKind
 
 FRAME_SECONDS = 0.08  # 1280 samples of PCM16 mono at 16 kHz
 AGENT_BYTES_PER_SECOND = 24_000 * 2
 SPEAKING_EVERY_SECONDS = 2.0
 PRE_SPEECH_EXTRA_FRAMES = 2  # kept before the first speech, on top of the run that detects it
 TAIL_CHECK_FRAMES = 2  # after the echo tail: both speech means the owner was talking through it
+MAX_COMMAND_FRAMES = round(30 / FRAME_SECONDS)  # a recorded command keeps its first 30 s
 
 State = Literal["idle", "connecting", "live"]
 
@@ -77,7 +79,7 @@ class SessionConfig:
     speech_threshold: float = 0.7
     speech_frames: int = 3  # in a row over the threshold: a shorter burst is a click
     max_talk_seconds: float = 90.0  # speech with no server message stops counting: a TV
-    preroll_seconds: float = 0.0  # audio before each wake handed to save_clip; 0 = none
+    preroll_seconds: float = 0.0  # pre-roll of wake and near-miss clips; 0 = record nothing
 
 
 def upsample_16k_to_24k(frame: bytes) -> bytes:
@@ -85,6 +87,10 @@ def upsample_16k_to_24k(frame: bytes) -> bytes:
     # resampler if recognition suffers.
     samples = np.frombuffer(frame, dtype=np.int16)
     return np.clip(resample_poly(samples, 3, 2), -32768, 32767).astype(np.int16).tobytes()
+
+
+def _discard_clip(_pcm: bytes, _score: float, _kind: ClipKind) -> str | None:
+    return None
 
 
 def rms(frame: bytes) -> int:
@@ -118,7 +124,7 @@ class VoiceSession:
         config: SessionConfig,
         ringing: Callable[[], bool] = lambda: False,
         interrupt: Callable[[], bool] = lambda: False,
-        save_clip: Callable[[bytes, float], str | None] = lambda _pcm, _score: None,
+        save_clip: Callable[[bytes, float, ClipKind], str | None] = _discard_clip,
         speech: SpeechGauge | None = None,
     ) -> None:
         self._detector = detector
@@ -134,6 +140,8 @@ class VoiceSession:
         self._spoken = False  # nothing leaves this machine until someone speaks
         self._tail: list[bytes] = []  # heard in the echo tail, not yet known to be the owner
         self._after_tail: list[bytes] = []
+        self._command: list[bytes] = []  # sent to the server in this user turn
+        self._command_heard = False
         self._connect = connect
         self._speaker = speaker
         self._clock = clock
@@ -169,9 +177,9 @@ class VoiceSession:
                 await asyncio.gather(self._link, return_exceptions=True)
 
     async def on_frame(self, frame: bytes) -> None:
+        if self._preroll.maxlen:
+            self._preroll.append(frame)  # in every state: a near miss can happen over Byte
         if self._state == "idle":
-            if self._preroll.maxlen:
-                self._preroll.append(frame)
             if not self._heard_wake(self._detector(frame), self._cfg.min_peak):
                 return
             if self._interrupt():  # the wake word stopped an alarm: no conversation, no tokens
@@ -193,9 +201,10 @@ class VoiceSession:
     def _hold(self, frame: bytes, speaking: bool) -> None:
         self._buffer.append(frame)
         self._spoken = self._spoken or self._gauge is None  # it failed: never lose words
+        self._command_heard = self._command_heard or speaking
         if self._spoken:
             return
-        while len(self._buffer) > self._cfg.speech_frames + PRE_SPEECH_EXTRA_FRAMES:
+        while len(self._buffer) > self._lead_frames():
             self._buffer.popleft()
         self._spoken = speaking
 
@@ -216,7 +225,12 @@ class VoiceSession:
                 return True
             return self._hits >= self._cfg.patience and self._peak >= min_peak
         if self._hits:  # a near miss: how close it came tells whether the threshold is right
-            self._log.info("voice.wake_rejected", frames=self._hits, score=round(self._peak, 3))
+            fields: dict[str, object] = {"frames": self._hits, "score": round(self._peak, 3)}
+            if self._preroll:
+                clip = self._save_clip(b"".join(self._preroll), self._peak, "near")
+                if clip is not None:
+                    fields["clip"] = clip
+            self._log.info("voice.wake_rejected", **fields)
         self._hits = 0
         self._peak = 0.0
         return False
@@ -232,7 +246,7 @@ class VoiceSession:
         self._reported_at = float("-inf")
         fields: dict[str, object] = {"score": round(self._peak, 3), "frames": self._hits}
         if self._preroll:
-            clip = self._save_clip(b"".join(self._preroll), self._peak)
+            clip = self._save_clip(b"".join(self._preroll), self._peak, "wake")
             if clip is not None:
                 fields["clip"] = clip
         self._hits = 0
@@ -267,6 +281,7 @@ class VoiceSession:
             if self._state == "live" and not self._barged:
                 self._stats.agent_bytes += len(message)
                 self._speaker.play(message)
+                await self._save_command(self._take_command())
             return False
         event = cast("dict[str, object]", json.loads(message))
         kind = event.get("type")
@@ -297,7 +312,9 @@ class VoiceSession:
         self._last_activity = self._clock()
         # state flips only after the drain, so frames arriving meanwhile stay in order
         while self._spoken and self._buffer:
-            await self._send(upsample_16k_to_24k(self._buffer.popleft()))
+            frame = self._buffer.popleft()
+            self._record([frame], speaking=self._stats.heard_speech)
+            await self._send(upsample_16k_to_24k(frame))
         self._state = "live"
         self._stats.live_at = self._clock()
         self._log.info(
@@ -330,6 +347,7 @@ class VoiceSession:
             self._log.info("voice.idle_close")
             return await self._close("idle_close")
         frames = self._outgoing(frame, speaking)
+        self._record(frames, speaking)  # before any await: Byte's audio ends the turn
         with contextlib.suppress(Exception):  # the receive loop sees a dead socket and ends us
             for held in frames:
                 await self._send(upsample_16k_to_24k(held))
@@ -359,7 +377,38 @@ class VoiceSession:
         owner = self._gauge is None or self._speech_run >= TAIL_CHECK_FRAMES
         frames = self._tail + self._after_tail if owner else self._after_tail[:]
         self._drop_tail()
+        if owner and self._gauge is not None:
+            self._command_heard = True
         return frames
+
+    def _record(self, frames: list[bytes], speaking: bool) -> None:
+        """Add what is being sent to this turn; until speech, only the lead-in is kept."""
+        if not self._preroll.maxlen:  # recordings are off
+            return
+        self._command.extend(frames[: MAX_COMMAND_FRAMES - len(self._command)])
+        if not self._command_heard:
+            del self._command[: -self._lead_frames()]
+        self._command_heard = self._command_heard or speaking
+
+    def _take_command(self) -> bytes:
+        """End the turn: what was recorded, or nothing when nobody spoke."""
+        pcm = b"".join(self._command) if self._command_heard else b""
+        self._command.clear()
+        self._command_heard = False
+        return pcm
+
+    async def _save_command(self, pcm: bytes) -> None:
+        if pcm:  # up to 1 MB: off the loop, and submitted at once so a cancel cannot drop it
+            await asyncio.get_running_loop().run_in_executor(None, self._write_command, pcm)
+
+    def _write_command(self, pcm: bytes) -> None:
+        try:
+            self._save_clip(pcm, 0.0, "command")
+        except Exception as exc:  # a recording must never end a session
+            self._log.warning("voice.clip_failed", error=type(exc).__name__)
+
+    def _lead_frames(self) -> int:
+        return self._cfg.speech_frames + PRE_SPEECH_EXTRA_FRAMES
 
     def _drain(self) -> list[bytes]:
         frames = list(self._buffer)
@@ -375,6 +424,8 @@ class VoiceSession:
         self._barged = True
         self._idle_armed = False
         self._drop_tail()
+        self._hits = 0  # this was a wake, not a near miss
+        self._peak = 0.0
         self._log.info("voice.barge_in")
         with contextlib.suppress(Exception):  # the receive loop sees a dead socket and ends us
             await self._send_played()
@@ -445,6 +496,7 @@ class VoiceSession:
 
     async def _finish(self) -> None:
         ws, self._ws = self._ws, None
+        command = self._take_command()  # before any await: a new wake may follow
         self._state = "idle"
         self._buffer.clear()
         self._drop_tail()
@@ -470,3 +522,4 @@ class VoiceSession:
             peak_rms=s.peak_rms,
         )
         self._log.info("voice.idle")
+        await self._save_command(command)
