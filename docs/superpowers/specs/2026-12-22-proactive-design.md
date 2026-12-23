@@ -81,6 +81,25 @@ Briefing and Hoje show the holiday. Study and run alerts stay silent on a holida
 - No new model call. Prompts grow by one line, only while a question is pending.
 - Logs carry the notice id, class and route, never the text.
 
+## Rulings (2026-12-22, before building)
+
+These win over the plan where they differ.
+
+- **Route order:** owner class: deliver. Quiet or talking: hold. Over the daily limit: hold. Away:
+  phone. Otherwise: deliver. When the route is phone but there is no phone, or the notice must not
+  go to one (`phone_fallback` false), it is held: nothing is spoken to an empty house.
+- **The day turns at 05:00**, for "fica quieto hoje" and for the 3-a-day count alike.
+- **Notices held by "fica quieto hoje" are not spoken when it ends.** They go to the missed list.
+  Those held by a conversation or by the configured quiet hours are spoken, as one.
+- **Owner reminders while away** are spoken at home as today and also copied to the phone once:
+  the speaker's ack removes the reminder, and nobody was there to hear it.
+- **A question is never folded into a merged notice.** It goes alone, after it.
+- **With the owner filter on there is no answer window**, because the filter only judges "Ei Byte".
+  The question stays pending and "Ei Byte, sim" answers it.
+- **An answer window never saves a wake clip:** it holds no "Ei Byte" and would spoil the training.
+- **"Left with the air on" goes straight to the phone** through `PushPort`, not through the store,
+  so neither the limit nor the quiet hold applies to it.
+
 ## Out of scope
 
 INMET weather warnings (the service refused connections from the server), commute time, the
