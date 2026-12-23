@@ -58,6 +58,13 @@ void dsp_gain(int16_t *s, size_t n, int permille)
     for (size_t i = 0; i < n; i++) s[i] = (int16_t)((int32_t)s[i] * permille / 1000);
 }
 
+void dsp_feed(const uint8_t *pcm, size_t len, size_t piece, const volatile bool *stop,
+              void (*push)(const uint8_t *pcm, size_t n))
+{
+    for (size_t at = 0; at < len && !*stop; at += piece)
+        push(pcm + at, len - at < piece ? len - at : piece);
+}
+
 void ring_init(ring_t *r, uint8_t *buf, size_t cap)
 {
     r->buf = buf;

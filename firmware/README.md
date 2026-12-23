@@ -9,7 +9,7 @@ It is one more client of the server's plain WebSocket protocols:
 | What | Route | Behavior |
 |---|---|---|
 | Talk | `WS /api/v1/live` | Tap the screen (or BOOT): wake chime, then speak. Audio is PCM16 mono, 16 kHz from the mic upsampled to 24 kHz; Byte's replies play at 24 kHz. |
-| Reminders and alarms | `WS /api/v1/ws/notifications` | Always connected. A reminder plays once; an alarm beeps until a tap (max 5 min). Each is acked after it plays. Volume follows `{"type":"volume"}`. |
+| Reminders and alarms | `WS /api/v1/ws/notifications` | Always connected. A reminder plays once; a tap silences it; an alarm beeps until a tap (max 5 min). Each is acked after it plays. Volume follows `{"type":"volume"}`. |
 | Status | the same link, `{"type":"status"}` | Mood, focus and attention, drawn as below. Unknown types and values are ignored. The last status stays until a new one replaces it. |
 | Sign-in | `POST /api/v1/auth/refresh` | Device session (Spec 8). The device holds only a refresh token, rotated on every refresh; never the master token. |
 
@@ -23,7 +23,7 @@ name (`cn`). Never set `skip_cert_common_name_check`.
 | Tap while idle | Start a conversation |
 | Tap while Byte speaks | Cut Byte off; speak right after the beep |
 | Tap while listening | End the conversation |
-| Tap while an alarm rings | Stop the alarm |
+| Tap while an alarm rings or a reminder plays | Stop it at once |
 | Mute button (GPIO7) | Mic off/on; ends any conversation |
 | Tap while Byte waits for an answer | Start a conversation as usual |
 

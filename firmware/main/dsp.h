@@ -31,6 +31,10 @@ bool dsp_speech(speech_t *s, const int16_t *pcm, size_t n);
 /* Scale in place by permille (0..1000). */
 void dsp_gain(int16_t *s, size_t n, int permille);
 
+/* Hand pcm to push in pieces of at most `piece` bytes until *stop is set. */
+void dsp_feed(const uint8_t *pcm, size_t len, size_t piece, const volatile bool *stop,
+              void (*push)(const uint8_t *pcm, size_t n));
+
 /* Byte FIFO over a caller-owned buffer; not thread-safe. */
 typedef struct {
     uint8_t *buf;

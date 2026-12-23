@@ -9,6 +9,7 @@
 #include "audio.h"
 #include "cJSON.h"
 #include "config.h"
+#include "dsp.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -21,6 +22,7 @@
 
 #define RETRY_MS 5000
 #define MAX_SPEECH_BYTES (24000 * 2 * 60) /* one minute of speech */
+#define PIECE_BYTES (24000 * 2 / 10) /* 100 ms of speech */
 #define RING_PAUSE_MS 4000
 #define RING_LIMIT_US (5LL * 60 * 1000000)
 #define SPEAK_EVERY 4 /* rings per spoken message */
@@ -199,6 +201,19 @@ static void drain(void)
     while (spk_busy() && !s_stop) vTaskDelay(pdMS_TO_TICKS(100));
 }
 
+static void push_piece(const uint8_t *pcm, size_t n)
+{
+    spk_push(pcm, n, portMAX_DELAY);
+}
+
+/* In pieces, so a tap stops a speech longer than the speaker's ring; the clear drops the piece
+ * that was going in while the tap cleared the ring. */
+static void speak(const reminder_t *r)
+{
+    dsp_feed(r->pcm, r->len, PIECE_BYTES, &s_stop, push_piece);
+    if (s_stop) spk_clear();
+}
+
 static void play(const reminder_t *r)
 {
     if (r->alarm) live_stop_listening(); /* an alarm does not wait for an answer */
@@ -207,13 +222,13 @@ static void play(const reminder_t *r)
     s_ringing = true;
     if (!r->alarm) {
         spk_tone(TONE_CHIME);
-        spk_push(r->pcm, r->len, portMAX_DELAY);
+        speak(r);
         drain();
     } else {
         int64_t until = esp_timer_get_time() + RING_LIMIT_US;
         for (int ring = 0; !s_stop && esp_timer_get_time() < until; ring++) {
             spk_tone(TONE_BEEPS);
-            if (ring % SPEAK_EVERY == 0) spk_push(r->pcm, r->len, portMAX_DELAY);
+            if (ring % SPEAK_EVERY == 0) speak(r);
             drain();
             for (int t = 0; t < RING_PAUSE_MS / 100 && !s_stop; t++) vTaskDelay(pdMS_TO_TICKS(100));
         }

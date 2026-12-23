@@ -143,8 +143,43 @@ static void test_speech_right_after_the_chime(void)
     assert(hear_n(&s, 2000, 3));
 }
 
+static uint8_t fed[64];
+static size_t fed_len, fed_pieces, stop_after;
+static volatile bool fed_stop;
+
+static void record(const uint8_t *pcm, size_t n)
+{
+    memcpy(fed + fed_len, pcm, n);
+    fed_len += n;
+    if (++fed_pieces == stop_after) fed_stop = true;
+}
+
+static void feed(size_t len, size_t stop_at)
+{
+    static const uint8_t pcm[] = "abcdefghij";
+    fed_len = fed_pieces = 0;
+    fed_stop = false;
+    stop_after = stop_at;
+    dsp_feed(pcm, len, 4, &fed_stop, record);
+}
+
+static void test_feed_stops_between_pieces(void)
+{
+    feed(10, 0);
+    assert(fed_pieces == 3 && fed_len == 10 && memcmp(fed, "abcdefghij", 10) == 0);
+    feed(10, 1); /* stopped while the first piece was going in: nothing more follows */
+    assert(fed_pieces == 1 && fed_len == 4);
+    feed(0, 0);
+    assert(fed_pieces == 0);
+    fed_stop = true;
+    fed_pieces = 0;
+    dsp_feed((const uint8_t *)"ab", 2, 4, &fed_stop, record);
+    assert(fed_pieces == 0);
+}
+
 int main(void)
 {
+    test_feed_stops_between_pieces();
     test_speech_right_after_the_chime();
     test_speech_ignores_steady_noise();
     test_speech_over_the_floor();
