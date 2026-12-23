@@ -281,7 +281,7 @@ class VoiceSession:
             if self._state == "live" and not self._barged:
                 self._stats.agent_bytes += len(message)
                 self._speaker.play(message)
-                await self._save_command(self._take_command())
+                self._save_command()
             return False
         event = cast("dict[str, object]", json.loads(message))
         kind = event.get("type")
@@ -390,16 +390,13 @@ class VoiceSession:
             del self._command[: -self._lead_frames()]
         self._command_heard = self._command_heard or speaking
 
-    def _take_command(self) -> bytes:
-        """End the turn: what was recorded, or nothing when nobody spoke."""
+    def _save_command(self) -> None:
+        """End the turn and write what was recorded, unless nobody spoke."""
         pcm = b"".join(self._command) if self._command_heard else b""
         self._command.clear()
         self._command_heard = False
-        return pcm
-
-    async def _save_command(self, pcm: bytes) -> None:
-        if pcm:  # up to 1 MB: off the loop, and submitted at once so a cancel cannot drop it
-            await asyncio.get_running_loop().run_in_executor(None, self._write_command, pcm)
+        if pcm:  # up to 1 MB: off the loop and not awaited, so a slow disk delays nothing
+            asyncio.get_running_loop().run_in_executor(None, self._write_command, pcm)
 
     def _write_command(self, pcm: bytes) -> None:
         try:
@@ -496,7 +493,7 @@ class VoiceSession:
 
     async def _finish(self) -> None:
         ws, self._ws = self._ws, None
-        command = self._take_command()  # before any await: a new wake may follow
+        self._save_command()  # before any await: a new wake or a cancel may follow
         self._state = "idle"
         self._buffer.clear()
         self._drop_tail()
@@ -522,4 +519,3 @@ class VoiceSession:
             peak_rms=s.peak_rms,
         )
         self._log.info("voice.idle")
-        await self._save_command(command)
