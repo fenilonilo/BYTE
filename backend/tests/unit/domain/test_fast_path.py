@@ -93,3 +93,34 @@ def test_negative(text: str) -> None:
 @pytest.mark.unit
 def test_scene_names_are_optional() -> None:
     assert match("boa noite") is None
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("text", "minutes"),
+    [
+        ("Foco por 25 minutos", 25),
+        ("Byte, foco por 1 minuto.", 1),
+        ("foco por 180 minutos", 180),
+        ("foco por meia hora", 30),
+        ("foco por uma hora", 60),
+        ("para o foco", 0),
+        ("Sai do foco!", 0),
+    ],
+)
+def test_focus(text: str, minutes: int) -> None:
+    command = match(text)
+    assert command is not None
+    assert (command.tool, dict(command.args), command.reply) == (
+        "focus",
+        {"minutes": minutes},
+        None,
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "text", ["foco por 0 minutos", "foco por 181 minutos", "foco por duas horas", "foco"]
+)
+def test_other_focus_requests_go_to_the_model(text: str) -> None:
+    assert match(text) is None

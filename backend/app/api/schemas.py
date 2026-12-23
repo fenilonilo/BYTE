@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from app.domain.actions import Repeat as ActionRepeat
 from app.domain.climate import ClimateMode, FanSpeed
 from app.domain.light import LightMode
+from app.domain.mood import Mood
 from app.domain.music import MediaKind, Repeat, Skip
 from app.domain.reminders import ReminderKind
 from app.domain.weather import Condition
@@ -243,6 +244,12 @@ class ServerSchema(BaseModel):
     ok: bool
     summary: str
     problems: list[str]
+
+
+class StatusSchema(BaseModel):
+    mood: Mood
+    focus_until: str | None  # ISO 8601 with offset; screens count down by themselves
+    attention: str | None
 
 
 class SpeakerSchema(BaseModel):

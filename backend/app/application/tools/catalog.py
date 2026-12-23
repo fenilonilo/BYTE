@@ -38,6 +38,7 @@ from app.application.tools.finance import (
     PayBill,
     PendingBills,
 )
+from app.application.tools.focus import SetFocus
 from app.application.tools.health import HealthAlerts, HealthExam
 from app.application.tools.holidays import Holidays
 from app.application.tools.lights import ListLights, SetLight
@@ -77,6 +78,7 @@ if TYPE_CHECKING:
     from app.application.camera_hub import CameraHub
     from app.application.camera_live import CameraLive
     from app.application.diagnostics import Diagnostics
+    from app.application.focus import Focus
     from app.application.holiday_calendar import HolidayCalendar
     from app.application.lynus import Lynus
     from app.application.notice_desk import NoticeDesk
@@ -150,6 +152,7 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
     questions: Questions | None = None,
     holidays: tuple[HolidayCalendar, Callable[[], datetime]] | None = None,
     anything: AnythingToKnow | None = None,
+    focus: Focus | None = None,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     wall_clock: Callable[[], datetime] | None = None,
 ) -> Registry[Tool]:
@@ -182,6 +185,7 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
     `questions` is what Byte asked on its own; without it, no `answer_question`.
     `holidays` is the holiday calendar plus the clock; without it, no `holidays`.
     `anything` is what the owner should know now; without it, no `anything_to_know`.
+    `focus` is focus mode (it runs the scene "foco" when `scenes` has one); without it, no `focus`.
     `sleep` waits while a camera moves (tests pass a fake).
     `wall_clock` is the owner's clock for the money tools; defaults to the reminders' clock."""
     known = known or KnownUris()
@@ -213,13 +217,18 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
         CardStatusTool(expenses, money_clock),
         HomeStatus(light, climate, music),
     ]
+    focus_scene = None
     if scenes is not None:
         store, log, step_timeout = scenes
+        run_scene = RunScene(
+            store, registry.get, log, step_timeout
+        )  # reads the registry at run time
+        focus_scene = (store, run_scene, step_timeout)
         tools += (
             ListScenes(store),
             SaveScene(store, light, climate),
             DeleteScene(store),
-            RunScene(store, registry.get, log, step_timeout),  # reads the registry at run time
+            run_scene,
         )
     if actions is not None:
         action_store, action_clock = actions
@@ -258,6 +267,8 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
         tools += (ShowLists(lists), ShowList(lists), AddToList(lists), CheckOff(lists))
     if briefing is not None:
         tools += (DailyBriefing(briefing),)
+    if focus is not None:
+        tools += (SetFocus(focus, focus_scene),)
     if anything is not None:
         tools += (AnythingToKnowTool(anything),)
     if documents is not None:

@@ -238,6 +238,8 @@ against the project's specs and plans, and stops when the task is done.
   turns and on resume. Camera names carry spaces and accents: URL-encode them in every path.
 - `DELETE /weather/display` runs `show_weather` with no city through `ToolRunner` (back to home)
   and answers with the `GET /weather` body.
+- Server → panel: text `{"type":"status","mood","focus_until","attention"}` on connect and when it
+  changes: what every screen draws (also `GET /api/v1/status`; fields in `byte-api.md`).
 
 ## Notifications (`WS /api/v1/ws/notifications`): not for the panel
 

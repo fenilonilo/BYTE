@@ -21,6 +21,7 @@ MUSE_PREFIX = "muse-"
 DOCUMENT_PREFIX = "doc-"
 AUTO_PREFIX = "auto-"  # Byte's own initiative
 HELD_PREFIX = "held-"  # several held notices said as one
+FOCUS_PREFIX = "focus-"  # the end of a focus; the owner asked for it
 
 
 class ReminderKind(StrEnum):
@@ -64,6 +65,7 @@ class Reminder:
                 DOCUMENT_PREFIX,
                 AUTO_PREFIX,
                 HELD_PREFIX,
+                FOCUS_PREFIX,
             )
         )
 

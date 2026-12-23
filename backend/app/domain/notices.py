@@ -56,6 +56,7 @@ class NoticeContext:
     talking: bool
     away: bool
     spontaneous_today: int
+    focused: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,7 +82,7 @@ def route(reminder: Reminder, ctx: NoticeContext) -> Route:
     if cls is NoticeClass.OWNER:
         return Route.DELIVER
     over = cls is NoticeClass.SPONTANEOUS and ctx.spontaneous_today >= MAX_SPONTANEOUS
-    if ctx.quiet or ctx.talking or over:
+    if ctx.quiet or ctx.talking or ctx.focused or over:
         return Route.HOLD
     if ctx.away:
         return Route.PHONE if reminder.phone_fallback else Route.HOLD

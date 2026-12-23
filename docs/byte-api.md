@@ -149,7 +149,7 @@ briefing says "Hoje é feriado: X." or, up to 7 days ahead, "Próximo feriado: X
 |---|---|
 | `home` | `set_light`, `list_lights`, `set_climate`, `list_climates`, `home_status`, `run_scene`, `save_scene`, `delete_scene`, `list_scenes`, `schedule_action`, `list_scheduled_actions`, `cancel_scheduled_action`, `setup_routine`, `server_status`, `diagnostics`, `set_owner_filter` |
 | `music` | `play_music`, `queue_music`, `control_music`, `music_state`, `search_music`, `list_playlists`, `list_music_devices` |
-| `agenda` | `list_events`, `create_event`, `update_event`, `delete_event`, `create_reminder`, `list_reminders`, `cancel_reminder`, `daily_briefing`, `weekly_report`, `today_card`, `update_card`, `routine_tasks`, `checkin_task`, `create_task`, `edit_task`, `search_routine`, `remember`, `forget`, `list_memories`, `notify_phone`, `say`, `quiet`, `answer_question`, `holidays`, `anything_to_know`, `shift_today` |
+| `agenda` | `list_events`, `create_event`, `update_event`, `delete_event`, `create_reminder`, `list_reminders`, `cancel_reminder`, `daily_briefing`, `weekly_report`, `today_card`, `update_card`, `routine_tasks`, `checkin_task`, `create_task`, `edit_task`, `search_routine`, `remember`, `forget`, `list_memories`, `notify_phone`, `say`, `quiet`, `answer_question`, `holidays`, `anything_to_know`, `shift_today`, `focus` |
 | `finance` | `finance_summary`, `month_total`, `add_expense`, `add_income`, `pending_bills`, `pay_bill`, `card_status` |
 | `weather` | `get_weather`, `show_weather`, `where_am_i` |
 | `cameras` | `camera_snapshot`, `open_camera_live`, `close_camera_live`, `move_camera` |
@@ -157,6 +157,29 @@ briefing says "Hoje é feriado: X." or, up to 7 days ahead, "Próximo feriado: X
 | `health` | `health_alerts`, `health_exam` |
 | `projects` | `search_projects`, `create_document`, `open_project`*, `close_project`*, `start_lynus`*, `lynus_status` (* panel only) |
 | `muse` | `delegate_to_muse`, `muse_task_status` |
+
+## Status for screens and focus mode (Spec 15)
+
+`GET /status` answers `{"mood": "normal", "focus_until": null, "attention": null}`. It never fails
+because a source is down: it then reads `normal`, no focus, no attention. The same object plus
+`"type": "status"` is pushed on `/ws/notifications` and `/ws/panel`, once on connect (after the
+reminder backlog) and then only when it changed (checked every 30 s). It never comes between a
+reminder's header and its audio.
+
+- `mood`: `preocupado` (the server reports problems), else `orgulhoso` (study streak of 7 or
+  more, 9:00 to 22:00), else `sonolento` (23:00 to 6:00), else `animado` (9:00 to 12:00), else
+  `normal`. It is only shown; it changes nothing Byte does or says. Its sources are read every
+  10 minutes.
+- `focus_until`: ISO 8601 with offset while a focus runs, else `null`. Count down on the client;
+  there is no push per minute, and a passed time may be followed by the `null` up to 30 s later.
+- `attention`: always `null` for now.
+
+Focus: tool `focus(minutes)` (1 to 180; 0 ends it); "foco por 25 minutos", "foco por meia hora",
+"foco por uma hora", "para o foco" and "sai do foco" work in chat without the model. Starting
+runs the scene "foco" when there is one. While it runs, the notices Byte raises on its own are
+held; alarms, reminders and calendar warnings are not. At the end Byte says a short line
+(reminder id `focus-...`, not listed in `GET /reminders`) and then what it held. Ending it early
+says nothing more than the reply. A new start replaces the running one.
 
 ## Direct routes (no model)
 
@@ -187,8 +210,8 @@ routes return; raw vendor ids are never accepted (`422`).
 | Socket | Use |
 |---|---|
 | `WS /live` | Spoken conversation: PCM16 mono 24 kHz binary frames both ways. Protocol in `web-api-contract.md` → Voice. A client may send `{"type":"speaking"}` while its user talks (at most every 2 s); optional. It holds the server's idle clock (30 s by default), for up to 120 s per user turn. One session at a time. |
-| `WS /ws/notifications` | Proactive pushes (reminders, alarms, Muse results): `{"type":"reminder","id","kind"}` (plus `"ask": true` on a question) + one PCM frame; reply `{"type":"ack","id"}`. A client that ignores `ask` keeps working. The same socket carries the server voice client's settings: `{"type":"volume","level"}` and `{"type":"owner_only","on"}` to it, `{"type":"volume","level"}` and `{"type":"owner_only","on","ready"}` back. One listener. |
-| `WS /ws/panel` | Change pings for the panel (`weather`, `documents`, `camera`, `camera_live`, `lynus`). One panel. |
+| `WS /ws/notifications` | Proactive pushes (reminders, alarms, Muse results): `{"type":"reminder","id","kind"}` (plus `"ask": true` on a question) + one PCM frame; reply `{"type":"ack","id"}`. A client that ignores `ask` keeps working. The same socket carries the server voice client's settings: `{"type":"volume","level"}` and `{"type":"owner_only","on"}` to it, `{"type":"volume","level"}` and `{"type":"owner_only","on","ready"}` back. It also gets `{"type":"status",...}` (see Status for screens). Ignore types you do not know. One listener. |
+| `WS /ws/panel` | Change pings for the panel (`weather`, `documents`, `camera`, `camera_live`, `lynus`) and `{"type":"status",...}` with its data. One panel. |
 | `WS /ws/terminal` | The open project's `claude` terminal. Panel only. |
 
 Each socket keeps **one** client: a new connection closes the old one with code `4000`. Do not
@@ -232,6 +255,9 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 
 Newest first. One line per change that a client can notice.
 
+- **2026-12-23** — New `GET /status` (mood, focus, attention) and a `{"type":"status"}` push on
+  `/ws/notifications` and `/ws/panel`. New focus mode: tool `focus`, fast path "foco por N
+  minutos" and "para o foco"; its end is a `focus-` reminder on `/ws/notifications`.
 - **2026-12-23** — The fixed replies (light, air conditioner, music, "nothing new", the opening
   of a `held-` notice) now vary; do not match on their text. The owner's `data/persona.md`
   (`BYTE_PERSONA_PATH`) sets the tone of the model's answers.

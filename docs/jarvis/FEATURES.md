@@ -47,6 +47,15 @@ passo `play_music` com a playlist.
 - As frases prontas (luz, ar, música, avisos guardados, "nada de novo") variam sozinhas e não
   seguem a persona.
 
+## Foco e humor
+
+"Foco por 25 minutos" (ou meia hora, uma hora; 1 a 180 min) roda a cena "foco", se existir, e
+segura os avisos que o Byte puxaria sozinho. Alarmes, seus lembretes e avisos da agenda tocam
+normalmente. No fim ele diz uma frase curta e depois o que ficou guardado. "Para o foco" ou "sai
+do foco" encerra antes. Painel, app e corpo recebem o mesmo status (`GET /status`): humor
+(animado, normal, sonolento, preocupado, orgulhoso), até quando vai o foco e atenção (ainda
+vazia). O humor só aparece; não muda o que o Byte faz.
+
 ## Memória
 
 - "Lembra que eu prefiro o ar em 23" → guardado em `data/memory.json` e colocado em todo prompt
@@ -205,7 +214,7 @@ cortar o Byte continuam valendo para qualquer voz.
 
 - **Atalho local** (`BYTE_FAST_PATH=true`): no chat, frases curtas rodam sem chamar o modelo —
 "apaga/acende a luz", "liga/desliga o ar", "pausa", "continua", "próxima", "volume 30",
-"bom dia", "algo que eu deva saber", "alguma novidade", "o que eu perdi", "fica quieto hoje", "pode
+"bom dia", "algo que eu deva saber", "alguma novidade", "o que eu perdi", "foco por 25 minutos", "para o foco", "fica quieto hoje", "pode
 falar", "menos disso", "diagnóstico", "só me escuta", "escuta todo mundo", o nome de uma cena, "modo X", "ativa a cena X". Qualquer coisa a mais (horário,
 condição, pergunta, "e", cômodo) vai para o modelo.
 

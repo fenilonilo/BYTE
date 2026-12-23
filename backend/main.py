@@ -48,6 +48,7 @@ from app.api.deps import (
     get_runner,
     get_settings,
     get_speech,
+    get_status_hub,
     get_store,
     get_triggers,
     get_wall_clock,
@@ -79,6 +80,7 @@ from app.application.routine_nudge import run_routine_nudge
 from app.application.routine_sync import run_routine_sync
 from app.application.scheduled_actions import run_actions
 from app.application.server_status import run_server_alerts
+from app.application.status import run_status, run_status_inputs
 from app.application.weekly_report import run_weekly_report
 
 if TYPE_CHECKING:
@@ -224,6 +226,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         "reminders",
         lambda: run_reminders(get_reminder_hub(), get_wall_clock(), get_logger()),
     )
+    _start(background, "status", lambda: run_status(get_status_hub(), get_logger()))
+    _start(background, "status_inputs", lambda: run_status_inputs(get_status_hub(), get_logger()))
     _start(background, "actions", lambda: run_actions(get_action_scheduler(), get_logger()))
     _start(background, "briefing", _briefing_loop)
     _start(background, "weekly_report", _weekly_loop)

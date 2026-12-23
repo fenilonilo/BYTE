@@ -39,6 +39,7 @@ from app.api.deps import (
     get_scenes,
     get_server_speaker,
     get_settings,
+    get_status_hub,
     get_wall_clock,
     get_weather,
     get_weather_display,
@@ -90,6 +91,7 @@ from app.api.schemas import (
     SpeakerSchema,
     SpeakerVolumeSchema,
     StateSchema,
+    StatusSchema,
     WeatherForecastSchema,
     WeatherSchema,
 )
@@ -99,6 +101,7 @@ from app.application.pending_actions import NOTHING_PENDING, PendingActionStore
 from app.application.presence import Presence
 from app.application.server_speaker import ServerSpeaker
 from app.application.server_status import server_report
+from app.application.status import StatusHub
 from app.application.tool_runner import CONFIRM_ACTION, UNKNOWN_STATE, ToolRunner
 from app.application.tools.lists import resolve_list
 
@@ -151,6 +154,7 @@ Runner = Annotated[ToolRunner, Depends(get_runner)]
 Pending = Annotated[PendingActionStore, Depends(get_pending)]
 Weather = Annotated[WeatherPort, Depends(get_weather)]
 Display = Annotated[WeatherDisplay, Depends(get_weather_display)]
+Screens = Annotated[StatusHub, Depends(get_status_hub)]
 
 
 async def _run(runner: ToolRunner, tool: str, args: dict[str, object]) -> str:
@@ -487,6 +491,11 @@ async def exam_alerts(
             if r.out_of_range
         ]
     )
+
+
+@router.get("/status", response_model=StatusSchema)
+async def screen_status(hub: Screens) -> StatusSchema:
+    return StatusSchema.model_validate((await hub.current()).payload())
 
 
 @router.get("/reminders", response_model=RemindersSchema)

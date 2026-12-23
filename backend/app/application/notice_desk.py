@@ -59,12 +59,14 @@ class NoticeDesk:
         *,
         talking: Callable[[], bool],
         away: Callable[[], Awaitable[bool]],
+        focused: Callable[[], Awaitable[bool]] | None = None,
     ) -> None:
         self._state = state
         self._clock = clock
         self._window = window
         self._talking = talking
         self._away = away
+        self._focused = focused
         self._lock = asyncio.Lock()
 
     async def context(self) -> NoticeContext:
@@ -77,6 +79,7 @@ class NoticeDesk:
             talking=self._talking(),
             away=await self._away(),
             spontaneous_today=len(_strings(data.get("counted"))) if today else 0,
+            focused=self._focused is not None and await self._focused(),
         )
 
     def quiet_hours_end(self) -> datetime | None:

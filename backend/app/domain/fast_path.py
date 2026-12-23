@@ -82,11 +82,26 @@ _FIXED = tuple(
     )
 )
 _VOLUME = re.compile(r"volume (\d{1,3})")
+_FOCUS = re.compile(r"foco por (?:(\d{1,3}) minutos?|(meia hora)|uma hora)")
+_FOCUS_OFF = re.compile(r"(para|pare) o foco|sai do foco")
+MAX_FOCUS_MINUTES = 180
 _SCENE_PREFIX = re.compile(r"(modo|ativa|ative)( a cena)? (.+)")
 
 
 def _scene(name: str) -> FastCommand:
     return FastCommand("run_scene", {"name": name}, f"Pronto, cena {name}.")
+
+
+def _focus(said: str) -> FastCommand | None:
+    if _FOCUS_OFF.fullmatch(said):
+        minutes = 0
+    elif m := _FOCUS.fullmatch(said):
+        minutes = int(m[1]) if m[1] else 30 if m[2] else 60
+        if not 0 < minutes <= MAX_FOCUS_MINUTES:
+            return None
+    else:
+        return None
+    return FastCommand("focus", {"minutes": minutes}, None)
 
 
 def match(text: str, scene_names: Iterable[str] = ()) -> FastCommand | None:
@@ -104,4 +119,5 @@ def match(text: str, scene_names: Iterable[str] = ()) -> FastCommand | None:
         return _scene(scenes[m[3]])
     if (m := _VOLUME.fullmatch(said)) and int(m[1]) <= MAX_VOLUME:
         return FastCommand("control_music", {"volume": int(m[1])}, f"Pronto, volume {int(m[1])}.")
-    return next((c for pattern, c in _FIXED if pattern.fullmatch(said)), None)
+    fixed = next((c for pattern, c in _FIXED if pattern.fullmatch(said)), None)
+    return fixed or _focus(said)

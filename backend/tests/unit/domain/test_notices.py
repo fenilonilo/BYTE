@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, time, timedelta
 
 import pytest
@@ -151,3 +152,19 @@ def test_merged_notice_joins_texts_and_keeps_the_last_expiry() -> None:
     )
     assert merged((b, b), NOW, "x").phone_fallback is False
     assert merged((a, note("brief-2")), NOW, "x").expires_at is None
+
+
+@pytest.mark.unit
+def test_focus_holds_what_byte_would_say_on_its_own_but_not_the_owners() -> None:
+    focused = NoticeContext(
+        quiet=False, talking=False, away=True, spontaneous_today=0, focused=True
+    )
+    own = Reminder(
+        "focus-1", "Foco encerrado.", datetime(2026, 12, 22, tzinfo=UTC), ReminderKind.REMINDER
+    )
+    alarm = replace(own, id="brief-1", kind=ReminderKind.ALARM)
+    assert route(own, focused) is Route.DELIVER
+    assert route(alarm, focused) is Route.DELIVER
+    assert route(replace(own, id="brief-1"), focused) is Route.HOLD
+    assert route(replace(own, id="auto-bill-1"), focused) is Route.HOLD
+    assert not own.is_owned

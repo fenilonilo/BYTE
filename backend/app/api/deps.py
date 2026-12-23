@@ -69,6 +69,7 @@ from app.application.claude_bridge import ClaudeBridge
 from app.application.device_auth import DeviceAuth
 from app.application.diagnostics import CheckSpec, Diagnostics
 from app.application.document_hub import DocumentHub
+from app.application.focus import Focus
 from app.application.habits import HabitLog
 from app.application.holiday_calendar import HolidayCalendar
 from app.application.knowledge_indexer import KnowledgeIndexer
@@ -86,6 +87,7 @@ from app.application.reminder_hub import ReminderHub
 from app.application.routine_sync import RoutineSync
 from app.application.scheduled_actions import ActionScheduler
 from app.application.server_speaker import ServerSpeaker
+from app.application.status import StatusHub, server_trouble, study_streak
 from app.application.today import TodayTimeline
 from app.application.tool_runner import ToolRunner
 from app.application.tools.agenda import NOTION_DOC, ROUTINE
@@ -461,6 +463,34 @@ def get_notice_desk() -> NoticeDesk:
         get_settings().quiet_window(),
         talking=lambda: get_live_slot().busy,
         away=get_presence().away,
+        focused=_focused,
+    )
+
+
+async def _focused() -> bool:
+    return await get_focus().until() is not None
+
+
+@lru_cache
+def get_focus() -> Focus:
+    return Focus(
+        get_state(),
+        get_wall_clock(),
+        reminders=get_reminder_store(),
+        log=get_logger(),
+        phrases=get_phrases(),
+    )
+
+
+@lru_cache
+def get_status_hub() -> StatusHub:
+    clock, notion, host = get_wall_clock(), get_notion(), get_host_status()
+    return StatusHub(
+        get_focus().until,
+        clock,
+        get_logger(),
+        streak=None if notion is None else study_streak(notion, clock),
+        trouble=None if host is None else server_trouble(host, clock),
     )
 
 
@@ -1171,6 +1201,7 @@ def get_tools() -> Registry[Tool]:
         questions=get_questions(),
         holidays=(get_holiday_calendar(), get_wall_clock()),
         anything=get_anything(),
+        focus=get_focus(),
         documents=(store, get_week_data(), get_wall_clock())
         if (store := get_documents())
         else None,
