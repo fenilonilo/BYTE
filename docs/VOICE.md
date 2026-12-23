@@ -129,8 +129,10 @@ sudo -u byte STATE_DIRECTORY=/var/lib/byte-voice .venv/bin/python -m voice.owner
 sudo systemctl restart byte-voice
 ```
 
-It prints how many clips it got right, both on the ones it learned from and on the newest fifth
-of the days, which it never saw. Judge it by the second line. It needs `scikit-learn`, which the
+It prints how many clips it got right, always scored by a model that had not seen them: first the
+training clips (5-fold), then the newest fifth of the days. Judge it by the second line, and leave
+the filter off if it recognised fewer than 9 in 10 of your calls. It is tuned to let you in rather
+than to keep others out: with this many recordings it blocks about half of the other voices. It needs `scikit-learn`, which the
 openWakeWord install below already brings; the running service uses numpy only. Pass
 `--model <path>` if `BYTE_VOICE_WAKE_MODEL` is not `models/ei_byte.onnx`, and train again after
 changing the wake model.

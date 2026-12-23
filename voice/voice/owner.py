@@ -34,6 +34,9 @@ MODEL_FILE = "owner.npz"
 CHOICE_FILE = "owner_only.json"
 LAST_SECOND_FRAMES = 13
 ACCEPT_PERCENT = 97
+FOLDS = 5
+SEED = 0
+REGULARISATION = 0.01  # C: 1536 features and a few dozen clips overfit at the default 1
 
 
 class FeatureDetector(Protocol):
@@ -161,7 +164,7 @@ class OwnerGate:
 
 @dataclass(frozen=True, slots=True)
 class TrainReport:
-    """(right, total) of the owner's clips and of everyone else's, trained on and held out."""
+    """(right, total) of the owner's clips and of everyone else's, out of fold and held out."""
 
     owner: tuple[int, int]
     others: tuple[int, int]
@@ -191,7 +194,7 @@ def _fit(rows: list[NDArray[np.float32]], mine: list[bool]) -> OwnerModel:
 
     data = np.array(rows, dtype=np.float64)
     scaler = StandardScaler().fit(data)
-    regression = LogisticRegression(class_weight="balanced", max_iter=1000)
+    regression = LogisticRegression(C=REGULARISATION, class_weight="balanced", max_iter=1000)
     regression.fit(scaler.transform(data), np.array(mine))
     return OwnerModel(
         np.asarray(regression.coef_, dtype=np.float64)[0],
@@ -202,8 +205,28 @@ def _fit(rows: list[NDArray[np.float32]], mine: list[bool]) -> OwnerModel:
     )
 
 
-def _right(model: OwnerModel, last: list[NDArray[np.float32]], mine: bool) -> tuple[int, int]:
-    return sum((model.score(f) >= model.threshold) == mine for f in last), len(last)
+def _out_of_fold(clips: list[list[NDArray[np.float32]]], mine: list[bool]) -> list[float]:
+    """Each clip's score from a model that never saw any of its frames."""
+    from sklearn.model_selection import StratifiedKFold  # noqa: PLC0415 - training only
+
+    folds = min(FOLDS, sum(mine), len(mine) - sum(mine))
+    if folds < 2:  # noqa: PLR2004 - a fold needs something left to fit on
+        raise ValueError(
+            "Para treinar preciso de gravações suas e de outros em dias diferentes: "
+            "os dias mais recentes ficam só para o teste."
+        )
+    scores = [0.0] * len(clips)
+    splitter = StratifiedKFold(folds, shuffle=True, random_state=SEED)
+    for fitted, unseen in splitter.split(np.zeros(len(mine)), np.array(mine)):
+        rows = [row for i in fitted for row in clips[i]]
+        model = _fit(rows, [mine[i] for i in fitted for _ in clips[i]])
+        for i in unseen:
+            scores[i] = model.score(clips[i][-1])
+    return scores
+
+
+def _right(scores: list[float], threshold: float, mine: bool) -> tuple[int, int]:
+    return sum((score >= threshold) == mine for score in scores), len(scores)
 
 
 def train(
@@ -215,34 +238,33 @@ def train(
     """Fit from the labelled clips and save, or raise ValueError and write nothing."""
     used = usable(clips, LabelStore(clips / "labels.json").all(), "treinar o filtro")
     held = held_out_days(used)
-    rows: list[NDArray[np.float32]] = []
+    clip_samples: list[list[NDArray[np.float32]]] = []
     mine: list[bool] = []
-    # a clip counts once, by its last sample: the frame the gate would have been asked about
-    last: dict[tuple[bool, bool], list[NDArray[np.float32]]] = {
-        (test, owner): [] for test in (False, True) for owner in (False, True)
-    }
+    tests: list[tuple[NDArray[np.float32], bool]] = []
     for name, label in sorted(used.items()):
         samples = _samples(clips / name, detector_factory(), threshold)
-        test, owner = local_day(name) in held, label == "eu"
-        last[test, owner].append(samples[-1])
-        if not test:
-            rows += samples
-            mine += [owner] * len(samples)
-    if not (last[False, True] and last[False, False]):
-        raise ValueError(
-            "Para treinar preciso de gravações suas e de outros em dias diferentes: "
-            "os dias mais recentes ficam só para o teste."
-        )
-    model = _fit(rows, mine)
-    scores = sorted((model.score(f) for f in last[False, True]), reverse=True)
-    needed = (ACCEPT_PERCENT * len(scores) + 99) // 100
-    model = OwnerModel(model.weights, model.bias, model.mean, model.scale, scores[needed - 1])
+        if local_day(name) in held:
+            tests.append((samples[-1], label == "eu"))
+        else:
+            clip_samples.append(samples)
+            mine.append(label == "eu")
+    # a clip counts once, by its last sample: the frame the gate would have been asked about
+    unseen = _out_of_fold(clip_samples, mine)
+    owner = [s for s, is_owner in zip(unseen, mine, strict=True) if is_owner]
+    others = [s for s, is_owner in zip(unseen, mine, strict=True) if not is_owner]
+    needed = (ACCEPT_PERCENT * len(owner) + 99) // 100
+    accept = sorted(owner, reverse=True)[needed - 1]
+    final = _fit(
+        [row for samples in clip_samples for row in samples],
+        [m for samples, m in zip(clip_samples, mine, strict=True) for _ in samples],
+    )
+    model = OwnerModel(final.weights, final.bias, final.mean, final.scale, accept)
     model.save(out)
     return TrainReport(
-        owner=_right(model, last[False, True], mine=True),
-        others=_right(model, last[False, False], mine=False),
-        test_owner=_right(model, last[True, True], mine=True),
-        test_others=_right(model, last[True, False], mine=False),
+        owner=_right(owner, accept, mine=True),
+        others=_right(others, accept, mine=False),
+        test_owner=_right([model.score(f) for f, m in tests if m], accept, mine=True),
+        test_others=_right([model.score(f) for f, m in tests if not m], accept, mine=False),
     )
 
 
@@ -282,6 +304,7 @@ def main(argv: list[str] | None = None) -> None:
         f"Filtro treinado e salvo em {state_dir() / MODEL_FILE}.\n"
         f"No treino: {line(done.owner, done.others)}.\n"
         f"No teste (dias mais recentes): {line(done.test_owner, done.test_others)}.\n"
+        "Se o teste reconheceu menos de 9 em cada 10 chamadas suas, deixe o filtro desligado.\n"
         "Reinicie o byte-voice para usar.\n"
     )
 

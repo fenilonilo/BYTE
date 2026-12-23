@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 from tests.fakes.logger import RecordingLogger
+from voice import owner as owner_module
 from voice.owner import FEATURES, OwnerGate, OwnerModel, main, train
 
 if TYPE_CHECKING:
@@ -167,6 +168,75 @@ def recordings(clips: Path, days: range, mine: int, others: int) -> None:
     (clips / "labels.json").write_text(json.dumps(labels))
 
 
+class NoisyDetector(Detector):
+    """A faint sign of the speaker under noise of its own in every clip: easy to memorise."""
+
+    def features(self) -> NDArray[np.float32]:
+        noise = np.random.default_rng(self.made).normal(0, 1, FEATURES).astype(np.float32)
+        return features(self._last) * 0.12 + noise
+
+
+def test_the_threshold_comes_from_clips_the_model_has_not_seen(tmp_path: Path) -> None:
+    recordings(tmp_path, range(1, 11), mine=30, others=20)
+    Detector.made = 0
+    report = train(tmp_path, tmp_path / "owner.npz", NoisyDetector)
+    model = OwnerModel.load(tmp_path / "owner.npz", RecordingLogger())
+    assert model is not None
+    # train reads the clips in name order and makes one detector each, so their noise repeats
+    scores: dict[tuple[bool, bool], list[float]] = {}
+    for number, name in enumerate(sorted(json.loads((tmp_path / "labels.json").read_text())), 1):
+        detector = NoisyDetector()
+        detector.made = number
+        detector(np.full(1280, OWNER if int(name[13:15]) < 30 else OTHER, np.int16).tobytes())
+        key = int(name[6:8]) > 8, int(name[13:15]) < 30
+        scores.setdefault(key, []).append(model.score(detector.features()))
+    fitted = min(scores[False, True])  # 97% of the 24 the saved model was fitted on
+    refused_by_fitted = sum(s < fitted for s in scores[True, True])
+    assert refused_by_fitted >= 3  # of 6: the trap
+    assert report.test_owner == (6, 6)
+    assert model.threshold < fitted
+
+
+def test_the_frames_of_a_clip_stay_in_one_fold(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Marked(Detector):
+        def features(self) -> NDArray[np.float32]:
+            marked = super().features()
+            marked[0] = self.made
+            return marked
+
+    fits: list[list[int]] = []
+    real = owner_module._fit  # pyright: ignore[reportPrivateUsage]
+
+    def spy(rows: list[NDArray[np.float32]], mine: list[bool]) -> OwnerModel:
+        fits.append([int(row[0]) for row in rows])
+        return real(rows, mine)
+
+    monkeypatch.setattr("voice.owner._fit", spy)
+    recordings(tmp_path, range(1, 11), mine=30, others=20)
+    Detector.made = 0
+    train(tmp_path, tmp_path / "owner.npz", Marked)
+
+    *folds, final = fits
+    assert len(folds) == 5
+    assert len(set(final)) == 40  # every training clip, three frames each
+    assert all(ids.count(clip) == 3 for ids in fits for clip in set(ids))
+    left_out = [set(final) - set(ids) for ids in folds]
+    assert sum(map(len, left_out)) == 40  # each clip is scored by exactly one fold
+    assert set().union(*left_out) == set(final)
+
+
+def test_one_training_clip_of_a_class_is_not_enough(tmp_path: Path) -> None:
+    recordings(tmp_path, range(1, 11), mine=20, others=0)
+    labels = json.loads((tmp_path / "labels.json").read_text())
+    for index in range(10):
+        labels[record(tmp_path, 1 if index == 0 else 10, 30 + index, OTHER)] = "nao"
+    (tmp_path / "labels.json").write_text(json.dumps(labels))
+    with pytest.raises(ValueError, match="dias diferentes"):
+        train(tmp_path, tmp_path / "owner.npz", Detector)
+
+
 def test_training_holds_out_the_newest_days_and_reports_them(tmp_path: Path) -> None:
     recordings(tmp_path, range(1, 11), mine=30, others=20)
     Detector.made = 0
@@ -210,6 +280,7 @@ def test_the_command_says_how_many_it_got_right(
     said = capsys.readouterr().out
     assert "suas reconhecidas 6 de 6" in said
     assert "de outros recusadas 4 de 4" in said
+    assert "menos de 9 em cada 10" in said
     assert (tmp_path / "owner.npz").is_file()
 
 
