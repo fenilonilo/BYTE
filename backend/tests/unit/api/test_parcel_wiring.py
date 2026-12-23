@@ -37,3 +37,22 @@ async def test_the_tools_briefing_and_anything_see_the_same_list() -> None:
     line = 'Encomendas de hoje: "Fone", saiu para entrega.'
     assert line in await deps.get_briefing().compose()
     assert line in await deps.get_anything().compose()
+
+
+async def test_without_a_key_there_is_no_source(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BYTE_PACOTEVICIO_KEY", "")
+    monkeypatch.setattr(deps.get_settings(), "pacotevicio_key", None)
+    assert deps.get_parcel_sources() == ()
+    assert deps.get_parcels().attribution is None
+    checks = (await deps.get_diagnostics().run()).checks
+    assert next(c for c in checks if c.key == "parcels.tracker").status == "off"
+
+
+async def test_with_a_key_the_tracker_is_the_source(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BYTE_PACOTEVICIO_KEY", "pv_test")
+    service = deps.get_parcels()
+    assert [s.name for s in service.sources()] == ["pacotevicio"]
+    assert service.attribution is not None
+    checks = (await deps.get_diagnostics().run()).checks
+    row = next(c for c in checks if c.key == "parcels.tracker")
+    assert (row.status, row.reason) == ("ok", "0 consultas em 30 dias")

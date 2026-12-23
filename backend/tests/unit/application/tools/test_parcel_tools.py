@@ -10,16 +10,25 @@ from app.adapters.memory.in_memory_parcels import InMemoryParcelStore
 from app.application.parcels import ParcelService
 from app.application.tools.parcels import ListParcels, TrackParcel
 from app.domain.exceptions import ToolArgumentError
-from app.domain.parcels import ParcelStatus as S, Sighting
+from app.domain.parcels import Parcel, ParcelStatus as S, Sighting
+from app.ports.parcels import ParcelSourcePort
 from tests.fakes.logger import RecordingLogger
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
 pytestmark = pytest.mark.unit
 
 NOW = datetime(2026, 12, 23, 15, 0, tzinfo=UTC)
 CODE = "AB123456789BR"
+
+
+class Silent(ParcelSourcePort):
+    name = "silent"
+
+    async def fetch(self, parcels: Sequence[Parcel], now: datetime) -> Sequence[Sighting]:
+        return ()
 
 
 @pytest.fixture
@@ -41,6 +50,20 @@ async def test_track_says_what_it_can_do_and_never_the_code(service: ParcelServi
 async def test_track_without_a_name(service: ParcelService) -> None:
     said = await TrackParcel(service).execute({"value": CODE}, "k")
     assert said.startswith("Anotei a encomenda. ")
+
+
+async def test_track_with_a_tracker_says_when_it_will_look(tmp_path: Path) -> None:
+    service = ParcelService(
+        InMemoryParcelStore(),
+        (Silent(),),
+        JsonReminderStore(tmp_path / "r.json"),
+        lambda: NOW,
+        RecordingLogger(),
+    )
+    said = await TrackParcel(service).execute({"value": CODE}, "k")
+    assert said == "Anotei a encomenda. Consulto o rastreio em até meia hora e aviso quando mudar."
+    link = await TrackParcel(service).execute({"value": "https://x.test/1"}, "k")
+    assert link == "Anotei a encomenda. Ainda não acompanho link, só guardo na lista."
 
 
 async def test_list_nothing(service: ParcelService) -> None:

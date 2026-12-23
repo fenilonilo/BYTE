@@ -34,6 +34,12 @@ def no_parcels_file(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 
 @pytest.fixture(autouse=True)
+def no_parcel_tracker(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A key in the developer's own settings file must never reach the real tracker."""
+    monkeypatch.setattr("app.adapters.pacotevicio.tracker.URL", "http://127.0.0.1:9/")
+
+
+@pytest.fixture(autouse=True)
 def clear_dependency_caches() -> Iterator[None]:
     """`lru_cache` singletons must not leak between tests."""
     for fn in _CACHED:

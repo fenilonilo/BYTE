@@ -129,6 +129,16 @@ class Attribution:
 
 
 @dataclass(frozen=True, slots=True)
+class QuotaState:
+    """A source with a request budget, as the diagnostics show it."""
+
+    refused: bool  # the key was not accepted
+    resting_until: datetime | None
+    used: int  # requests in the last 30 days
+    spent: bool  # no request left for now
+
+
+@dataclass(frozen=True, slots=True)
 class SourceState:
     name: str
     ok: bool = True

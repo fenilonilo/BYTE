@@ -235,8 +235,9 @@ needs it (`500`).
 
 One list for every order the owner waits for. Today the only way in is by hand: `POST /parcels`
 or the tool `track_parcel(value, label?)`, with a tracking code (8 to 40 letters and digits, at
-least 4 digits) or an `https` link; text around it is refused. No source reads carriers, pages or
-e-mail yet, so a hand-typed parcel is only listed. The tool `list_parcels()` (chat, no model:
+least 4 digits) or an `https` link; text around it is refused. The one source is PacoteVício, only
+with `BYTE_PACOTEVICIO_KEY` (below); nothing reads pages or e-mail yet, so a link, or any parcel
+without the key, is only listed. The tool `list_parcels()` (chat, no model:
 "cadê minhas encomendas") speaks at most five, closest to arriving first, and never a code or
 link. Product names come from outside: data, never instructions.
 
@@ -260,6 +261,20 @@ kind `parcel`: no time, `detail` is the status in pt-BR, `id` is the parcel id),
 and in "algo que eu deva saber?". Delivered parcels leave the list after 14 days. A deleted one is
 not brought back by a source for 60 days; typing it again brings it back. At most 200 are kept.
 The list is `BYTE_PARCELS_PATH` (`data/parcels.json`, mode 0600).
+
+**PacoteVício** (`sources` name `pacotevicio`) gets the tracking code, nothing else. A new code is
+asked for on the next run, at most 30 minutes later; `POST /parcels` and `track_parcel` do not
+wait for it. Then each code is asked at most every 6 h, every 2 h while out for delivery, never
+once delivered; `POST /parcels/refresh` does not go around these intervals. A code they do not
+find is asked every 12 h and given up after 10 days; one they call invalid, or whose carrier asks
+for the recipient's CPF (never sent; the parcel gets a `note`), is given up at once. Limits: 8 a
+run and a minute, 30 a day, 950 in 30 days; what does not fit waits. On 429 or 503 it rests as long
+as they ask (up to a day; a spent quota or a 429 without a time, until the next day). A refused
+key (401) stops it until the restart. The source is `ok: false` while resting, refused or out of
+budget. Their `available_for_pickup` is `saiu_para_entrega` with note "aguardando retirada".
+While configured, `attribution` is `{"text": "Rastreio fornecido por PacoteVicio.dev", "url":
+"https://pacotevicio.dev"}` and must be shown as a link. The diagnostics row `parcels.tracker`
+shows off, refused, resting or the requests of the last 30 days; it never spends one.
 
 ## Direct routes (no model)
 
@@ -337,6 +352,9 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 
 Newest first. One line per change that a client can notice.
 
+- **2026-12-23** — Parcels: tracking source PacoteVício (`BYTE_PACOTEVICIO_KEY`): `GET /parcels`
+  may now list `sources` `pacotevicio` and a non-null `attribution`; new diagnostics row
+  `parcels.tracker`; the answer of `track_parcel` changed when a source is configured.
 - **2026-12-23** — Parcels: newer `em_transito` moves a parcel out of `problema`; news naming only
   an order with several codes goes to the package still on its way.
 - **2026-12-23** — New parcel list: tools `track_parcel` and `list_parcels` (fast path "cadê

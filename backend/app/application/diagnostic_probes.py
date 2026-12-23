@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 
     from app.application.diagnostics import ProbeResult
     from app.application.holiday_calendar import HolidayCalendar
+    from app.domain.parcels import QuotaState
     from app.ports.calendar import CalendarPort
     from app.ports.climate import ClimatePort
     from app.ports.document_store import DocumentStorePort
@@ -146,6 +147,23 @@ def holidays(
         if await calendar.ready(clock().year):
             return OK
         return "degraded", "sem os feriados nacionais deste ano"
+
+    return probe
+
+
+def parcel_tracker(
+    read: Callable[[datetime], Awaitable[QuotaState]], clock: Callable[[], datetime]
+) -> Callable[[], Awaitable[ProbeResult]]:
+    async def probe() -> ProbeResult:
+        state = await read(clock())  # reads the counters, never spends a request
+        if state.refused:
+            return "error", "credencial recusada (401)"
+        used = f"{state.used} consultas em 30 dias"
+        if state.resting_until:
+            return "degraded", f"descansando até {state.resting_until:%d/%m %H:%M}; {used}"
+        if state.spent:
+            return "degraded", f"limite atingido; {used}"
+        return "ok", used
 
     return probe
 

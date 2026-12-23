@@ -189,8 +189,17 @@ leite". As listas são as do Google Tasks: edite também pelo celular. Painel: s
 ## Encomendas
 
 - "Rastreia AB123456789BR, é o fone" (ou um link https) põe na lista; "cadê minhas encomendas?"
-  diz as cinco mais perto de chegar, sem falar código nem link. Por enquanto só entra à mão:
-  nenhum rastreador, página ou e-mail é lido ainda.
+  diz as cinco mais perto de chegar, sem falar código nem link. Por enquanto a lista só entra à
+  mão; nenhuma página ou e-mail é lido ainda.
+- Rastreio por código (PacoteVício), uma vez: crie a conta grátis em pacotevicio.dev, ponha a
+  chave na variável `BYTE_PACOTEVICIO_KEY` da configuração do servidor e reinicie o Byte. Sem a
+  chave o código só fica na lista, e links continuam só na lista. Sai da casa apenas o código de
+  rastreio; o CPF nunca é enviado, então quando a transportadora (J&T) exige CPF o Byte anota e
+  você acompanha pelo site.
+- Limites: código novo é consultado em até meia hora; depois a cada 6 h (2 h quando saiu para
+  entrega, 12 h se não encontrado, desistindo em 10 dias); no máximo 8 por vez, 30 por dia e 950
+  em 30 dias (o plano grátis dá 1.000). Atualizar à mão não fura esses intervalos. O diagnóstico
+  mostra se a chave foi recusada, se está descansando e quantas consultas já foram.
 - O Byte avisa uma vez: saiu para entrega, entregue, problema, passou da data prometida e 7 dias
   sem novidade. "Menos disso" silencia por 30 dias. O que chega hoje aparece no Hoje, no resumo do
   dia e em "algo que eu deva saber?".

@@ -125,6 +125,7 @@ if TYPE_CHECKING:
 
     from google import genai
 
+    from app.adapters.pacotevicio.tracker import PacoteVicioTracker
     from app.application.diagnostics import ProbeResult
     from app.application.proactive import Trigger
     from app.application.registry import Registry
@@ -374,9 +375,26 @@ def get_diary() -> DiaryPort:
 
 
 @lru_cache
+def get_pacotevicio() -> PacoteVicioTracker | None:
+    """The tracking source; off without BYTE_PACOTEVICIO_KEY."""
+    key = get_settings().pacotevicio_key
+    if key is None:
+        return None
+
+    def build() -> PacoteVicioTracker | None:
+        from app.adapters.pacotevicio.tracker import (  # noqa: PLC0415 - optional extra
+            PacoteVicioTracker,
+        )
+
+        return PacoteVicioTracker(key, get_state(), get_logger())
+
+    return _degrade("parcels.tracker", build, lambda: None)
+
+
+@lru_cache
 def get_parcel_sources() -> tuple[ParcelSourcePort, ...]:
-    """Only the configured ones; none yet."""
-    return ()
+    """Only the configured ones."""
+    return tuple(s for s in (get_pacotevicio(),) if s is not None)
 
 
 @lru_cache
@@ -1161,6 +1179,15 @@ def get_diagnostics() -> Diagnostics:
             info,
             "extra 'weather' (aiohttp)",
             probes.holidays(get_holiday_calendar(), clock),
+        ),
+        CheckSpec(
+            "parcels.tracker",
+            "Rastreio (PacoteVício)",
+            info,
+            "BYTE_PACOTEVICIO_KEY; docs/jarvis/FEATURES.md",
+            probes.parcel_tracker(tracker.status, clock)
+            if (tracker := get_pacotevicio())
+            else None,
         ),
         CheckSpec(
             "speech",

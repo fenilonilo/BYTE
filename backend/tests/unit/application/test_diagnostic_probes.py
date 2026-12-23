@@ -16,6 +16,7 @@ from app.adapters.memory.silent_speech import SilentSpeech
 from app.application import diagnostic_probes as probes
 from app.domain.exceptions import LightError, LiveVideoUnavailableError, MusicOfflineError
 from app.domain.host_status import HostStatus
+from app.domain.parcels import QuotaState
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -133,3 +134,27 @@ async def test_live_video_probe() -> None:
     assert await probes.live_video(FakeLiveVideo())() == ("ok", "go2rtc no ar")
     with pytest.raises(LiveVideoUnavailableError):
         await probes.live_video(FakeLiveVideo(down=True))()
+
+
+@pytest.mark.parametrize(
+    ("state", "expected"),
+    [
+        (QuotaState(False, None, 12, False), ("ok", "12 consultas em 30 dias")),
+        (QuotaState(True, None, 1, False), ("error", "credencial recusada (401)")),
+        (
+            QuotaState(False, datetime(2026, 12, 24, tzinfo=UTC), 3, False),
+            ("degraded", "descansando até 24/12 00:00; 3 consultas em 30 dias"),
+        ),
+        (
+            QuotaState(False, None, 950, True),
+            ("degraded", "limite atingido; 950 consultas em 30 dias"),
+        ),
+    ],
+)
+async def test_parcel_tracker(state: QuotaState, expected: tuple[str, str]) -> None:
+    async def read(now: datetime) -> QuotaState:
+        return state
+
+    assert await probes.parcel_tracker(read, lambda: datetime(2026, 12, 23, tzinfo=UTC))() == (
+        expected
+    )

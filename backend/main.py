@@ -38,6 +38,7 @@ from app.api.deps import (
     get_music,
     get_notice_desk,
     get_notion,
+    get_pacotevicio,
     get_parcels,
     get_project_session,
     get_push,
@@ -261,6 +262,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         await close()
     if (notion := get_notion()) is not None:
         await notion.aclose()
+    if (tracker := get_pacotevicio()) is not None:
+        await tracker.aclose()
     if (phone := get_push()) is not None:
         await phone.aclose()
 

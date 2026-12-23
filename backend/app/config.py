@@ -97,6 +97,7 @@ class Settings(BaseSettings):
     # Reminders: kept in a JSON file; spoken with a local Piper voice (.onnx), beep-only if unset.
     reminders_path: str = "data/reminders.json"
     parcels_path: str = "data/parcels.json"
+    pacotevicio_key: SecretStr | None = None  # follows tracking codes; unset: no source
     muse_queue_path: str = ""  # SQLite file shared with the Muse bridge; empty = in memory
     muse_history_path: str = "data/muse-history.json"
     # Transcripts survive restarts here; "memory" = in-memory only (empty env is ignored).
