@@ -175,7 +175,15 @@ class GmailOrders(ParcelSourcePort):
     async def fetch(self, parcels: Sequence[Parcel], now: datetime) -> Sequence[Sighting]:
         if self._refused == "token":
             raise ParcelSourceError("gmail login refused")
-        self._failing = True  # until this run gets to its end
+        try:
+            found = await self._read(parcels, now)
+        except BaseException:  # the service's time limit included
+            self._failing = True
+            raise
+        self._failing, self._refused = False, ""
+        return found
+
+    async def _read(self, parcels: Sequence[Parcel], now: datetime) -> list[Sighting]:
         deadline = time.monotonic() + RUN_SECONDS
         ledger = await self._load()
         ledger.since = ledger.since or now
@@ -205,7 +213,6 @@ class GmailOrders(ParcelSourcePort):
             raise ParcelSourceError("gmail messages could not be read")
         ledger.read_at = now
         await self._save(ledger)
-        self._failing, self._refused = False, ""
         if handled:
             self._log.info("parcels.mail_read", count=handled)
         return found

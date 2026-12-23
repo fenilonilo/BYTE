@@ -109,3 +109,11 @@ async def test_without_a_gmail_token_the_row_is_off(monkeypatch: pytest.MonkeyPa
     assert deps.get_gmail_orders() is None
     checks = (await deps.get_diagnostics().run()).checks
     assert next(c for c in checks if c.key == "parcels.gmail").status == "off"
+
+
+async def test_calendar_set_up_but_no_mail_login_is_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(deps.get_settings(), "google_client_id", "cid")
+    monkeypatch.setattr(deps.get_settings(), "google_client_secret", SecretStr("cs"))
+    monkeypatch.setattr(deps.get_settings(), "gmail_refresh_token", None)
+    checks = (await deps.get_diagnostics().run()).checks
+    assert next(c for c in checks if c.key == "parcels.gmail").status == "off"

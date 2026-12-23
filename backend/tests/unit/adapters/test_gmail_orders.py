@@ -344,9 +344,27 @@ async def test_a_listing_that_fails_is_tried_again(kit: Kit, status: int, refuse
 
 async def test_a_run_stops_in_time(kit: Kit, monkeypatch: pytest.MonkeyPatch) -> None:
     assert module.RUN_SECONDS + 2 * module.TIMEOUT < SOURCE_TIMEOUT
-    monkeypatch.setattr(module, "RUN_SECONDS", 0.05)
-    kit.google.delay = 0.04
+    monkeypatch.setattr(module, "RUN_SECONDS", 0.3)
+    kit.google.delay = 0.1
     for n in range(5):
         kit.google.mail[f"m{n}"] = message()
     found = await kit.fetch()
     assert 0 < len(found) < 5
+
+
+async def test_a_source_is_not_failing_while_it_reads(kit: Kit) -> None:
+    kit.google.mail["a"] = message()
+    kit.google.delay = 0.1
+    running = asyncio.create_task(kit.fetch())
+    while not kit.google.seen:  # noqa: ASYNC110 - the fake server has no event
+        await asyncio.sleep(0.01)
+    assert not (await kit.source.status(NOW)).failing
+    await running
+
+
+async def test_a_reading_cut_off_shows_as_failing(kit: Kit) -> None:
+    kit.google.mail["a"] = message()
+    kit.google.delay = 1.0
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(kit.fetch(), 0.3)
+    assert (await kit.source.status(NOW)).failing

@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from app.domain.parcels import ParcelStatus as S
+from app.domain.parcels import MAX_PRODUCT, ParcelStatus as S
 from app.domain.store_emails import parse_store_email
 
 pytestmark = pytest.mark.unit
@@ -132,3 +132,53 @@ def test_the_year_comes_from_the_message(at: datetime, written: str, eta: date |
     found = parse_store_email("amazon", "Pedido enviado", body, at=at, source="gmail")
     assert found is not None
     assert found.eta == eta
+
+
+@pytest.mark.parametrize(
+    "subject",
+    [
+        "Seu pedido foi entregue aos Correios",
+        "Seu pedido foi entregue para os Correios",
+        "Seu pedido foi entregue no ponto de retirada",
+        "Seu pedido foi entregue na agência",
+        "Seu pedido ainda não foi entregue",
+    ],
+)
+def test_no_delivery_or_problem_is_made_up(subject: str) -> None:
+    assert parse_store_email("amazon", subject, _BODIES["amazon"], at=AT, source="gmail") is None
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        "Previsão de entrega: 28/12 a 30/12",
+        "Previsão de entrega: 28/12 - 30/12",
+        "chega até 28 de dezembro a 2 de janeiro",
+        "previsto para 28/12 ou 29/12",
+    ],
+)
+def test_a_range_is_not_a_date(written: str) -> None:
+    body = f"Pedido {AMAZON}. {written}."
+    found = parse_store_email("amazon", "Pedido enviado", body, at=AT, source="gmail")
+    assert found is not None
+    assert found.eta is None
+
+
+@pytest.mark.parametrize(
+    ("subject", "status"),
+    [
+        ('"A caminho do sucesso": atualização', None),
+        ('Enviado: "Quando tudo muda"', S.ENVIADO),
+    ],
+)
+def test_the_product_name_is_not_a_status(subject: str, status: S | None) -> None:
+    found = parse_store_email("amazon", subject, _BODIES["amazon"], at=AT, source="gmail")
+    assert (found.status if found else None) == status
+
+
+def test_a_long_product_line_is_cut() -> None:
+    body = f"Pedido {AMAZON}\nProduto: {'Fone ' * 20}Entrega: Rua Inventada 42"
+    found = parse_store_email("amazon", "Pedido enviado", body, at=AT, source="gmail")
+    assert found is not None
+    assert len(found.product) <= MAX_PRODUCT
+    assert "Rua" not in found.product

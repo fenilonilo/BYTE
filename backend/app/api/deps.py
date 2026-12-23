@@ -1242,14 +1242,16 @@ def get_diagnostics() -> Diagnostics:
             "E-mails de loja (Gmail)",
             info,
             "scripts/gmail_login.py; BYTE_GMAIL_REFRESH_TOKEN",
+            # off without its own token: the client is the calendar's, already set up
             _gate(
                 {
                     "BYTE_GOOGLE_CLIENT_ID": s.google_client_id is not None,
                     "BYTE_GOOGLE_CLIENT_SECRET": s.google_client_secret is not None,
-                    "BYTE_GMAIL_REFRESH_TOKEN": s.gmail_refresh_token is not None,
                 },
                 lambda: probes.parcel_mail(_present(get_gmail_orders()).status, clock),
-            ),
+            )
+            if s.gmail_refresh_token
+            else None,
         ),
         CheckSpec(
             "parcels.links",

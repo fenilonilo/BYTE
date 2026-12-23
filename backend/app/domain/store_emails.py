@@ -10,7 +10,7 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 from app.domain.briefing import MONTHS
-from app.domain.parcels import ParcelStatus, Sighting, parse_value
+from app.domain.parcels import MAX_PRODUCT, ParcelStatus, Sighting, clean, parse_value
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -23,8 +23,10 @@ _PROBLEM = re.compile(
     r"não (?:foi entregue|foi possível entregar|conseguimos entregar)|tentativa de entrega"
     r"|problema (?:na|com a|com sua) entrega"
 )
-_NOT_YET = re.compile(r"\b(?:não|ainda|quando)\b")
-_TO_CARRIER = r"(?!\s+(?:à|ao|a|para)\s+(?:a\s+)?(?:transportadora|correios))"
+_PENDING = re.compile(r"\bainda\b")
+_NOT_YET = re.compile(r"\b(?:não|quando)\b")
+# handed to a carrier or left at a counter is not delivered to the owner
+_ELSEWHERE = r"(?!\s+(?:a|à|às|ao|aos|para|no ponto|na agência)\b)"
 _STATUSES = tuple(
     (status, re.compile(pattern))
     for status, pattern in (
@@ -32,7 +34,7 @@ _STATUSES = tuple(
         (
             ParcelStatus.ENTREGUE,
             r"(?:\bfoi entregue\b|^entregue\b|\b(?:pedido|pacote) entregue\b"
-            r"|\bentregamos (?:o )?(?:seu )?(?:pedido|pacote)\b)" + _TO_CARRIER,
+            r"|\bentregamos (?:o )?(?:seu )?(?:pedido|pacote)\b)" + _ELSEWHERE,
         ),
         (ParcelStatus.EM_TRANSITO, r"\ba caminho\b|\bem trânsito\b"),
         (
@@ -56,7 +58,8 @@ _QUOTED = re.compile(r"[\"“]([^\"“”]{3,})[\"”]")
 _DATE = re.compile(
     r"(?:previsão de entrega|entrega prevista|previst[oa]|chega(?:rá)?(?: até)?|receba até)"
     r"\s*:?\s*(?:para\s+|até\s+|em\s+)?(?:o dia\s+|dia\s+)?(\d{1,2})"
-    rf"(?:/(\d{{1,2}})(?:/(\d{{4}}))?|\s+de\s+({'|'.join(MONTHS)}))(?![\d/])",
+    rf"(?:/(\d{{1,2}})(?:/(\d{{4}}))?|\s+de\s+({'|'.join(MONTHS)}))(?![\d/])"
+    r"(?!\s*(?:-|\u2013|a|e|até|ou)\s*\d)",  # a range is not a date
     re.I,
 )
 
@@ -68,8 +71,8 @@ def _only(found: list[str]) -> str:
 
 
 def _status(subject: str) -> ParcelStatus | None:
-    text = " ".join(subject.split()).lower()
-    if _NO_NEWS.search(text):
+    text = " ".join(_QUOTED.sub(" ", subject).split()).lower()  # quoted: a product's name
+    if _NO_NEWS.search(text) or _PENDING.search(text):
         return None
     if _PROBLEM.search(text):
         return ParcelStatus.PROBLEMA
@@ -139,6 +142,7 @@ def parse_store_email(
         return None
     order, status = read
     whole = f"{subject}\n{text}"
+    product = _only(_PRODUCT.findall(text)) or _only(_QUOTED.findall(subject))
     return Sighting(
         source,
         status,
@@ -146,6 +150,7 @@ def parse_store_email(
         store=store,
         order=order,
         code=_code(whole),
-        product=_only(_PRODUCT.findall(text)) or _only(_QUOTED.findall(subject)),
+        # cut here: the source keeps it for a day, and a long line may run into an address
+        product=clean(product, MAX_PRODUCT),
         eta=_eta(whole, at.date()),
     )
