@@ -102,7 +102,8 @@ The owner's phone says `home` or `away` (`POST /presence`; no other field is acc
 phone is held), and the owner's reminders are spoken at home and also copied to the phone. No
 report, or one older than 24 h, counts as home: repeat the state every few hours while away.
 
-A notice may be a question (`"ask": true` on `/ws/notifications`, key absent otherwise). It can
+A notice may be a question (`"ask": true` on `/ws/notifications`, key absent otherwise); the
+server's voice client and the ESP32 body then listen for 6 s without the wake word or a tap. It can
 be answered for 15 minutes, counted from the ack or from the push to the phone. Byte asks one at
 a time: the next waits until that one is answered or its 15 minutes end, and is dropped if its
 own time passes first. Meanwhile chat (unless an action awaits confirmation) and new `/live` sessions are
@@ -258,7 +259,7 @@ routes return; raw vendor ids are never accepted (`422`).
 | Socket | Use |
 |---|---|
 | `WS /live` | Spoken conversation: PCM16 mono 24 kHz binary frames both ways. Protocol in `web-api-contract.md` → Voice. A client may send `{"type":"speaking"}` while its user talks (at most every 2 s); optional. It holds the server's idle clock (30 s by default), for up to 120 s per user turn. One session at a time. |
-| `WS /ws/notifications` | Proactive pushes (reminders, alarms, Muse results): `{"type":"reminder","id","kind"}` (plus `"ask": true` on a question) + one PCM frame (up to 2,880,000 bytes); reply `{"type":"ack","id"}`. A client that ignores `ask` keeps working. The same socket carries the server voice client's settings: `{"type":"volume","level"}` and `{"type":"owner_only","on"}` to it, `{"type":"volume","level"}` and `{"type":"owner_only","on","ready"}` back. It also gets `{"type":"status",...}` (see Status for screens). Ignore types you do not know. One listener. |
+| `WS /ws/notifications` | Proactive pushes (reminders, alarms, Muse results): `{"type":"reminder","id","kind"}` (plus `"ask": true` on a question) + one PCM frame (accept at least 2,880,000 bytes, one minute of speech); reply `{"type":"ack","id"}`. A client that ignores `ask` keeps working. The same socket carries the server voice client's settings: `{"type":"volume","level"}` and `{"type":"owner_only","on"}` to it, `{"type":"volume","level"}` and `{"type":"owner_only","on","ready"}` back. It also gets `{"type":"status",...}` (see Status for screens). Ignore types you do not know. One listener. |
 | `WS /ws/panel` | Change pings for the panel (`weather`, `documents`, `camera`, `camera_live`, `lynus`) and `{"type":"status",...}` with its data. One panel. |
 | `WS /ws/terminal` | The open project's `claude` terminal. Panel only. |
 
@@ -304,7 +305,8 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 Newest first. One line per change that a client can notice.
 
 - **2026-12-23** — A client on `/ws/notifications` must accept messages of up to 2,880,000 bytes:
-  one notice is one frame, up to a minute of speech (the server's voice client refused long ones).
+  one notice is one frame of about a minute of speech at most (the server's voice client refused
+  long ones). The server does not cut a longer one.
 - **2026-12-23** — New `POST /speaker/message` (voice message on the house speaker), tool
   `find_phone` (push with `link` `ring`), `attention` in the status (`"lynus"`, `"claude"` or
   `null`) and `POST /status/attention/clear`.

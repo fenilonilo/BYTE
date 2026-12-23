@@ -461,14 +461,14 @@ em 10 minutos. Diga "Recado enviado", não "Recado tocado".
 ### F. Celular tocando quando o `link` é `ring`
 
 "Cadê meu celular?" manda um push urgente com `link: "ring"`. Hoje o app só passa o `link`
-adiante (`app/android/app/src/main/java/dev/bytehome/app/Push.kt`, em `onMessageReceived`):
+adiante (`app/android/app/src/main/java/dev/bytehome/app/Push.kt`, linhas 38 e 39):
 
 ```kotlin
 message.data["link"].orEmpty(),
 message.data["priority"] == "urgent",
 ```
 
-e, ao tocar na notificação, `ring` cai no ramo genérico (`ui/Screens.kt`):
+e, ao tocar na notificação, `ring` cai no ramo genérico (`ui/Screens.kt`, linha 232):
 
 ```kotlin
 else -> tab = Tab.Home
@@ -479,7 +479,7 @@ Ou seja: hoje é um aviso alto, uma vez só.
 - Faça tocar **até ser dispensado**: com `link == "ring"`, um canal novo (ex.: "achar"; o som de
   um canal já criado não muda) com o som de alarme (`AudioAttributes.USAGE_ALARM`) e
   `notification.flags or Notification.FLAG_INSISTENT`, que repete o som até a notificação ser
-  aberta ou apagada. Ponha um limite (`setTimeoutAfter`, uns 2 min).
+  aberta ou apagada. Sem limite de tempo; se o dono quiser um, é `setTimeoutAfter`.
 - Mostre antes de buscar o texto: `api.notice` pode levar 8 s.
 - Pronto quando: conferido no celular, com a tela apagada, no silencioso e no Não perturbe, o que
   toca e o que não toca; anote o resultado para o dono.
