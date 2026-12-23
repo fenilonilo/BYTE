@@ -27,7 +27,8 @@ painel. Contratos completos: `docs/byte-api.md` e `docs/web-api-contract.md`.
 | 1.C e 3.E no app | `RECORD_AUDIO` (já existe) | o dono, ao ser perguntado | não há conversa nem recado |
 | 2.A presença | localização precisa (`ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, já existem) | o dono, ao ser perguntado | não há presença |
 | 2.A presença | `ACCESS_BACKGROUND_LOCATION` | o dono, nos ajustes ("Permitir o tempo todo") | o `Switch` fica desligado |
-| 2.A presença | `RECEIVE_BOOT_COMPLETED` | só o manifesto | some ao reiniciar, até abrir o app |
+| 2.A presença | `RECEIVE_BOOT_COMPLETED` | só o manifesto | agendar o job com `setPersisted(true)` lança erro |
+| 2.A presença | `ACCESS_NETWORK_STATE` (confira no manifesto final; o Android 14 a exige para job que pede rede) | só o manifesto | agendar o job que pede rede lança erro |
 | 3.F tocar o celular | `POST_NOTIFICATIONS` (já existe) | o dono, ao ser perguntado | o celular não toca |
 | 3.H bloco rápido | `BIND_QUICK_SETTINGS_TILE` no serviço | só o manifesto; o dono arrasta o bloco para a barra | não há bloco |
 | 4.D avisos das lojas | `BIND_NOTIFICATION_LISTENER_SERVICE` no serviço, mais o "acesso a notificações" | o manifesto e o dono, à mão nos ajustes | nenhum aviso é repassado |
@@ -673,8 +674,9 @@ Os quatro campos são obrigatórios e não pode haver outro.
   ("configuração restrita"); se bloquear, o caminho está na tela "Informações do app".
 - O Tailscale precisa estar ligado.
 - Conferir: `GET /parcels` passa a listar `notificacao` em `sources` depois do primeiro aviso, e o
-  diagnóstico "Avisos das lojas (celular)" conta os não reconhecidos. Guarde dois ou três avisos
-  reais de cada loja (sem dados pessoais) para uma sessão do servidor acertar os padrões.
+  diagnóstico "Avisos das lojas (celular)" conta os não reconhecidos. Peça ao dono que copie à
+  mão (o app não grava nada) dois ou três avisos reais de cada loja, sem dados pessoais, para uma
+  sessão do servidor acertar os padrões.
 
 ### E. Encomendas no Hoje
 
@@ -683,6 +685,8 @@ Os quatro campos são obrigatórios e não pode haver outro.
 "id": "<id da encomenda>"}`, e `unavailable` pode trazer `"parcels"`. Não é tarefa: nos mesmos
 lugares do `holiday` (2.B):
 
+- Com item `parcel` na tela, vale a regra do `attribution` (4.A): `GET /today` não traz o campo,
+  então leia-o em `GET /parcels` e, se não for `null`, mostre o link também no Hoje.
 - Painel: `KIND.parcel` (`word: 'encomenda'`), um desenho em `ICON`, uma cor em `KIND_RGB`,
   `parcels: 'encomendas'` em `SOURCE_WORD`, fora do "Falta:", do progresso e das contagens. Item de
   mock em `/today`.
@@ -697,5 +701,5 @@ lugares do `holiday` (2.B):
 - [ ] C: compartilhar para rastrear
 - [ ] D: pacotes conferidos no celular
 - [ ] D: repasse dos avisos, desligado de fábrica, acesso concedido e testado
-- [ ] D: amostras reais guardadas para o servidor
+- [ ] D: amostras reais copiadas pelo dono para o servidor
 - [ ] E: `parcel` no Hoje, nos dois
