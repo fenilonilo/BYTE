@@ -1,0 +1,115 @@
+# Byte body firmware (ESP32-S3)
+
+Firmware for Byte's physical body: an ESP32-S3 N16R8 with an INMP441 mic, a MAX98357A amplifier,
+a 2.4" SPI ILI9341 touch display (JC2432S024) and a mute button. The pin map is in
+`main/board.h` and matches the wiring guide.
+
+It is one more client of the server's plain WebSocket protocols:
+
+| What | Route | Behavior |
+|---|---|---|
+| Talk | `WS /api/v1/live` | Tap the screen (or BOOT): wake chime, then speak. Audio is PCM16 mono, 16 kHz from the mic upsampled to 24 kHz; Byte's replies play at 24 kHz. |
+| Reminders and alarms | `WS /api/v1/ws/notifications` | Always connected. A reminder plays once; an alarm beeps until a tap (max 5 min). Each is acked after it plays. Volume follows `{"type":"volume"}`. |
+| Sign-in | `POST /api/v1/auth/refresh` | Device session (Spec 8). The device holds only a refresh token, rotated on every refresh; never the master token. |
+
+TLS: the device trusts only Caddy's local root certificate and checks the server certificate's
+name (`cn`). Never set `skip_cert_common_name_check`.
+
+## Controls and faces
+
+| Input | Effect |
+|---|---|
+| Tap while idle | Start a conversation |
+| Tap while Byte speaks | Cut Byte off; speak right after the beep |
+| Tap while listening | End the conversation |
+| Tap while an alarm rings | Stop the alarm |
+| Mute button (GPIO7) | Mic off/on; ends any conversation |
+
+The conversation also ends after 8 s of silence following Byte's reply, or 12 s with no speech.
+Faces: idle (blinks), listening, thinking (connecting), speaking (mouth follows the sound),
+muted (red X), offline (X eyes), alarm (red !), not set up (red ?). The two dots at the bottom
+left are Wi-Fi and the reminders link.
+
+## Limits (phase 1)
+
+- **No wake word yet.** The "Ei Byte" model in `voice/models/` is an openWakeWord ONNX model,
+  which does not run on the ESP32. A microWakeWord model has to be trained on the PC (GPU),
+  then added here.
+- **Half duplex.** The mic is ignored while Byte talks (no echo cancellation). Tap to interrupt.
+- **One listener.** The server keeps one `/ws/notifications` listener and one `/live` session.
+  `byte-voice.service` (the speech client on the server) uses both. With it running, the
+  device and the service take the link from each other: stop the service while the body is
+  in use (`sudo systemctl disable --now byte-voice.service`). After a 4000 close the device
+  does not fight back; restart it to take the link again.
+
+## Build
+
+On the server, from `firmware/`:
+
+```sh
+docker run --rm -u $(id -u):$(id -g) -e HOME=/tmp -v $PWD:/project -w /project \
+    espressif/idf:v5.4.1 idf.py build
+```
+
+Display options (mirror, colors, ST7789 controller) are in `idf.py menuconfig` under
+"Byte body"; add the change to `sdkconfig.defaults` to keep it.
+
+Host test of the audio helpers:
+
+```sh
+cc -I main main/dsp.c tools/test_dsp.c -lm -o /tmp/test_dsp && /tmp/test_dsp
+```
+
+## Set up (once per device)
+
+```sh
+tools/provision.sh
+```
+
+It asks for the Wi-Fi (2.4 GHz only) and the master token, signs the device in, reads Caddy's
+root certificate and writes `out/nvs.bin`. `out/` holds the Wi-Fi password and the device's
+refresh token: it is gitignored; never commit or share it.
+
+The refresh token rotates on the device. Flashing an old `out/nvs.bin` again gives the device
+a token that no longer works (face "?"): run `tools/provision.sh` again instead.
+
+## Flash
+
+Plug the board into the server with the port marked **USB** or **COM** (both work). The port
+shows up as `/dev/ttyACM0` (or `/dev/ttyUSB0`).
+
+```sh
+PORT=/dev/ttyACM0
+docker run --rm -it --device=$PORT -u $(id -u):$(id -g) --group-add dialout -e HOME=/tmp \
+    -v $PWD:/project -w /project espressif/idf:v5.4.1 bash -c "
+    idf.py -p $PORT flash &&
+    python -m esptool --chip esp32s3 -p $PORT write_flash 0x9000 out/nvs.bin &&
+    idf.py -p $PORT monitor"
+```
+
+Ctrl+] leaves the monitor. If the board does not answer, hold BOOT, press RESET, release BOOT,
+and run it again.
+
+Flashing the app alone (`idf.py flash`) keeps the settings; only `erase-flash` wipes them.
+
+### From the PC's browser instead
+
+1. On the server: `idf.py merge-bin -o byte.bin` (same `docker run` as Build).
+2. Copy `build/byte.bin` and `out/nvs.bin` to the PC. `nvs.bin` holds secrets: delete the copy
+   after flashing.
+3. Open <https://espressif.github.io/esptool-js/> in Chrome or Edge, connect the board,
+   add `byte.bin` at `0x0` and `nvs.bin` at `0x9000`, and program.
+
+## Code map
+
+| File | Role |
+|---|---|
+| `main/app_main.c` | Starts everything; maps taps, mute and state to faces |
+| `main/audio.c` | I2S mic and speaker, tones, playback queue, volume |
+| `main/dsp.c` | Pure helpers: 16→24 kHz upsampler, mic conversion, ring buffer (host-tested) |
+| `main/face.c` | Display, backlight, touch, buttons, pixel faces |
+| `main/net.c` | Wi-Fi, device-session tokens, TLS WebSocket setup |
+| `main/live.c` | `/live` conversation state machine |
+| `main/notify.c` | `/ws/notifications`: reminders, alarms, acks, volume |
+| `main/config.c` | Settings in NVS (namespace `byte`) |
+| `tools/provision.sh` | Builds `out/nvs.bin` |

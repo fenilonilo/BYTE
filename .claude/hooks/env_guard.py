@@ -28,6 +28,7 @@ OWNERS: tuple[tuple[str, str], ...] = (
     ("voice/models/", PC),
     ("backend/", SERVER),
     ("voice/", SERVER),
+    ("firmware/", SERVER),
     ("deploy/", SERVER),
     ("docker-compose.yml", SERVER),
     (".env.example", SERVER),

@@ -1,0 +1,19 @@
+menu "Byte body"
+
+config BYTE_LCD_ST7789
+    bool "Display controller is ST7789 (instead of ILI9341)"
+    default n
+
+config BYTE_LCD_MIRROR_X
+    bool "Mirror the display horizontally"
+    default y
+
+config BYTE_LCD_MIRROR_Y
+    bool "Mirror the display vertically"
+    default n
+
+config BYTE_LCD_INVERT
+    bool "Invert display colours"
+    default n
+
+endmenu
