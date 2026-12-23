@@ -176,6 +176,8 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 
 Newest first. One line per change that a client can notice.
 
+- **2026-12-23** — A `held-` notice now reaches the phone when any of its parts may, so a
+  document notice no longer keeps the briefing off the phone.
 - **2026-12-23** — New `POST`/`GET /presence`: the phone says `home` or `away`; while away,
   Byte's own notices go to the phone.
 - **2026-12-23** — Document-ready notices are now held like the other notices Byte raises on its

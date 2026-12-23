@@ -147,6 +147,7 @@ def test_merged_notice_joins_texts_and_keeps_the_last_expiry() -> None:
         NOW,
         ReminderKind.REMINDER,
         NOW + timedelta(hours=2),
-        phone_fallback=False,
+        phone_fallback=True,
     )
+    assert merged((b, b), NOW).phone_fallback is False
     assert merged((a, note("brief-2")), NOW).expires_at is None

@@ -136,5 +136,5 @@ def merged(batch: tuple[Reminder, ...], now: datetime) -> Reminder:
         now,
         ReminderKind.REMINDER,
         max(ends) if len(ends) == len(batch) else None,
-        phone_fallback=all(r.phone_fallback for r in batch),
+        phone_fallback=any(r.phone_fallback for r in batch),
     )
