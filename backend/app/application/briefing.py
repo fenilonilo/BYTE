@@ -87,8 +87,8 @@ class Briefing:
         if self._holidays is None:
             return None
         today = self._clock().date()
-        holiday = await self._holidays.on(today) or await self._holidays.next(HOLIDAY_AHEAD_DAYS)
-        return holiday_line(holiday, today) if holiday else None
+        found = await self._holidays.upcoming(HOLIDAY_AHEAD_DAYS)  # today's comes first
+        return holiday_line(found[0], today) if found else None
 
     async def _weather_part(self) -> str | None:
         forecast = await self._weather.forecast(await self._home.home())

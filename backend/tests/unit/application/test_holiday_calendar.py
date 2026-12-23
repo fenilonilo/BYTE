@@ -8,7 +8,10 @@ import pytest
 
 from app.adapters.memory.in_memory_holidays import InMemoryHolidays
 from app.adapters.memory.in_memory_state import InMemoryState
-from app.application.holiday_calendar import HolidayCalendar
+from app.application import diagnostic_probes as probes
+from app.application.briefing import SECTION_TIMEOUT
+from app.application.diagnostics import CHECK_TIMEOUT_SECONDS
+from app.application.holiday_calendar import FETCH_WAIT, HolidayCalendar
 from app.domain.exceptions import StateError
 from app.domain.holidays import Holiday
 from tests.fakes.logger import RecordingLogger
@@ -161,6 +164,46 @@ async def test_malformed_state_is_not_a_holiday() -> None:
     await it.state.write("holidays_skipped", {"days": 3})
     assert await it.calendar.on(NATAL.day) is None
     assert await it.calendar.skipped(NATAL.day) is False
+
+
+async def test_two_years_are_fetched_at_the_same_time() -> None:
+    it = Setup()
+    asked: list[int] = []
+    both = asyncio.Event()
+
+    async def together(year: int) -> tuple[Holiday, ...]:
+        asked.append(year)
+        if len(asked) == 2:
+            both.set()
+        await both.wait()
+        return (NATAL,) if year == 2026 else (ANO_NOVO,)
+
+    it.port.national = together  # type: ignore[method-assign]
+    assert await asyncio.wait_for(it.calendar.upcoming(30), 1) == (NATAL, ANO_NOVO)
+    assert set(await it.state.read("holidays_national")) == {"2026", "2027"}
+
+
+async def test_a_hanging_source_gives_up_before_its_callers_do(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("app.application.holiday_calendar.FETCH_WAIT", 0.01)
+    it = Setup()
+
+    async def hang(year: int) -> tuple[Holiday, ...]:
+        await asyncio.Event().wait()
+        return ()
+
+    it.port.national = hang  # type: ignore[method-assign]
+    await it.calendar.teach(date(2026, 12, 24), "Ponte", yearly=False)
+    found = await asyncio.wait_for(it.calendar.upcoming(7), 1)
+    assert [h.name for h in found] == ["Ponte"]
+    it.now += timedelta(hours=2)
+    probe = probes.holidays(it.calendar, lambda: it.now)
+    assert (await asyncio.wait_for(probe(), 1))[0] == "degraded"
+
+
+def test_the_fetch_gives_up_before_the_five_second_callers() -> None:
+    assert min(CHECK_TIMEOUT_SECONDS, SECTION_TIMEOUT) > FETCH_WAIT
 
 
 async def test_ready_tells_whether_a_year_is_loaded() -> None:

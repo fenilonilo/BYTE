@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import defaultdict
 from datetime import date, timedelta
 from typing import TYPE_CHECKING, cast
 
@@ -19,6 +20,7 @@ _NATIONAL = "holidays_national"  # {year: [[date, name], ...]}
 _TAUGHT = "holidays_taught"  # {"items": [[date, name, yearly], ...]}
 _SKIPPED = "holidays_skipped"  # {"days": [date, ...]}
 RETRY_AFTER = timedelta(hours=1)
+FETCH_WAIT = 4.0  # seconds; gives up before the 5 s briefing and diagnostics timeouts
 
 
 class HolidayCalendar:
@@ -40,7 +42,7 @@ class HolidayCalendar:
         self._log = log
         self._cache: dict[int, tuple[Holiday, ...]] = {}
         self._retry: dict[int, datetime] = {}
-        self._fetching = asyncio.Lock()
+        self._fetching: defaultdict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
         self._writing = asyncio.Lock()
 
     async def on(self, day: date) -> Holiday | None:
@@ -120,7 +122,9 @@ class HolidayCalendar:
             return ()
 
     async def _national(self, year: int) -> tuple[Holiday, ...]:
-        async with self._fetching:
+        if year in self._cache:
+            return self._cache[year]
+        async with self._fetching[year]:
             if year not in self._cache and (cached := await self._stored(year)):
                 self._cache[year] = cached
             if year not in self._cache:
@@ -144,10 +148,12 @@ class HolidayCalendar:
         # marked before the call: a caller that gives up first must not cause another one
         self._retry[year] = now + RETRY_AFTER
         try:
-            found = await self._port.national(year)
+            async with asyncio.timeout(FETCH_WAIT):
+                found = await self._port.national(year)
             self._cache[year] = found
-            stored = await self._state.read(_NATIONAL)
-            stored[str(year)] = [[h.day.isoformat(), h.name] for h in found]
-            await self._state.write(_NATIONAL, stored)
+            async with self._writing:  # years are fetched at the same time, into one value
+                stored = await self._state.read(_NATIONAL)
+                stored[str(year)] = [[h.day.isoformat(), h.name] for h in found]
+                await self._state.write(_NATIONAL, stored)
         except Exception as exc:
             self._log.warning("holidays.fetch_failed", year=year, error=type(exc).__name__)
