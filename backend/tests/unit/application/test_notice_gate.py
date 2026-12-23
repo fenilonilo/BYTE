@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, time, timedelta
 from typing import TYPE_CHECKING
 
@@ -8,6 +9,7 @@ import pytest
 from app.adapters.files.json_reminder_store import JsonReminderStore
 from app.adapters.files.json_state import JsonState
 from app.adapters.memory.in_memory_calendar import InMemoryCalendar
+from app.application import reminder_hub
 from app.application.notice_desk import NoticeDesk
 from app.application.reminder_hub import ReminderHub, ReminderListener
 from app.domain.reminders import Reminder, ReminderKind
@@ -16,7 +18,7 @@ from tests.fakes.logger import RecordingLogger
 from tests.fakes.push import RecordingPush
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Awaitable, Callable, Mapping
     from pathlib import Path
 
 NOW = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
@@ -41,8 +43,12 @@ class Device(ReminderListener):
 
 class BrokenState(JsonState):
     broken = False
+    before_read: Callable[[], Awaitable[None]] | None = None
 
     async def read(self, key: str) -> dict[str, object]:
+        hook, self.before_read = self.before_read, None
+        if hook is not None:
+            await hook()
         if self.broken:
             raise OSError("disk")
         return await super().read(key)
@@ -325,13 +331,61 @@ async def test_a_notice_over_the_limit_expires_into_missed(w: World) -> None:
 
 
 @pytest.mark.unit
-async def test_expired_owner_or_playing_notices_are_not_missed(w: World) -> None:
+async def test_what_expires_sent_but_never_acked_is_missed(w: World) -> None:
     await w.put("brief-1", expires=NOW + TEN)
-    await w.tick()  # sent, never acked, but the device is saying it
+    await w.tick()  # sent, and the link died: no ack ever comes
     await w.put("mine", expires=NOW)
     await w.tick(NOW + TEN)
     assert await w.ids() == []
-    assert await w.missed() == []
+    assert await w.missed() == ["brief-1"]
+
+
+@pytest.mark.unit
+async def test_an_ack_during_a_tick_is_not_spoken_again(w: World) -> None:
+    await w.put("mine")
+    await w.tick()
+
+    async def ack() -> None:
+        await w.hub.ack("mine")
+
+    w.state.before_read = ack
+    await w.tick()
+    assert w.device.got == ["mine"]
+    assert await w.ids() == []
+
+
+@pytest.mark.unit
+async def test_an_ack_while_another_is_being_said_is_not_spoken_again(w: World) -> None:
+    class AckingDevice(Device):
+        async def push(self, reminder: Reminder, audio: bytes) -> None:
+            await super().push(reminder, audio)
+            if reminder.id == "first":
+                await w.hub.ack("second")
+
+    device = AckingDevice()
+    w.hub.attach(device)
+    await w.put("second", at=NOW - MINUTE)
+    await w.tick()
+    await w.put("first", at=NOW - TEN)  # sorts before the one already sent
+    await w.tick()
+    assert device.got == ["second", "first"]
+
+
+@pytest.mark.unit
+async def test_a_link_that_never_takes_the_bytes_does_not_stall_the_hub(
+    w: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class DeadDevice(Device):
+        async def push(self, reminder: Reminder, audio: bytes) -> None:
+            await asyncio.Event().wait()
+
+    monkeypatch.setattr(reminder_hub, "PUSH_TIMEOUT", 0.01)
+    w.hub.attach(DeadDevice())
+    await w.put("mine")
+    await asyncio.wait_for(w.tick(), 1)
+    w.hub.attach(w.device)
+    await w.tick()
+    assert w.device.got == ["mine"]
 
 
 @pytest.mark.unit
@@ -374,6 +428,7 @@ async def test_a_failed_copy_is_retried(w: World) -> None:
     w.phone.ok = False
     await w.put("mine")
     await w.tick()
+    await w.hub.ack("mine")  # spoken to an empty house: the phone still has to get it
     w.phone.ok = True
     await w.tick(NOW + TEN)
     await w.tick(NOW + TEN * 2)
