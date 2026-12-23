@@ -61,6 +61,7 @@ EVE_FROM, EVE_UNTIL = time(20), time(21, 30)
 FRIDAY = 4
 HABIT_FROM, HABIT_UNTIL = time(19), time(20)  # before the holiday question replaces it
 HABIT_NEAR = 30  # minutes from a schedule that already does it
+UNANSWERED_FOR = timedelta(days=7)
 DEVICES_TIMEOUT = 3.0
 HABIT_WORDS = {
     ("set_light", True): "ligar a luz",
@@ -316,6 +317,11 @@ class HolidayEve(Trigger):
         return "Certo, no feriado as ações de dias úteis não rodam."
 
 
+def _habit(data: Mapping[str, object]) -> Habit:
+    at = time.fromisoformat(str(data["at"]))
+    return Habit(str(data["action"]), str(data["device"]), bool(data["on"]), at, 0)
+
+
 def _habit_call(habit: Habit) -> tuple[str, dict[str, object]]:
     """The scheduled action that does what the habit is."""
     if habit.action == "music":
@@ -394,10 +400,12 @@ class HabitOffer(DailyReading):
     async def ask(self, reminder: Reminder) -> None:
         question = Question(reminder.id, reminder.text, ("sim", "nao"))
         await self._questions.ask(self.kind, question, self._asking)
+        # silence is an answer too: the same offer does not come back tomorrow
+        await self._habits.refuse(_habit(self._asking), UNANSWERED_FOR)
 
     async def answer(self, data: Mapping[str, object], option: str) -> str:
-        at = time.fromisoformat(str(data["at"]))
-        habit = Habit(str(data["action"]), str(data["device"]), bool(data["on"]), at, 0)
+        habit = _habit(data)
+        at = habit.at
         if option != "sim":
             await self._habits.refuse(habit)
             return "Certo, não pergunto isso de novo por um mês."

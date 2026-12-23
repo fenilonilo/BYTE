@@ -343,8 +343,9 @@ async def test_a_failed_creation_is_said_and_nothing_is_kept() -> None:
 
     home = await home_with(nightly(30, 30, 30, 30), actions=Full())
     await home.offered()
+    asked = (await home.rig.state.read("habits"))["refused"]
     assert await home.rig.questions.answer("sim") == "Não consegui agendar isso."
-    assert "refused" not in await home.rig.state.read("habits")
+    assert (await home.rig.state.read("habits"))["refused"] == asked
 
 
 async def test_the_day_is_the_reminder_id() -> None:
@@ -402,3 +403,22 @@ async def test_expired_refusals_are_dropped_on_the_next_write() -> None:
     kit.now += timedelta(days=1)
     await kit.habits.flush()
     assert (await kit.state.read("habits"))["refused"] == []
+
+
+async def test_an_unanswered_offer_is_not_repeated_for_a_week() -> None:
+    home = await home_with(nightly(30, 30, 30, 30))
+    assert await home.offered() == OFFER
+    habit = Habit("set_light", "", True, time(22, 30), 4)
+    home.rig.now = NOW + timedelta(days=6, hours=23)
+    assert await home.habits.refused(habit)
+    home.rig.now = NOW + timedelta(days=7)
+    assert not await home.habits.refused(habit)
+
+
+async def test_a_nao_still_means_a_month() -> None:
+    home = await home_with(nightly(30, 30, 30, 30))
+    assert await home.offered() == OFFER
+    await home.rig.questions.answer("nao")
+    habit = Habit("set_light", "", True, time(22, 30), 4)
+    home.rig.now = NOW + timedelta(days=29)
+    assert await home.habits.refused(habit)

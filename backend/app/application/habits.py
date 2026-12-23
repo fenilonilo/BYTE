@@ -61,9 +61,9 @@ class HabitLog:
         except Exception as exc:
             self._log.warning("habits.write_failed", error=type(exc).__name__)
 
-    async def refuse(self, habit: Habit) -> None:
+    async def refuse(self, habit: Habit, lasting: timedelta = REFUSED_FOR) -> None:
         now = self._clock()
-        until = (now + REFUSED_FOR).isoformat()
+        until = (now + lasting).isoformat()
         row = [habit.action, habit.device, habit.on, habit.at.isoformat("minutes"), until]
         async with self._lock:
             data = await self._state.read(_STATE)
