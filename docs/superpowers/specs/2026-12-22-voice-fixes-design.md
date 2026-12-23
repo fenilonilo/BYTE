@@ -30,7 +30,8 @@ At most 2 false conversations a week, at most 3% of the owner's calls lost, no s
 ## Design
 
 1. **Local VAD decides what is speech.** It replaces the RMS level. Speech is `speech_frames` (3)
-   frames in a row at or above `speech_threshold` (0.5).
+   frames in a row at or above `speech_threshold` (0.7: on the recorded audio it hears 99% of the wake
+   phrases and all free speech, and takes half as many TV rooms for speech as 0.5).
 2. **Speech holds the session open.** While the owner talks the 8 s clock does not run, for up to
    90 s without any server message (a TV must not hold a session for ever).
 3. **Nothing leaves the house before someone speaks.** After a wake, frames are held locally (the
