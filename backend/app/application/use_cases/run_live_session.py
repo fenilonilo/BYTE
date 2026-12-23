@@ -7,7 +7,13 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
-from app.application.prompts import SYSTEM_PROMPT, now_line, projects_line, stored_memory_line
+from app.application.prompts import (
+    SYSTEM_PROMPT,
+    now_line,
+    projects_line,
+    stored_memory_line,
+    stored_question_line,
+)
 from app.application.tool_runner import CONFIRM_ACTION
 from app.domain.entities import Message
 from app.domain.exceptions import LiveSessionError
@@ -29,6 +35,7 @@ if TYPE_CHECKING:
     from app.application.live_transport import LiveTransport
     from app.application.music_ducker import MusicDucker
     from app.application.pending_actions import PendingActionStore
+    from app.application.questions import Questions
     from app.application.tool_runner import ToolRunner
     from app.domain.live import LiveEvent
     from app.domain.tools import ToolCall
@@ -69,8 +76,10 @@ class RunLiveSession:
         projects: Sequence[str] = (),
         memory: MemoryStorePort | None = None,
         memory_chars: int = 1500,
+        questions: Questions | None = None,
     ) -> None:
         self._memory = memory
+        self._questions = questions
         self._memory_chars = memory_chars
         self._projects_line = projects_line(projects)
         self._clock = clock
@@ -94,11 +103,9 @@ class RunLiveSession:
         try:
             # sessions last minutes, so the time at the start is close enough
             known = await stored_memory_line(self._memory, self._memory_chars)
-            instructions = " ".join(
-                p
-                for p in (LIVE_INSTRUCTIONS, now_line(self._clock()), known, self._projects_line)
-                if p
-            )
+            asked = await stored_question_line(self._questions)
+            parts = (LIVE_INSTRUCTIONS, now_line(self._clock()), known, self._projects_line, asked)
+            instructions = " ".join(p for p in parts if p)
             session = await self._live.open(instructions, self._runner.specs(segment, panel=panel))
         except LiveSessionError:
             await transport.send_event({"type": "error", "code": "model_unavailable"})

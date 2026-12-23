@@ -45,7 +45,14 @@ class WebSocketListener(ReminderListener):
     async def push(self, reminder: Reminder, audio: bytes) -> None:
         # a dead link never acks, so the reminder goes out again on the next connection
         with contextlib.suppress(Exception):
-            await self._ws.send_json({"type": "reminder", "id": reminder.id, "kind": reminder.kind})
+            header: dict[str, object] = {
+                "type": "reminder",
+                "id": reminder.id,
+                "kind": reminder.kind,
+            }
+            if reminder.ask:
+                header["ask"] = True
+            await self._ws.send_json(header)
             await self._ws.send_bytes(audio)
 
 

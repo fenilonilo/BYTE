@@ -84,6 +84,12 @@ The owner's phone says `home` or `away` (`POST /presence`; no other field is acc
 phone is held), and the owner's reminders are spoken at home and also copied to the phone. No
 report, or one older than 24 h, counts as home: repeat the state every few hours while away.
 
+A notice may be a question (`"ask": true` on `/ws/notifications`, key absent otherwise). It can
+be answered for 15 minutes, counted from the ack or from the push to the phone; a newer one
+replaces it. Meanwhile chat (unless an action awaits confirmation) and new `/live` sessions are
+told what was asked, and the tool `answer_question` applies the answer. A question never goes
+inside a `held-` notice.
+
 ### Segments and tools
 
 `segment` narrows the tools Byte may use. Omit it or send `auto` for all; an unknown segment is
@@ -93,7 +99,7 @@ report, or one older than 24 h, counts as home: repeat the state every few hours
 |---|---|
 | `home` | `set_light`, `list_lights`, `set_climate`, `list_climates`, `home_status`, `run_scene`, `save_scene`, `delete_scene`, `list_scenes`, `schedule_action`, `list_scheduled_actions`, `cancel_scheduled_action`, `setup_routine`, `server_status`, `diagnostics`, `set_owner_filter` |
 | `music` | `play_music`, `queue_music`, `control_music`, `music_state`, `search_music`, `list_playlists`, `list_music_devices` |
-| `agenda` | `list_events`, `create_event`, `update_event`, `delete_event`, `create_reminder`, `list_reminders`, `cancel_reminder`, `daily_briefing`, `weekly_report`, `today_card`, `update_card`, `routine_tasks`, `checkin_task`, `create_task`, `edit_task`, `search_routine`, `remember`, `forget`, `list_memories`, `notify_phone`, `say`, `quiet` |
+| `agenda` | `list_events`, `create_event`, `update_event`, `delete_event`, `create_reminder`, `list_reminders`, `cancel_reminder`, `daily_briefing`, `weekly_report`, `today_card`, `update_card`, `routine_tasks`, `checkin_task`, `create_task`, `edit_task`, `search_routine`, `remember`, `forget`, `list_memories`, `notify_phone`, `say`, `quiet`, `answer_question` |
 | `finance` | `finance_summary`, `month_total`, `add_expense`, `add_income`, `pending_bills`, `pay_bill`, `card_status` |
 | `weather` | `get_weather`, `show_weather`, `where_am_i` |
 | `cameras` | `camera_snapshot`, `open_camera_live`, `close_camera_live`, `move_camera` |
@@ -131,7 +137,7 @@ routes return; raw vendor ids are never accepted (`422`).
 | Socket | Use |
 |---|---|
 | `WS /live` | Spoken conversation: PCM16 mono 24 kHz binary frames both ways. Protocol in `web-api-contract.md` → Voice. A client may send `{"type":"speaking"}` while its user talks (at most every 2 s); optional. It holds the server's idle clock (30 s by default), for up to 120 s per user turn. One session at a time. |
-| `WS /ws/notifications` | Proactive pushes (reminders, alarms, Muse results): `{"type":"reminder","id","kind"}` + one PCM frame; reply `{"type":"ack","id"}`. The same socket carries the server voice client's settings: `{"type":"volume","level"}` and `{"type":"owner_only","on"}` to it, `{"type":"volume","level"}` and `{"type":"owner_only","on","ready"}` back. One listener. |
+| `WS /ws/notifications` | Proactive pushes (reminders, alarms, Muse results): `{"type":"reminder","id","kind"}` (plus `"ask": true` on a question) + one PCM frame; reply `{"type":"ack","id"}`. A client that ignores `ask` keeps working. The same socket carries the server voice client's settings: `{"type":"volume","level"}` and `{"type":"owner_only","on"}` to it, `{"type":"volume","level"}` and `{"type":"owner_only","on","ready"}` back. One listener. |
 | `WS /ws/panel` | Change pings for the panel (`weather`, `documents`, `camera`, `camera_live`, `lynus`). One panel. |
 | `WS /ws/terminal` | The open project's `claude` terminal. Panel only. |
 
@@ -176,6 +182,8 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 
 Newest first. One line per change that a client can notice.
 
+- **2026-12-23** — Byte may ask: a `/ws/notifications` reminder can carry `"ask": true`, and the
+  new tool `answer_question` applies the answer for 15 minutes.
 - **2026-12-23** — A `held-` notice now reaches the phone when any of its parts may, so a
   document notice no longer keeps the briefing off the phone.
 - **2026-12-23** — New `POST`/`GET /presence`: the phone says `home` or `away`; while away,

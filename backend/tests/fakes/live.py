@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 
     from app.application.live_transport import ClientFrame
+    from app.application.questions import Questions
     from app.application.registry import Registry
     from app.application.tool import Tool
     from app.domain.live import LiveEvent
@@ -162,6 +163,7 @@ class LiveWorld:
         memory: MemoryStorePort | None = None,
         memory_chars: int = 1500,
         now: Callable[[], float] = time.monotonic,
+        questions: Questions | None = None,
     ) -> None:
         self.light = InMemoryLight()
         self.calendar = InMemoryCalendar()
@@ -177,6 +179,7 @@ class LiveWorld:
             self.calendar,
             InMemoryExpenses(),
             on_volume=self.ducker.note_volume,
+            questions=questions,
         )
         for tool in extra_tools:
             registry.register(tool.spec.name, tool)
@@ -197,6 +200,7 @@ class LiveWorld:
             projects=projects,
             memory=memory,
             memory_chars=memory_chars,
+            questions=questions,
         )
 
     def start(self, segment: str | None = None) -> asyncio.Task[None]:

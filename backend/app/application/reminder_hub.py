@@ -18,7 +18,7 @@ from app.domain.reminders import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable
+    from collections.abc import Awaitable, Callable
     from datetime import datetime
 
     from app.application.notice_desk import NoticeDesk
@@ -58,6 +58,7 @@ class ReminderHub:
         phone: PushPort | None = None,
         push_after: timedelta = timedelta(seconds=60),
         desk: NoticeDesk | None = None,
+        asked: Callable[[str], Awaitable[None]] | None = None,
     ) -> None:
         self._store = store
         self._speech = speech
@@ -71,6 +72,7 @@ class ReminderHub:
         # ponytail: in memory, so a restart inside the 10-minute window repeats a warning once
         self._warned: set[str] = set()
         self._desk = desk
+        self._asked = asked  # the question was heard or reached the phone
         self._desk_errors: set[str] = set()
         # ponytail: in memory, so a restart may text an away owner the same reminder twice
         self._copied: set[str] = set()
@@ -99,7 +101,8 @@ class ReminderHub:
                 await self._merge(self._desk, ctx, now)
             for reminder in tuple(self._uncopied.values()):
                 await self._copy(reminder, now)
-            for reminder in await self._store.all():
+            # questions last: the answer window opens on the last thing said
+            for reminder in sorted(await self._store.all(), key=lambda r: r.ask):
                 if reminder.is_expired(now):
                     await self._forget(reminder.id)
                 elif reminder.is_due(now) and await self._stored(reminder):
@@ -166,6 +169,7 @@ class ReminderHub:
                 reminder.id not in held
                 or reminder.id in self._sent
                 or reminder.id.startswith(HELD_PREFIX)  # already a merge: it waits as it is
+                or reminder.ask  # inside a merge it could not be answered
                 or not reminder.is_due(now)
                 or self._route(reminder, ctx, spontaneous) is Route.HOLD
             ):
@@ -267,6 +271,8 @@ class ReminderHub:
     async def _delivered(self, reminder_id: str) -> None:
         if reminder_id.startswith(CALENDAR_PREFIX):
             self._warned.add(reminder_id)
+        if self._asked is not None and reminder_id.startswith(AUTO_PREFIX):
+            await self._ask(self._asked(reminder_id), None)
         await self._forget(reminder_id)
 
     async def _to_phone(

@@ -69,6 +69,7 @@ from app.application.pending_actions import PendingActionStore
 from app.application.phone_location import PhoneLocation
 from app.application.presence import Presence
 from app.application.project_session import ProjectSession
+from app.application.questions import Questions
 from app.application.reminder_hub import ReminderHub
 from app.application.routine_sync import RoutineSync
 from app.application.scheduled_actions import ActionScheduler
@@ -437,6 +438,11 @@ def get_notice_desk() -> NoticeDesk:
 
 
 @lru_cache
+def get_questions() -> Questions:
+    return Questions(get_state(), get_wall_clock())
+
+
+@lru_cache
 def get_reminder_hub() -> ReminderHub:
     return ReminderHub(
         get_reminder_store(),
@@ -446,6 +452,7 @@ def get_reminder_hub() -> ReminderHub:
         phone=get_push(),
         push_after=timedelta(seconds=get_settings().push_after_seconds),
         desk=get_notice_desk(),
+        asked=get_questions().delivered,
     )
 
 
@@ -1073,6 +1080,7 @@ def get_tools() -> Registry[Tool]:
         diagnostics=get_diagnostics(),
         owner_filter=get_owner_filter(),
         notices=get_notice_desk(),
+        questions=get_questions(),
         documents=(store, get_week_data(), get_wall_clock())
         if (store := get_documents())
         else None,
@@ -1204,6 +1212,7 @@ def get_process_chat(  # noqa: PLR0917
         memory_chars=settings.memory_prompt_chars,
         fast_path=settings.fast_path,
         scenes=get_scenes(),
+        questions=get_questions(),
     )
 
 
@@ -1233,4 +1242,5 @@ def get_run_live_session(  # noqa: PLR0917
             max_seconds=settings.live_max_seconds,
             transcript_wait_seconds=settings.live_transcript_wait_seconds,
         ),
+        questions=get_questions(),
     )

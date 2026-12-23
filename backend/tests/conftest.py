@@ -53,6 +53,7 @@ _CACHED = (
     deps.get_state,
     deps.get_presence,
     deps.get_notice_desk,
+    deps.get_questions,
 )
 
 

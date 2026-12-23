@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from app.application.owner_filter import OwnerFilter
+    from app.application.questions import Questions
     from app.ports.memory import MemoryStorePort
 
 TOKEN = "t" * 32
@@ -47,6 +48,7 @@ class World:
         memory_chars: int = 1500,
         fast_path: bool = False,
         owner_filter: OwnerFilter | None = None,
+        questions: Questions | None = None,
     ) -> None:
         self.light = InMemoryLight()
         self.calendar = InMemoryCalendar()
@@ -60,6 +62,7 @@ class World:
             self.calendar,
             InMemoryExpenses(),
             owner_filter=owner_filter,
+            questions=questions,
         )
         self.runner = ToolRunner(registry, self.pending, self.log)
         self.model = ScriptedChatModel(turns)
@@ -77,6 +80,7 @@ class World:
             memory=memory,
             memory_chars=memory_chars,
             fast_path=fast_path,
+            questions=questions,
         )
 
 

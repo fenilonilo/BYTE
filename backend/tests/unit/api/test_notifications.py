@@ -177,3 +177,19 @@ async def test_loop_ticks_every_round_syncs_every_five_minutes_and_survives_erro
     assert hub.calls.count("sync") == 2
     assert hub.calls.count("tick") == SYNC_EVERY_TICKS + 1
     assert log.names().count("reminders.failed") == SYNC_EVERY_TICKS + 1
+
+
+@pytest.mark.unit
+def test_a_question_says_so_and_an_old_client_just_acks_it(env: Env) -> None:
+    question = Reminder("auto-study-1", "Terminou?", NOW, ReminderKind.REMINDER, ask=True)
+    asyncio.run(env.store.put(question))
+    with env.client.websocket_connect(URL, headers=AUTH) as ws:
+        assert ws.receive_json() == {
+            "type": "reminder",
+            "id": "auto-study-1",
+            "kind": "lembrete",
+            "ask": True,
+        }
+        ws.receive_bytes()
+        ws.send_text(json.dumps({"type": "ack", "id": "auto-study-1"}))
+    assert asyncio.run(env.store.all()) == ()

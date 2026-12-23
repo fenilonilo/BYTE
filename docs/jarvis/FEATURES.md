@@ -62,6 +62,9 @@ vazio = nunca) e sai junto, numa frase só. "Fica quieto hoje" silencia até as 
 guardado não é falado depois); "pode falar" volta; "menos disso" cala por 30 dias o último
 assunto que o Byte puxou sozinho (tool `quiet`). Seus lembretes, alarmes, avisos da agenda e
 `say` passam sempre. Sem modelo.
+- **Perguntas** — o Byte pode perguntar algo por conta própria ("Terminou o bloco de estudo?").
+A resposta vale por 15 minutos (chat, app ou voz) e é aplicada pela tool `answer_question`; uma
+pergunta nova substitui a anterior.
 - **Notificações no celular** — ver `docs/jarvis/ntfy.md` (plano 08).
 
 ## Listas (Google Tasks)

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING
 
 from app.domain.exceptions import DomainError
@@ -9,6 +10,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from datetime import datetime
 
+    from app.application.questions import Question, Questions
     from app.ports.memory import MemoryStorePort
 
 SYSTEM_PROMPT = (
@@ -75,6 +77,27 @@ async def stored_memory_line(store: MemoryStorePort | None, max_chars: int) -> s
         return memory_line(await store.all(), max_chars)
     except DomainError:
         return ""
+
+
+QUESTION_TIMEOUT = 2.0
+
+
+def question_line(question: Question) -> str:
+    return (
+        f'Você perguntou ao dono: "{question.text}". Se a fala dele responder a isso, chame '
+        f"answer_question com uma destas: {', '.join(question.options)}."
+    )
+
+
+async def stored_question_line(questions: Questions | None) -> str:
+    """Like the memory line: an unreadable question must not stop a conversation."""
+    if questions is None:
+        return ""
+    try:
+        question = await asyncio.wait_for(questions.pending(), QUESTION_TIMEOUT)
+    except (DomainError, TimeoutError, KeyError, TypeError, ValueError):
+        return ""
+    return "" if question is None else question_line(question)
 
 
 LYNUS_PROMPT = (

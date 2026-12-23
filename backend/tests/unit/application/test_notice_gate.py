@@ -70,6 +70,8 @@ class World:
         self.phone = RecordingPush()
         self.log = RecordingLogger()
         self.device = Device()
+        self.asked: list[str] = []
+        self.ask_error: Exception | None = None
         self.boot()
 
     def boot(self, *, phone: bool = True) -> None:
@@ -77,6 +79,11 @@ class World:
 
         async def away() -> bool:
             return self.away
+
+        async def asked(rid: str) -> None:
+            if self.ask_error is not None:
+                raise self.ask_error
+            self.asked.append(rid)
 
         self.store = JsonReminderStore(self.tmp_path / "r.json")
         self.state = BrokenState(self.tmp_path / "state")
@@ -94,6 +101,7 @@ class World:
             self.log,
             phone=self.phone if phone else None,
             desk=self.desk,
+            asked=asked,
         )
         self.hub.attach(self.device)
 
@@ -500,3 +508,51 @@ async def test_a_reported_away_sends_to_the_phone_and_skips_the_speaker(w: World
     await w.tick()
     assert w.device.got == []
     assert [s[1] for s in w.phone.sent] == ["brief-1"]
+
+
+def a_question(rid: str, at: datetime = NOW) -> Reminder:
+    return Reminder(rid, "Terminou?", at, ReminderKind.REMINDER, ask=True)
+
+
+@pytest.mark.unit
+async def test_a_question_starts_counting_when_the_device_acks(w: World) -> None:
+    await w.store.put(a_question("auto-study-1"))
+    await w.tick()
+    assert w.asked == []
+    await w.hub.ack("auto-study-1")
+    assert w.asked == ["auto-study-1"]
+
+
+@pytest.mark.unit
+async def test_a_question_starts_counting_only_when_the_phone_took_it(w: World) -> None:
+    w.away = True
+    w.phone.ok = False
+    await w.store.put(a_question("auto-study-1"))
+    await w.tick()
+    assert w.asked == []
+    w.phone.ok = True
+    await w.tick(NOW + TEN)
+    assert w.asked == ["auto-study-1"]
+
+
+@pytest.mark.unit
+async def test_a_question_is_never_merged_and_goes_last(w: World) -> None:
+    w.talking = True
+    await w.store.put(a_question("auto-study-1"))
+    await w.put("brief-1", "A")
+    await w.put("week-1", "B")
+    await w.tick()
+    w.talking = False
+    await w.tick(NOW + TEN)
+    assert [i.split("-")[0] for i in w.device.got] == ["held", "auto"]
+    assert w.device.said[1] == "Terminou?"
+
+
+@pytest.mark.unit
+async def test_a_failing_question_store_stops_nothing(w: World) -> None:
+    w.ask_error = OSError("disk")
+    await w.store.put(a_question("auto-study-1"))
+    await w.tick()
+    await w.hub.ack("auto-study-1")
+    assert await w.ids() == []
+    assert "notices.desk_failed" in w.log.names()

@@ -7,7 +7,13 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
 from uuid import uuid4
 
-from app.application.prompts import SYSTEM_PROMPT, now_line, projects_line, stored_memory_line
+from app.application.prompts import (
+    SYSTEM_PROMPT,
+    now_line,
+    projects_line,
+    stored_memory_line,
+    stored_question_line,
+)
 from app.domain.entities import Message
 from app.domain.exceptions import AgentError, DomainError
 from app.domain.fast_path import FastCommand, match
@@ -18,6 +24,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
     from app.application.pending_actions import PendingActionStore
+    from app.application.questions import Questions
     from app.application.tool_runner import ToolRunner
     from app.ports.chat_model import ChatModelPort
     from app.ports.conversation_store import ConversationStorePort
@@ -56,6 +63,7 @@ class ProcessChatMessage:
         memory_chars: int = 1500,
         fast_path: bool = False,
         scenes: ScenesPort | None = None,
+        questions: Questions | None = None,
     ) -> None:
         self._model = model
         self._store = store
@@ -71,6 +79,7 @@ class ProcessChatMessage:
         self._memory_chars = memory_chars
         self._fast_path = fast_path
         self._scenes = scenes
+        self._questions = questions
 
     async def execute(
         self, conversation_id: str, text: str, segment: str | None, *, panel: bool = False
@@ -157,7 +166,11 @@ class ProcessChatMessage:
             p for p in (SYSTEM_PROMPT, now_line(self._clock()), known, self._projects_line) if p
         )
         action = self._pending.peek(conversation_id)
-        if action is None or not action.armed:
+        if action is None:
+            # never beside an action to confirm: one "sim" must not mean two things
+            asked = await stored_question_line(self._questions)
+            return f"{base} {asked}" if asked else base
+        if not action.armed:
             return base
         return (
             f"{base} Há uma ação pendente de confirmação: {action.summary}. "
