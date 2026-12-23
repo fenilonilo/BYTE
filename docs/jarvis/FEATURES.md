@@ -65,6 +65,20 @@ assunto que o Byte puxou sozinho (tool `quiet`). Seus lembretes, alarmes, avisos
 - **Perguntas** — o Byte pode perguntar algo por conta própria ("Terminou o bloco de estudo?").
 A resposta vale por 15 minutos (chat, app ou voz) e é aplicada pela tool `answer_question`; uma
 pergunta nova substitui a anterior.
+- **O Byte puxa assunto** (código puro, sem modelo; no máximo 3 por dia). "Menos disso" logo
+  depois cala aquele assunto por 30 dias; integração não configurada não avisa nada.
+  - *Estudo:* 5 a 30 min depois do fim de uma task de estudo ou Go do Notion (com horário e
+    duração) ainda Planejada, pergunta "Terminou: ...?". "Sim" marca Feita, "só o mínimo" marca
+    Mínima, "não" deixa como está.
+  - *Tempo da corrida:* até uma hora antes do aviso do bloco, só se a chance de chuva for de 50%
+    ou mais, ou o índice UV de 8 ou mais. Precisa de `corrida@...` em `BYTE_BLOCK_ALERTS`.
+  - *Conta do dia:* às 18h, se algo vence hoje e não foi pago (FinFlow).
+  - *Véspera de feriado:* às 20h, se há ação de "dias úteis" para o feriado, pergunta se pula.
+    Sem resposta, ela roda.
+  - *Saiu com o ar ligado:* só notificação no celular, na hora, mesmo no silêncio; não desliga
+    nada. "Menos disso" não vale para este aviso.
+  - *Chegou em casa:* roda a cena `chegada`, se existir, quando você ficou 10 min ou mais fora.
+    Para parar, apague a cena.
 - **Notificações no celular** — ver `docs/jarvis/ntfy.md` (plano 08).
 
 - **Feriados** — o Byte conhece os nacionais (BrasilAPI) e os locais que você ensinar: "dia 24

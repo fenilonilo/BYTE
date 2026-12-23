@@ -25,6 +25,8 @@ if TYPE_CHECKING:
 
 _STATE = "notices"
 _MISSED = "missed"
+_FIRED = "fired"  # {"ids": {reminder id: when}}
+FIRED_KEPT = timedelta(days=7)
 MISSED_KEPT = 20
 HELD_KEPT = 100
 
@@ -141,6 +143,23 @@ class NoticeDesk:
     async def is_muted(self, kind: str) -> bool:
         muted = cast("dict[str, str]", (await self._state.read(_STATE)).get("muted", {}))
         return kind in muted and self._clock() < datetime.fromisoformat(muted[kind])
+
+    async def fired(self, reminder_id: str) -> bool:
+        """Whether a notice Byte made by itself was already raised."""
+        return reminder_id in cast(
+            "dict[str, str]", (await self._state.read(_FIRED)).get("ids", {})
+        )
+
+    async def remember_fired(self, reminder_id: str) -> None:
+        now = self._clock()
+
+        def add(data: dict[str, object]) -> None:
+            ids = cast("dict[str, str]", data.get("ids", {}))
+            data["ids"] = {
+                i: at for i, at in ids.items() if now - datetime.fromisoformat(at) < FIRED_KEPT
+            } | {reminder_id: now.isoformat()}
+
+        await self._change(add, _FIRED)
 
     async def missed(self, reminder: Reminder) -> None:
         entry = {"text": reminder.text, "at": reminder.at.isoformat()}

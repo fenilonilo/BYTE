@@ -82,6 +82,13 @@ from app.application.tools.agenda import NOTION_DOC, ROUTINE
 from app.application.tools.catalog import build_tool_registry
 from app.application.tools.lists import lists_briefing
 from app.application.tools.music import KnownUris
+from app.application.triggers import (
+    BillDue,
+    BlockDone,
+    HolidayEve,
+    PresenceActions,
+    RunWeather,
+)
 from app.application.use_cases.process_chat_message import ProcessChatMessage
 from app.application.use_cases.run_live_session import LiveLimits, RunLiveSession
 from app.application.weather_display import WeatherDisplay
@@ -100,6 +107,7 @@ if TYPE_CHECKING:
     from google import genai
 
     from app.application.diagnostics import ProbeResult
+    from app.application.proactive import Trigger
     from app.application.registry import Registry
     from app.application.tool import Tool
     from app.ports.actions import ActionStorePort
@@ -426,7 +434,10 @@ def get_state() -> StatePort:
 
 @lru_cache
 def get_presence() -> Presence:
-    return Presence(get_state(), get_wall_clock(), get_logger())
+    presence = Presence(get_state(), get_wall_clock(), get_logger())
+    # built on the first change: the actions need the runner, which leads back here
+    presence.on_change(lambda arrived: get_presence_actions().presence_changed(arrived))
+    return presence
 
 
 @lru_cache
@@ -1129,6 +1140,43 @@ def get_runner() -> ToolRunner:
         get_logger(),
         tool_timeout=get_settings().tool_timeout_seconds,
     )
+
+
+@lru_cache
+def get_presence_actions() -> PresenceActions:
+    # the settings, not the port: without ThinQ there is an in-memory air nobody has
+    climate = get_climate() if get_settings().thinq_access_secret is not None else None
+    return PresenceActions(
+        get_wall_clock(),
+        get_logger(),
+        scenes=get_scenes(),
+        runner=get_runner(),
+        climate=climate,
+        phone=get_push(),
+    )
+
+
+@lru_cache
+def get_triggers() -> tuple[Trigger, ...]:
+    """What Byte may bring up by itself; one whose source is not configured is not built.
+
+    Called at boot: it also says who applies the answer to each question."""
+    s = get_settings()
+    questions, holidays = get_questions(), get_holiday_calendar()
+    eve = HolidayEve(holidays, get_action_store(), questions)
+    questions.register(eve.kind, eve.answer)
+    triggers: list[Trigger] = [eve]
+    if (notion := get_notion()) is not None:
+        study = BlockDone(notion, notion, questions)
+        questions.register(study.kind, study.answer)
+        triggers.append(study)
+    run = next((a for a in get_block_alerts() if a.front == "corrida"), None)
+    if run is not None and (plans := get_plans()) is not None:
+        home = get_weather_display().home
+        triggers.append(RunWeather(run, plans, get_weather(), home, holidays))
+    if s.finflow_mcp_url is not None and s.finflow_mcp_token is not None:
+        triggers.append(BillDue(get_expenses()))
+    return tuple(triggers)
 
 
 @lru_cache

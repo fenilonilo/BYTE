@@ -35,6 +35,7 @@ from app.api.deps import (
     get_lynus,
     get_muse_hub,
     get_music,
+    get_notice_desk,
     get_notion,
     get_project_session,
     get_push,
@@ -46,6 +47,7 @@ from app.api.deps import (
     get_settings,
     get_speech,
     get_store,
+    get_triggers,
     get_wall_clock,
     get_weekly_report,
     get_weekly_schedule,
@@ -69,6 +71,7 @@ from app.application.diagnostics import run_diagnostic_alerts
 from app.application.document_hub import run_document_hub
 from app.application.knowledge_indexer import run_indexer
 from app.application.muse_hub import run_muse_hub
+from app.application.proactive import run_proactive
 from app.application.routine_nudge import run_routine_nudge
 from app.application.routine_sync import run_routine_sync
 from app.application.scheduled_actions import run_actions
@@ -163,6 +166,16 @@ def _blocks_loop() -> Coroutine[None, None, None] | None:
     return run_block_alerts(alerts, get_logger())
 
 
+def _proactive_loop() -> Coroutine[None, None, None]:
+    return run_proactive(
+        get_triggers(),
+        get_reminder_store(),
+        get_notice_desk(),
+        get_logger(),
+        clock=get_wall_clock(),
+    )
+
+
 def _indexer_loop(settings: Settings) -> Coroutine[None, None, None] | None:
     if (indexer := get_indexer()) is None:
         return None
@@ -212,6 +225,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     _start(background, "weekly_report", _weekly_loop)
     _start(background, "routine_nudge", _nudge_loop)
     _start(background, "block_alerts", _blocks_loop)
+    _start(background, "proactive", _proactive_loop)
     _start(background, "server_alerts", _server_alerts)
     _start(background, "diagnostic_alerts", _diagnostic_alerts)
     _start(background, "documents", _documents_loop)

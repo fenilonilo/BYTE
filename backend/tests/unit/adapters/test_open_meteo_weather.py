@@ -229,3 +229,17 @@ def test_geocoding_plus_forecast_fit_inside_the_tool_timeout() -> None:
     # or the owner hears "estado desconhecido" instead of "Previsão indisponível agora."
     tool_timeout = Settings.model_fields["tool_timeout_seconds"].default
     assert tool_timeout > 2 * HTTP_TIMEOUT
+
+
+@pytest.mark.parametrize(
+    ("series", "expected"),
+    [(None, (0.0, 0.0)), ([None if i == 9 else 8.5 for i in range(48)], (8.5, 0.0))],
+)
+async def test_uv_index_is_read_and_absent_means_zero(
+    series: list[float | None] | None, expected: tuple[float, float]
+) -> None:
+    body = forecast_body()
+    if series is not None:
+        body["hourly"]["uv_index"] = series
+    f = await adapter(FakeResponse(200, body)).forecast(GOIANIA)
+    assert (f.hours[0].uv, f.hours[1].uv) == expected

@@ -33,7 +33,7 @@ FORECAST_PARAMS = {
     "forecast_days": 7,
     "current": "temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,"
     "weather_code,wind_speed_10m,is_day",
-    "hourly": "temperature_2m,precipitation_probability,weather_code,is_day",
+    "hourly": "temperature_2m,precipitation_probability,weather_code,is_day,uv_index",
     "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
 }
 
@@ -87,13 +87,15 @@ def _forecast(place: Place, body: dict[str, Any]) -> Forecast:
             int(p or 0),
             condition(int(c)),
             bool(d),
+            float(uv or 0),
         )
-        for t, temp, p, c, d in zip(
+        for t, temp, p, c, d, uv in zip(
             h["time"],
             h["temperature_2m"],
             h["precipitation_probability"],
             h["weather_code"],
             h["is_day"],
+            h.get("uv_index") or [None] * len(h["time"]),
             strict=True,
         )
     )
