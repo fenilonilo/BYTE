@@ -820,11 +820,11 @@ async def test_audio_before_the_first_speech_is_trimmed(before_ready: bool) -> N
 async def test_held_frames_keep_their_order_across_ready() -> None:
     rig = Rig(gauge=FakeGauge())
     await rig.wake()
-    await mic(rig, 0.9, 100, 200)
+    await mic(rig, 0.9, 100)
     rig.socket.push({"type": "ready"})
     await settle()
     assert rig.socket.audio() == []
-    await mic(rig, 0.9, 300, 400)
+    await mic(rig, 0.9, 200, 300, 400)
     assert heard(rig) == [100, 200, 300, 400]
 
 
@@ -902,6 +902,126 @@ async def test_a_gauge_that_fails_inside_the_tail_leaves_no_hole() -> None:
     rig.clock.advance(0.31)
     await mic(rig, 0.9, 600)
     assert heard(rig) == [300, 400, 500, 600]
+
+
+# ---------------------------------------------------------------- one-word commands
+
+WAITING = SessionConfig(no_speech_seconds=6.0)
+
+
+async def word(rig: Rig, *values: int) -> None:
+    """A short word: two frames the strict rule does not count."""
+    assert rig.gauge is not None
+    rig.gauge.scores = [0.6, 0.55]
+    await mic(rig, 0.0, *(values or (700, 800)))
+
+
+async def test_a_short_word_is_sent_with_its_lead_in_and_is_not_talk() -> None:
+    rig = await answered()
+    await mic(rig, 0.0, 100, 200, 300, 400, 500, 600)
+    rig.clock.advance(7)
+    await word(rig)
+    assert heard(rig) == [500, 600, 700, 800]
+    assert speaking(rig) == 0
+    rig.clock.advance(1.1)  # 8.1 s after the answer: the word did not hold the clock
+    await mic(rig, 0.0, 900)
+    await settle()
+    assert event(rig, "voice.session_end")["reason"] == "idle_close"
+    assert event(rig, "voice.session_end")["heard_speech"] is False
+
+
+async def test_one_soft_frame_sends_nothing() -> None:
+    rig = Rig(gauge=FakeGauge([0.6, 0.0, 0.6, 0.0]))
+    await rig.go_live()
+    await mic(rig, 0.0, 100, 200, 300, 400)
+    assert rig.socket.audio() == []
+
+
+async def test_no_speech_counts_from_the_first_short_word_only() -> None:
+    rig = Rig(WAITING, gauge=FakeGauge())
+    await rig.go_live()
+    rig.clock.advance(5)
+    await word(rig)
+    rig.clock.advance(5)
+    await word(rig)  # a TV: must not postpone the close
+    rig.clock.advance(0.9)
+    await mic(rig, 0.0, 900)
+    await settle()
+    assert rig.session.state == "live"
+    rig.clock.advance(0.2)
+    await mic(rig, 0.0, 900)
+    await settle()
+    assert event(rig, "voice.session_end")["reason"] == "no_speech"
+
+
+@pytest.mark.parametrize(
+    "answer", [{"type": "transcript", "role": "user", "text": "x", "final": True}, bytes(48)]
+)
+async def test_an_answer_to_a_short_word_keeps_the_session(
+    answer: dict[str, object] | bytes,
+) -> None:
+    rig = Rig(WAITING, gauge=FakeGauge())
+    await rig.go_live()
+    await word(rig)
+    rig.socket.push(answer)
+    await settle()
+    rig.clock.advance(10)
+    await mic(rig, 0.0, 900)
+    await settle()
+    assert rig.session.state == "live"
+
+
+async def test_a_short_word_before_ready_is_sent_and_starts_the_no_speech_count() -> None:
+    rig = Rig(WAITING, gauge=FakeGauge())
+    await rig.wake()
+    await mic(rig, 0.0, 100, 200, 300, 400, 500, 600)
+    await word(rig)
+    rig.clock.advance(4)
+    rig.socket.push({"type": "ready"})
+    await settle()
+    assert heard(rig) == [500, 600, 700, 800]
+    rig.clock.advance(1.9)
+    await mic(rig, 0.0, 900)
+    await settle()
+    assert rig.session.state == "live"
+    rig.clock.advance(0.2)
+    await mic(rig, 0.0, 900)
+    await settle()
+    assert event(rig, "voice.session_end")["reason"] == "no_speech"
+
+
+async def test_a_low_speech_threshold_also_lowers_the_soft_rule() -> None:
+    rig = Rig(SessionConfig(speech_threshold=0.3), gauge=FakeGauge([0.35, 0.35]))
+    await rig.go_live()
+    await mic(rig, 0.0, 100, 200)
+    assert heard(rig) == [100, 200]
+
+
+async def test_a_short_word_is_saved_as_a_command_in_any_turn() -> None:
+    rig = await recording()
+    await word(rig, 100, 200)
+    await say(rig)
+    rig.speaker.is_busy = False
+    rig.clock.advance(1)
+    await mic(rig, 0.0, 10, 20, 30, 40)
+    await word(rig)
+    rig.socket.end()
+    await flush()
+    assert saved(rig, "command") == [[100, 200], [30, 40, 700, 800]]
+
+
+async def test_a_gauge_that_fails_after_a_short_word_marks_no_later_command() -> None:
+    rig = await recording()
+    await word(rig)
+    await say(rig)
+    rig.speaker.is_busy = False
+    rig.clock.advance(1)
+    assert rig.gauge is not None
+    rig.gauge.error = RuntimeError("onnx")
+    await mic(rig, 0.0, 900, 1000)
+    rig.socket.end()
+    await flush()
+    assert len(saved(rig, "command")) == 1
 
 
 # ---------------------------------------------------------------- minimum wake peak

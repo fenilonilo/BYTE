@@ -36,7 +36,9 @@ At most 2 false conversations a week, at most 3% of the owner's calls lost, no s
    90 s without any server message (a TV must not hold a session for ever).
 3. **Nothing leaves the house before someone speaks.** After a wake, frames are held locally (the
    chime and what is said over it included) and sent from the start of the first speech. Silence
-   closes the session after 6 s with nothing sent.
+   closes the session after 6 s with nothing sent. One-word commands often fail rule 1, so a softer
+   rule (2 frames at 0.5) also starts the sending, counts a recorded command as heard and, on its
+   first hit only, restarts those 6 s; it does nothing else.
 4. **The echo tail is not lost.** Frames of the 0.3 s after playback are held; when the owner is
    still speaking right after it, they are sent too.
 5. **A wake needs a peak of 0.87** (`BYTE_VOICE_MIN_PEAK`) to open a conversation. Stopping an
