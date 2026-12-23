@@ -197,7 +197,7 @@ leite". As listas são as do Google Tasks: edite também pelo celular. Painel: s
   rastreio; o CPF nunca é enviado, então quando a transportadora (J&T) exige CPF o Byte anota e
   você acompanha pelo site.
 - Limites: código novo é consultado em até meia hora; depois a cada 6 h (2 h quando saiu para
-  entrega, 12 h se não encontrado, desistindo em 10 dias); no máximo 8 por vez, 30 por dia e 950
+  entrega, menos quando aguarda retirada; 12 h se não encontrado, desistindo em 10 dias); no máximo 8 por vez, 30 por dia e 950
   em 30 dias (o plano grátis dá 1.000). Atualizar à mão não fura esses intervalos. O diagnóstico
   mostra se a chave foi recusada, se está descansando e quantas consultas já foram.
 - O Byte avisa uma vez: saiu para entrega, entregue, problema, passou da data prometida e 7 dias

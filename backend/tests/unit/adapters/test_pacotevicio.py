@@ -183,6 +183,13 @@ async def test_without_a_time_only_the_date_is_used(kit: Kit) -> None:
     assert list(await kit.tracker.fetch([parcel()], NOW + 7 * HOUR)) == []
 
 
+async def test_the_synthetic_event_does_not_date_the_news(kit: Kit) -> None:
+    first = {"timestamp": "2026-12-23T14:59:00Z", "status": "unknown", "description": "x"}
+    kit.vendor.reply = (200, body("pending", status_updated_at=None, events=[first]), {})
+    (seen,) = await kit.tracker.fetch([parcel()], NOW)
+    assert (seen.status, seen.at, seen.eta) == (S.DESCONHECIDO, NOW, date(2026, 12, 28))
+
+
 @pytest.mark.parametrize(
     ("status", "note", "after"),
     [

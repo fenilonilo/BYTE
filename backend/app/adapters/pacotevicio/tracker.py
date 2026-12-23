@@ -151,11 +151,16 @@ def _sightings(data: dict[str, object], parcel: Parcel, now: datetime) -> list[S
     if "status" not in data:
         raise ParcelSourceError("unreadable tracking answer")
     word, events = data["status"], data.get("events")
-    last = cast("list[object]", events)[-1:] if isinstance(events, list) else []
+    # their first event is an advert with status unknown: its time is not news
+    real = [
+        e
+        for e in map(_object, cast("list[object]", events) if isinstance(events, list) else [])
+        if e.get("status") != "unknown"
+    ]
     at = (
         _when(data.get("status_updated_at"))
         or _when(data.get("delivered_at"))
-        or (_when(_object(last[0]).get("timestamp")) if last else None)
+        or (_when(real[-1].get("timestamp")) if real else None)
     )
     eta = _eta(data.get("estimated_delivery"))
     if at is None:

@@ -62,6 +62,9 @@ async def test_track_with_a_tracker_says_when_it_will_look(tmp_path: Path) -> No
     )
     said = await TrackParcel(service).execute({"value": CODE}, "k")
     assert said == "Anotei a encomenda. Consulto o rastreio em até meia hora e aviso quando mudar."
+    await service.record([Sighting("silent", S.ENVIADO, NOW, code=CODE)])
+    again = await TrackParcel(service).execute({"value": CODE}, "k")
+    assert again == "Anotei a encomenda. Aviso quando mudar."
     link = await TrackParcel(service).execute({"value": "https://x.test/1"}, "k")
     assert link == "Anotei a encomenda. Ainda não acompanho link, só guardo na lista."
 

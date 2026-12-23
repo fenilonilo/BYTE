@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 from app.application.tool import Tool
 from app.application.tools.args import object_schema, opt_str, str_arg
-from app.domain.parcels import MAX_SPOKEN, name, status_words
+from app.domain.parcels import MANUAL, MAX_SPOKEN, name, status_words
 from app.domain.tools import ToolSpec
 
 if TYPE_CHECKING:
@@ -38,6 +38,8 @@ class TrackParcel(Tool):
             return f"{said} Sem rastreador configurado, só guardo na lista."
         if not parcel.code:
             return f"{said} Ainda não acompanho link, só guardo na lista."
+        if parcel.sources - {MANUAL}:
+            return f"{said} Aviso quando mudar."
         return f"{said} Consulto o rastreio em até meia hora e aviso quando mudar."
 
 

@@ -264,8 +264,8 @@ The list is `BYTE_PARCELS_PATH` (`data/parcels.json`, mode 0600).
 
 **PacoteVício** (`sources` name `pacotevicio`) gets the tracking code, nothing else. A new code is
 asked for on the next run, at most 30 minutes later; `POST /parcels` and `track_parcel` do not
-wait for it. Then each code is asked at most every 6 h, every 2 h while out for delivery, never
-once delivered; `POST /parcels/refresh` does not go around these intervals. A code they do not
+wait for it. Then each code is asked at most every 6 h, every 2 h while out for delivery (waiting
+for pickup: 6 h), never once delivered; `POST /parcels/refresh` does not go around these intervals. A code they do not
 find is asked every 12 h and given up after 10 days; one they call invalid, or whose carrier asks
 for the recipient's CPF (never sent; the parcel gets a `note`), is given up at once. Limits: 8 a
 run and a minute, 30 a day, 950 in 30 days; what does not fit waits. On 429 or 503 it rests as long
