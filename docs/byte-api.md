@@ -165,7 +165,9 @@ briefing says "Hoje é feriado: X." or, up to 7 days ahead, "Próximo feriado: X
 because a source is down: it then reads `normal`, no focus, no attention. The same object plus
 `"type": "status"` is pushed on `/ws/notifications` and `/ws/panel`, once on connect (after the
 reminder backlog) and then only when it changed (checked every 5 s). It never comes between a
-reminder's header and its audio.
+reminder's header and its audio. On `/ws/notifications` only, each message also carries `"now"`
+(the server's clock when it was sent, ISO 8601 with offset) for a device without a clock; the
+time passing is not a change.
 
 - `mood`: `preocupado` (the server reports problems), else `orgulhoso` (study streak of 7 or
   more, today not counted against it while unfinished, 9:00 to 22:00), else `sonolento` (23:00 to 6:00), else `animado` (9:00 to 12:00), else
@@ -304,6 +306,8 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 
 Newest first. One line per change that a client can notice.
 
+- **2026-12-23** — `{"type":"status"}` on `/ws/notifications` now carries `"now"`, the server's
+  clock. `GET /status` and `/ws/panel` are unchanged.
 - **2026-12-23** — A client on `/ws/notifications` must accept messages of up to 2,880,000 bytes:
   one notice is one frame of about a minute of speech at most (the server's voice client refused
   long ones). The server does not cut a longer one.

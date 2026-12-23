@@ -45,8 +45,9 @@ Claude Code finished or failed) is a small steady amber square in the top right 
 first wins (`view_pick` in `main/view.c`): not set up, alarm, offline, muted, conversation,
 focus, mood; the attention square sits over the last two.
 
-The minutes come from the board's clock, set over SNTP from `pool.ntp.org` (the only host the
-board contacts besides Byte). Until it syncs, the focus face shows no number.
+The minutes are counted by the server's clock: each status carries `"now"`, and the board keeps
+the difference to its own timer. It contacts no other host. Until a status with a time arrives,
+the focus face shows no number.
 
 ## Limits (phase 1)
 

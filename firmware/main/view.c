@@ -4,7 +4,6 @@
 #include <stddef.h>
 #include <string.h>
 
-#define CLOCK_SET 1700000000 /* an unsynced board counts from 1970 */
 #define MAX_MINUTES 999      /* three digits on the screen */
 
 /* Days from 1970-01-01 of a date (Howard Hinnant's civil-date algorithm); newlib has no timegm,
@@ -59,11 +58,17 @@ status_t status_parse(const char *mood, const char *focus_until, const char *att
     return s;
 }
 
+int64_t clock_offset(int64_t offset, const char *now, int64_t uptime_s)
+{
+    int64_t epoch = parse_iso(now);
+    return epoch ? epoch - uptime_s : offset;
+}
+
 static view_t idle_view(const status_t *s, int64_t now)
 {
     static const face_t moods[] = {FACE_IDLE, FACE_LIVELY, FACE_SLEEPY, FACE_WORRIED, FACE_PROUD};
     view_t v = {.face = moods[s->mood], .mark = s->attention};
-    bool timed = s->focus_until && now > CLOCK_SET;
+    bool timed = s->focus_until && now;
     if (!s->focus || (timed && now >= s->focus_until)) return v;
     v.face = FACE_FOCUS;
     int64_t left = timed ? (s->focus_until - now + 59) / 60 : 0;

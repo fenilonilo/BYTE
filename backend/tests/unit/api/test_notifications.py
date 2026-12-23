@@ -43,9 +43,15 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 URL = "/api/v1/ws/notifications"
-IDLE = {"type": "status", "mood": "normal", "focus_until": None, "attention": None}
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 NOW = datetime(2026, 10, 21, 12, 0, tzinfo=UTC)
+IDLE = {
+    "type": "status",
+    "mood": "normal",
+    "focus_until": None,
+    "attention": None,
+    "now": NOW.isoformat(),
+}
 
 
 async def _no_focus() -> datetime | None:
@@ -226,7 +232,7 @@ class SlowSocket:
 @pytest.mark.unit
 async def test_nothing_lands_between_a_reminders_header_and_its_audio() -> None:
     socket = SlowSocket()
-    listener = WebSocketListener(socket)  # pyright: ignore[reportArgumentType]
+    listener = WebSocketListener(socket, lambda: NOW)  # pyright: ignore[reportArgumentType]
     reminder = Reminder("r1", "x", NOW, ReminderKind.REMINDER)
     pair = asyncio.create_task(listener.push(reminder, b""))
     await asyncio.sleep(0)
@@ -238,3 +244,24 @@ async def test_nothing_lands_between_a_reminders_header_and_its_audio() -> None:
     socket.go.set()
     await asyncio.gather(pair, *others)
     assert socket.sent == ["reminder", "audio", "status", "volume"]
+
+
+class JsonSocket:
+    def __init__(self) -> None:
+        self.sent: list[dict[str, object]] = []
+
+    async def send_json(self, data: dict[str, object]) -> None:
+        self.sent.append(data)
+
+
+@pytest.mark.unit
+async def test_the_time_is_stamped_when_sent_and_does_not_count_as_a_change() -> None:
+    times = [NOW, NOW + timedelta(minutes=1)]
+    socket = JsonSocket()
+    listener = WebSocketListener(socket, lambda: times.pop(0))  # pyright: ignore[reportArgumentType]
+    hub = StatusHub(_no_focus, lambda: NOW, RecordingLogger())
+
+    await hub.send(listener)
+    await hub.tick()
+
+    assert [message["now"] for message in socket.sent] == [NOW.isoformat()]

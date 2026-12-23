@@ -1,7 +1,5 @@
 /* Byte's ESP32-S3 body: tap the screen (or BOOT) to talk; reminders and alarms arrive on their
  * own. Phase 1 has no wake word: "Ei Byte" needs a microWakeWord model (see README). */
-#include <time.h>
-
 #include "audio.h"
 #include "config.h"
 #include "esp_log.h"
@@ -25,7 +23,7 @@ static view_t current_view(void)
                  .speaking = spk_busy(),
                  .live = live_state(),
                  .status = notify_status(),
-                 .now = time(NULL)};
+                 .now = notify_now()};
     return view_pick(&s);
 }
 

@@ -105,13 +105,25 @@ static void test_minutes_left(void)
     expect(&s, FACE_FOCUS, 1, false);
     s.now = NOON + 1500;
     expect(&s, FACE_SLEEPY, 0, false); /* over, without waiting for the server */
-    s.now = 42; /* clock not synced: the focus face, no number */
+    s.now = 0; /* time never told: the focus face, no number */
     expect(&s, FACE_FOCUS, 0, false);
     s.now = NOON;
     s.status.focus_until = 0; /* unreadable end */
     expect(&s, FACE_FOCUS, 0, false);
     s.status.focus_until = NOON + 1000000;
     expect(&s, FACE_FOCUS, 0, false); /* too far to be a focus: three digits fit */
+}
+
+static void test_clock_from_the_server(void)
+{
+    int64_t offset = clock_offset(0, NULL, 100);
+    assert(offset == 0); /* never told: no time known */
+    offset = clock_offset(offset, "2026-12-23T09:00:00.5-03:00", 100);
+    assert(offset + 100 == NOON);
+    assert(offset + 160 == NOON + 60); /* runs on the board's own timer */
+    assert(clock_offset(offset, NULL, 500) == offset); /* missing or unreadable: kept */
+    assert(clock_offset(offset, "amanha", 500) == offset);
+    assert(clock_offset(offset, "2026-12-23T12:00:05+00:00", 101) == offset + 4);
 }
 
 static void test_answer_window(void)
@@ -128,6 +140,7 @@ int main(void)
     test_priority();
     test_moods();
     test_minutes_left();
+    test_clock_from_the_server();
     test_answer_window();
     puts("view ok");
     return 0;

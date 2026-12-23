@@ -44,8 +44,9 @@ router = APIRouter()
 class WebSocketListener(ReminderListener, StatusListener):
     """Everything sent on one device link goes through here, under one lock."""
 
-    def __init__(self, websocket: WebSocket) -> None:
+    def __init__(self, websocket: WebSocket, clock: Callable[[], datetime]) -> None:
         self._ws = websocket
+        self._clock = clock
         # a client drops a reminder whose audio does not come right after its header
         self._sending = asyncio.Lock()
 
@@ -54,7 +55,10 @@ class WebSocketListener(ReminderListener, StatusListener):
             await self._ws.send_json(message)
 
     async def status(self, payload: Mapping[str, str | None]) -> None:
-        await self.send({"type": "status", **payload})
+        # the board has no clock of its own; stamped after the wait, so it is never stale
+        async with self._sending:
+            now = self._clock().isoformat()
+            await self._ws.send_json({"type": "status", **payload, "now": now})
 
     async def push(self, reminder: Reminder, audio: bytes) -> None:
         # a dead link never acks, so the reminder goes out again on the next connection
@@ -113,7 +117,7 @@ async def notifications(
     if not await accept_authorized(websocket, settings.api_token):
         return
     await slot.claim(websocket)
-    listener = WebSocketListener(websocket)
+    listener = WebSocketListener(websocket, clock)
     hub.attach(listener)
 
     async def set_volume(level: int) -> None:

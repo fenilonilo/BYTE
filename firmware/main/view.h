@@ -23,10 +23,14 @@ typedef struct {
     bool setup, ringing, online, muted, speaking;
     live_state_t live;
     status_t status;
-    int64_t now; /* epoch seconds; meaningless until the clock is synced */
+    int64_t now; /* epoch seconds; 0 while the server has not told the time */
 } scene_t;
 
 view_t view_pick(const scene_t *s);
+
+/* Epoch minus the board's uptime, from the server's "now"; a NULL or unreadable one keeps
+ * `offset`. 0: never told. */
+int64_t clock_offset(int64_t offset, const char *now, int64_t uptime_s);
 
 #define ECHO_TAIL_US 300000 /* the mic stays deaf this long after the speaker stops */
 #define ANSWER_US 6000000   /* how long a question waits for its answer to start */

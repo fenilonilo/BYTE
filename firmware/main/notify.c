@@ -41,6 +41,7 @@ static esp_websocket_client_handle_t s_ws;
 static volatile bool s_linked, s_evicted, s_ringing, s_stop;
 static reminder_t s_pending; /* header seen, audio arriving (websocket task only) */
 static status_t s_status;    /* written by the websocket task, read by the screen's */
+static int64_t s_clock;      /* clock_offset(), guarded with the status */
 static portMUX_TYPE s_status_mux = portMUX_INITIALIZER_UNLOCKED;
 
 bool notify_linked(void)
@@ -69,6 +70,19 @@ status_t notify_status(void)
     return s;
 }
 
+static int64_t uptime_s(void)
+{
+    return esp_timer_get_time() / 1000000;
+}
+
+int64_t notify_now(void)
+{
+    taskENTER_CRITICAL(&s_status_mux);
+    int64_t offset = s_clock;
+    taskEXIT_CRITICAL(&s_status_mux);
+    return offset ? offset + uptime_s() : 0;
+}
+
 static const char *field(const cJSON *j, const char *name)
 {
     return cJSON_GetStringValue(cJSON_GetObjectItem(j, name));
@@ -94,8 +108,10 @@ static void on_text(esp_websocket_client_handle_t c, const char *data, int len)
         send_volume(c); /* report what the speaker holds now */
     } else if (type && !strcmp(type, "status")) {
         status_t s = status_parse(field(j, "mood"), field(j, "focus_until"), field(j, "attention"));
+        int64_t clock = clock_offset(s_clock, field(j, "now"), uptime_s()); /* only writer */
         taskENTER_CRITICAL(&s_status_mux);
         s_status = s;
+        s_clock = clock;
         taskEXIT_CRITICAL(&s_status_mux);
     } else if (type && !strcmp(type, "reminder")) {
         cJSON *id = cJSON_GetObjectItem(j, "id");
