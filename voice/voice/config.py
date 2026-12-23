@@ -17,6 +17,10 @@ def _state_dir() -> Path:
     return Path(os.environ.get("STATE_DIRECTORY", "data").split(":")[0])
 
 
+def _clip_dir() -> Path:
+    return _state_dir() / "voice_clips"
+
+
 class VoiceSettings(BaseSettings):
     api_token: SecretStr = Field(validation_alias="BYTE_API_TOKEN")
     wake_model: str  # an openWakeWord model name (hey_jarvis) or a path to an .onnx file
@@ -33,7 +37,7 @@ class VoiceSettings(BaseSettings):
     # pre-roll of wakes and near misses, kept to train the wake word; 0 = record nothing
     clip_seconds: float = Field(default=10.0, ge=0.0, le=30.0)
     clip_keep: int = Field(default=500, ge=1)
-    clip_dir: Path = Field(default_factory=lambda: _state_dir() / "voice_clips")
+    clip_dir: Path = Field(default_factory=_clip_dir)
     segment: str = "auto"
     input_device: str | None = None
     output_device: str | None = None
@@ -70,6 +74,14 @@ class VoiceSettings(BaseSettings):
         if value.endswith(".onnx") and not Path(value).is_file():
             raise ValueError("model file not found")
         return value
+
+
+class ClipSettings(BaseSettings):
+    """Where the recordings are: all the labelling tools need, so they run without the token."""
+
+    clip_dir: Path = Field(default_factory=_clip_dir)
+
+    model_config = VoiceSettings.model_config
 
 
 def load_voice_settings() -> VoiceSettings:

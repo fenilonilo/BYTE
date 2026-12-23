@@ -34,6 +34,7 @@ class ReplayResult:
     total_owner: int
     kept_false: int
     total_false: int
+    missing: int = 0  # labelled recordings no longer in the folder
 
 
 class _SilentLogger(LoggerPort):
@@ -87,15 +88,19 @@ def replay(
 ) -> ReplayResult:
     kept = {"eu": 0, "nao": 0}
     total = {"eu": 0, "nao": 0}
+    missing = 0
     for name, label in labels.items():
+        if label not in total:  # discarded
+            continue
         path = directory / name
-        if label not in total or not path.is_file():  # discarded, or rotated out of the folder
+        if not path.is_file():  # rotated out of the folder
+            missing += 1
             continue
         with wave.open(str(path), "rb") as clip:
             pcm = clip.readframes(clip.getnframes())
         total[label] += 1
         kept[label] += asyncio.run(_wakes(pcm, detector_factory(), config))
-    return ReplayResult(kept["eu"], total["eu"], kept["nao"], total["nao"])
+    return ReplayResult(kept["eu"], total["eu"], kept["nao"], total["nao"], missing)
 
 
 def _load_detector(model: str, vad_threshold: float) -> Detector:
@@ -127,7 +132,8 @@ def main(argv: list[str] | None = None) -> None:
     )
     sys.stdout.write(
         f"Chamadas suas mantidas: {result.kept_owner} de {result.total_owner}. "
-        f"Falsas que ainda abririam conversa: {result.kept_false} de {result.total_false}.\n"
+        f"Falsas que ainda abririam conversa: {result.kept_false} de {result.total_false}. "
+        f"Gravações marcadas que não foram encontradas: {result.missing}.\n"
     )
 
 

@@ -46,7 +46,9 @@ def recordings(tmp_path: Path, frames: int = 2) -> dict[str, str]:
 
 def test_counts_the_clips_that_would_still_open_a_conversation(tmp_path: Path) -> None:
     result = replay(tmp_path, recordings(tmp_path), LevelDetector, CONFIG)
-    assert result == ReplayResult(kept_owner=1, total_owner=2, kept_false=1, total_false=3)
+    assert result == ReplayResult(
+        kept_owner=1, total_owner=2, kept_false=1, total_false=3, missing=1
+    )
 
 
 @pytest.mark.parametrize(("flags", "kept"), [([], (1, 1)), (["--min-peak", "0"], (2, 3))])
@@ -70,6 +72,12 @@ def test_the_cli_prints_one_line(
     main([str(tmp_path), str(labels), "--model", "m.onnx", *flags])
     assert capsys.readouterr().out == (
         f"Chamadas suas mantidas: {kept[0]} de 2. "
-        f"Falsas que ainda abririam conversa: {kept[1]} de 3.\n"
+        f"Falsas que ainda abririam conversa: {kept[1]} de 3. "
+        "Gravações marcadas que não foram encontradas: 1.\n"
     )
     assert set(models) == {"m.onnx"}
+
+
+def test_a_missing_discarded_clip_is_not_counted(tmp_path: Path) -> None:
+    result = replay(tmp_path, {"x.wav": "descartar", "y.wav": "nao"}, LevelDetector, CONFIG)
+    assert result.missing == 1

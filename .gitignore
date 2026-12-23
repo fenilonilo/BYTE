@@ -78,6 +78,7 @@ certs/
 
 # wake word training clips (the trained voice/models/ei_byte.onnx is tracked)
 voice/training/data/
+treino-ei-byte*.zip
 
 .playwright-mcp/
 

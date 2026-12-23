@@ -42,7 +42,8 @@ them reaches `BYTE_VOICE_MIN_PEAK`. Stopping an alarm and cutting Byte off ignor
 ## What is recorded
 
 To train a better wake word, the service keeps WAV files (PCM16 mono 16 kHz) on this server. The
-files are not sent anywhere.
+service sends them nowhere. They leave it only when you listen to them on the labelling page or
+copy a training pack (both below).
 
 | Kind | Folder in `/var/lib/byte-voice/voice_clips` | What it holds |
 |---|---|---|
@@ -55,12 +56,61 @@ Each folder keeps the newest `BYTE_VOICE_CLIP_KEEP` (500) files. Folders are `07
 nothing or is unavailable. `BYTE_VOICE_CLIP_DIR` moves the folder.
 
 To turn all three off, set `BYTE_VOICE_CLIP_SECONDS=0` and restart the service. That stops new
-recordings but deletes nothing. To delete them:
+recordings but deletes nothing. To delete them, together with your labels (`labels.json` is in the
+same folder; a training pack you already built is a separate file, delete it too):
 
 ```bash
 sudo rm -r /var/lib/byte-voice/voice_clips
 sudo systemctl restart byte-voice
 ```
+
+## Labelling the recordings
+
+A page on the server plays each wake and near miss and asks whether it was you: "Era eu" (key 1),
+"Não era" (2) or "Descartar" (3); space plays it again, "Desfazer" undoes what you marked since the
+page was opened. Commands are not listed. The answers go to `labels.json` in the clip folder.
+
+```bash
+cd /opt/byte/voice
+sudo -u byte STATE_DIRECTORY=/var/lib/byte-voice .venv/bin/python -m voice.review \
+    --host-name <host>.ts.net
+```
+
+`STATE_DIRECTORY` points it at the service's recordings (systemd sets it only for the service).
+The page listens on `127.0.0.1:8099` (`--port` changes it) and answers only to the names
+`localhost`, `127.0.0.1` and `--host-name`. To open it on the phone or notebook, in another
+terminal:
+
+```bash
+tailscale serve --bg --https=8445 http://127.0.0.1:8099
+```
+
+and go to `https://<host>.ts.net:8445`. The page has no password: while it is served, every device
+in your tailnet can hear the recordings. When you finish, close it and stop the program (Ctrl+C):
+
+```bash
+tailscale serve --https=8445 off
+```
+
+Never publish it with `tailscale funnel`. The oldest recordings are still deleted when a folder
+passes `BYTE_VOICE_CLIP_KEEP`, labelled or not, so build the pack soon after labelling.
+
+## Training pack
+
+With at least 20 "era eu" and 10 "não era" recordings:
+
+```bash
+cd /opt/byte/voice
+sudo -u byte STATE_DIRECTORY=/var/lib/byte-voice .venv/bin/python -m voice.pack \
+    --out /var/lib/byte-voice/treino-ei-byte.zip
+sudo install -m 600 -o "$USER" /var/lib/byte-voice/treino-ei-byte.zip ~/
+sudo rm /var/lib/byte-voice/treino-ei-byte.zip
+```
+
+`--october <dir>` adds October's recordings (a folder with `real_positive/`, `real_negative/`,
+`synth_positive/` and `synth_negative/`, readable by the `byte` user). The clips of the newest
+fifth of the labelled days go whole to `teste/` and are never used to train. Copy the zip to the
+notebook and follow the `LEIA-ME.md` inside it.
 
 ## Install on Ubuntu Server
 
@@ -222,7 +272,7 @@ To see what a model and a minimum peak would do with recorded clips, label them 
 ```
 
 It needs no network, sound card or token, and counts how many of your calls and of the false wakes
-would still open a conversation. Each clip ends at the frame that fired the wake when it was
+would still open a conversation, and how many labelled files were not found. Each clip ends at the frame that fired the wake when it was
 recorded, so a peak that would come later is not in it: your kept calls are a lower bound.
 
 ## Troubleshooting
