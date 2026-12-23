@@ -68,6 +68,17 @@ async def test_normal_inside_the_quiet_hours_says_until_when() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("at", [time(23, 30), time(6, 30)])
+async def test_quiet_hours_across_midnight_end_ahead_of_now(at: time) -> None:
+    w = World((time(23), time(7)))
+    w.now = datetime.combine(NOW.date(), at, UTC)
+    end = w.desk.quiet_hours_end()
+    assert end is not None
+    assert timedelta() < end - w.now <= timedelta(hours=8)
+    assert end.time() == time(7)
+
+
+@pytest.mark.unit
 async def test_menos_mutes_the_last_spontaneous_kind() -> None:
     w = World()
     assert await w.say("menos") == "Ainda não puxei nenhum assunto por conta própria."

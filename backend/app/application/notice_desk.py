@@ -74,7 +74,8 @@ class NoticeDesk:
         now = self._clock()
         if self._window is None or not quiet_now(self._window, now):
             return None
-        return datetime.combine(now.date(), self._window[1], now.tzinfo)
+        end = datetime.combine(now.date(), self._window[1], now.tzinfo)
+        return end if end > now else end + timedelta(days=1)
 
     async def quiet_today(self, on: bool) -> bool:
         """Turning it off returns True when there is something the owner can ask to hear."""
