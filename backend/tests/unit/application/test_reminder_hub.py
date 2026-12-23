@@ -81,6 +81,28 @@ async def test_due_reminder_is_spoken_on_the_device(h: Harness) -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("kind", [ReminderKind.REMINDER, ReminderKind.ALARM])
+async def test_a_long_notice_is_cut_at_a_whole_sentence(h: Harness, kind: ReminderKind) -> None:
+    device = Device()
+    h.hub.attach(device)
+    sentence = "Uma frase com algumas palavras para o resumo. "
+    await h.store.put(Reminder("r1", sentence * 40, NOW, kind))
+    await h.hub.tick(NOW)
+    spoken = device.got[0][2].decode()
+    assert spoken == (sentence * (1000 // len(sentence))).rstrip()
+
+
+@pytest.mark.unit
+async def test_a_short_notice_is_spoken_untouched(h: Harness) -> None:
+    device = Device()
+    h.hub.attach(device)
+    text = "Primeira. Segunda sem ponto " + "a" * 900
+    await h.store.put(Reminder("r1", text, NOW, ReminderKind.REMINDER))
+    await h.hub.tick(NOW)
+    assert device.got[0][2].decode() == text
+
+
+@pytest.mark.unit
 async def test_sent_once_per_connection_until_acked(h: Harness) -> None:
     device = Device()
     h.hub.attach(device)

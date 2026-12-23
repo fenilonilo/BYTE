@@ -310,7 +310,7 @@ Newest first. One line per change that a client can notice.
   clock. `GET /status` and `/ws/panel` are unchanged.
 - **2026-12-23** — A client on `/ws/notifications` must accept messages of up to 2,880,000 bytes:
   one notice is one frame of about a minute of speech at most (the server's voice client refused
-  long ones). The server does not cut a longer one.
+  long ones). The server cuts what a notice says at 1000 characters, at a whole sentence.
 - **2026-12-23** — New `POST /speaker/message` (voice message on the house speaker), tool
   `find_phone` (push with `link` `ring`), `attention` in the status (`"lynus"`, `"claude"` or
   `null`) and `POST /status/attention/clear`.

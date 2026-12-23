@@ -8,6 +8,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from app.application.voice_message import VoiceMessages
+from app.domain.briefing import cap
 from app.domain.exceptions import ReminderNotFoundError, SpeechError
 from app.domain.notices import NoticeClass, NoticeContext, Route, merged, notice_class, route
 from app.domain.phrases import Phrases
@@ -35,6 +36,9 @@ CALENDAR_LEAD = timedelta(minutes=10)
 DESK_TIMEOUT = 5.0
 PUSH_TIMEOUT = 30.0
 _OPEN = NoticeContext(quiet=False, talking=False, away=False, spontaneous_today=0)
+
+# about a minute of speech: the board drops a longer frame without an ack, and it is sent again
+MAX_SPOKEN_CHARS = 1000
 
 
 class ReminderListener(ABC):
@@ -361,7 +365,7 @@ class ReminderHub:
     async def _voice(self, reminder: Reminder) -> bytes:
         speech = self._alarm_speech if reminder.kind is ReminderKind.ALARM else self._speech
         try:
-            return await speech.synthesize(reminder.text)
+            return await speech.synthesize(cap(reminder.text, MAX_SPOKEN_CHARS))
         except SpeechError as exc:
             # a beep without words beats a silent reminder
             self._log.warning("reminders.speech_failed", error=type(exc.__cause__).__name__)
