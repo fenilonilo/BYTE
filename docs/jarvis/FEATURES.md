@@ -56,6 +56,17 @@ do foco" encerra antes, sem a frase final, e o que ficou guardado sai em seguida
 (animado, normal, sonolento, preocupado, orgulhoso), até quando vai o foco e atenção (ainda
 vazia). O humor só aparece; não muda o que o Byte faz.
 
+## Recado de voz, achar o celular e aviso de término
+
+- **Recado**: o app ou o painel gravam até 30 s e a caixa de som da casa toca uma vez
+  (`POST /speaker/message`). No silêncio ou no foco ele espera, a não ser que você peça "agora";
+  não interrompe conversa. Se não tocar em 10 minutos, é descartado (nada fica em disco). Falta o
+  botão de gravar no painel e no app.
+- **Achar o celular**: "cadê meu celular?" ou "acha meu celular" manda um alerta urgente para o
+  celular. Por enquanto é uma notificação; o toque contínuo depende do app.
+- **Atenção**: o status das telas avisa quando o Lynus ou o Claude Code terminaram ou falharam,
+  até o painel marcar como visto ou começar outra tarefa.
+
 ## Diário
 
 "Anota no diário...", "diário: ..." ou "quero desabafar e guardar": o Byte guarda o que você

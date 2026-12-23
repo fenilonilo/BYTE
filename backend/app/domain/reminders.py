@@ -22,6 +22,7 @@ DOCUMENT_PREFIX = "doc-"
 AUTO_PREFIX = "auto-"  # Byte's own initiative
 HELD_PREFIX = "held-"  # several held notices said as one
 FOCUS_PREFIX = "focus-"  # the end of a focus; the owner asked for it
+VOICE_PREFIX = "voice-"  # the owner's recording; never in the reminder store
 
 
 class ReminderKind(StrEnum):

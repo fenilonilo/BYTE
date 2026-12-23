@@ -14,12 +14,14 @@ from fastapi import (
     HTTPException,
     Path,
     Query,
+    Request,
     status,
 )
 
 from app.api.auth import require_token
 from app.api.deps import (
     get_action_store,
+    get_attention,
     get_briefing,
     get_calendar,
     get_climate,
@@ -35,6 +37,7 @@ from app.api.deps import (
     get_owner_filter,
     get_pending,
     get_presence,
+    get_reminder_hub,
     get_reminder_store,
     get_runner,
     get_scenes,
@@ -94,6 +97,7 @@ from app.api.schemas import (
     SpeakerVolumeSchema,
     StateSchema,
     StatusSchema,
+    VoiceMessageSchema,
     WeatherForecastSchema,
     WeatherSchema,
 )
@@ -101,14 +105,16 @@ from app.application.briefing import Briefing  # noqa: TC001
 from app.application.owner_filter import OwnerFilter, OwnerOutcome, outcome_text
 from app.application.pending_actions import NOTHING_PENDING, PendingActionStore
 from app.application.presence import Presence
+from app.application.reminder_hub import ReminderHub  # noqa: TC001
 from app.application.server_speaker import ServerSpeaker
 from app.application.server_status import server_report
-from app.application.status import StatusHub
+from app.application.status import Attention, StatusHub
 from app.application.tool_runner import CONFIRM_ACTION, UNKNOWN_STATE, ToolRunner
 from app.application.tools.lists import resolve_list
 
 # FastAPI resolves these annotations at runtime, so they are real imports.
 from app.application.tools.music import KnownUris  # noqa: TC001
+from app.application.voice_message import MAX_BYTES, MIN_BYTES
 from app.application.weather_display import WeatherDisplay
 from app.application.weekly_report import WeeklyReport  # noqa: TC001
 from app.config import Settings  # noqa: TC001
@@ -504,6 +510,14 @@ async def screen_status(hub: Screens) -> StatusSchema:
     return StatusSchema.model_validate((await hub.current()).payload())
 
 
+@router.post("/status/attention/clear", response_model=StatusSchema)
+async def clear_attention(
+    hub: Screens, attention: Annotated[Attention, Depends(get_attention)]
+) -> StatusSchema:
+    attention.clear()
+    return StatusSchema.model_validate((await hub.current()).payload())
+
+
 @router.get("/reminders", response_model=RemindersSchema)
 async def list_reminders(
     store: Annotated[ReminderStorePort, Depends(get_reminder_store)],
@@ -568,6 +582,40 @@ Speaker = Annotated[ServerSpeaker, Depends(get_server_speaker)]
 @router.get("/speaker", response_model=SpeakerSchema)
 async def speaker_volume(speaker: Speaker) -> SpeakerSchema:
     return SpeakerSchema(linked=speaker.linked, volume=speaker.volume)
+
+
+async def _recording(request: Request) -> bytes:
+    audio = bytearray()
+    async for chunk in request.stream():
+        audio += chunk
+        if len(audio) > MAX_BYTES:
+            raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail="Áudio passa de 30 s")
+    if len(audio) < MIN_BYTES or len(audio) % 2:
+        raise HTTPException(422, detail="Áudio deve ser PCM16 mono 24 kHz, de 0,3 a 30 s")
+    return bytes(audio)
+
+
+@router.post(
+    "/speaker/message",
+    response_model=VoiceMessageSchema,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def voice_message(
+    request: Request,
+    hub: Annotated[ReminderHub, Depends(get_reminder_hub)],
+    clock: Annotated[Callable[[], dt.datetime], Depends(get_wall_clock)],
+    now: bool = False,
+) -> VoiceMessageSchema:
+    if not hub.linked:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, detail="Nenhum alto-falante conectado"
+        )
+    rid = hub.voice.add(await _recording(request), at=clock(), urgent=now)
+    if rid is None:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS, detail="Muitos recados na fila; espere tocar"
+        )
+    return VoiceMessageSchema(id=rid)
 
 
 @router.post("/speaker", response_model=ActionSchema)

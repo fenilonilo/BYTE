@@ -184,6 +184,8 @@ class ProjectSession:
         self._reader = None
         self._current = None
         self._buffer.clear()
+        if self._bridge is not None:
+            self._bridge[0].died()
         self._end_bridge()
         self._log.info("project.exited", project=name)
         await self._broadcast_state()

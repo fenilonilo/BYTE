@@ -252,6 +252,10 @@ class StatusSchema(BaseModel):
     attention: str | None
 
 
+class VoiceMessageSchema(BaseModel):
+    id: str
+
+
 class SpeakerSchema(BaseModel):
     linked: bool  # the voice client on the server is connected and can set its speaker
     volume: int | None

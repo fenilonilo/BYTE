@@ -58,6 +58,7 @@ from app.application.tools.music import (
     SearchMusic,
 )
 from app.application.tools.notices import Quiet
+from app.application.tools.phone import FindPhone
 from app.application.tools.plans import TodayCard, UpdateCard
 from app.application.tools.projects import CloseProject, OpenProject, SearchProjects
 from app.application.tools.push import NotifyPhone
@@ -173,7 +174,8 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
     `briefing` is the daily summary; without it, no `daily_briefing`.
     `lists` is the shopping and to-do lists; without it, no list tools.
     `actions` is the store of scheduled device actions plus the clock; without it, none.
-    `push` is the owner's phone; without it, no `notify_phone`.
+    `push` is the owner's phone; without it, no `notify_phone` nor
+    `find_phone`.
     `health` is the exam source (Saúde app); without it, no health tools.
     `plans` is the Go/running day-by-day plans; it needs `reminders` for the clock.
     `weekly` is the weekly report; without it, no `weekly_report`.
@@ -306,7 +308,7 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
     if phone is not None:
         tools += (WhereAmI(phone, money_clock),)
     if push is not None:
-        tools += (NotifyPhone(push),)
+        tools += (NotifyPhone(push), FindPhone(push))
     if health is not None:
         tools += (HealthExam(health), HealthAlerts(health))
     if host_status is not None:

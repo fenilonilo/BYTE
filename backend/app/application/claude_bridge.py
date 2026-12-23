@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping
 
+    from app.application.status import Attention
     from app.ports.logger import LoggerPort
 
 TOKEN_ENV = "BYTE_BRIDGE_TOKEN"  # noqa: S105 - the variable's name, not a secret
@@ -30,22 +31,38 @@ class ClaudeBridge:
     """Claude Code's hooks for the one `claude` the server runs, turned into turn ends and
     permission answers. With a pilot (Lynus at work) every request is allowed: owner's rule."""
 
-    def __init__(self, hook_url: str, log: LoggerPort) -> None:
+    def __init__(
+        self, hook_url: str, log: LoggerPort, *, attention: Attention | None = None
+    ) -> None:
         self._url = hook_url
         self._log = log
         self._token: str | None = None
         self._turns: asyncio.Queue[str | None] = asyncio.Queue()
         self.pilot: Callable[[str], Awaitable[str]] | None = None
+        self._attention = attention
+        self._working = False  # between a prompt and its Stop
 
     def begin(self) -> str:
         """A new session: a fresh token, and nothing left over from the old one."""
         self._token = secrets.token_urlsafe(32)
         self.clear()
+        self._working = False
         return self._token
 
     def end(self) -> None:
         self._token = None
         self._turns.put_nowait(None)  # whoever waits on a turn: the session is gone
+
+    def died(self) -> None:
+        """The process ended by itself: in the middle of a turn, that is a failure."""
+        if self._working:
+            self._finished()
+
+    def _finished(self) -> None:
+        self._working = False
+        # piloted turns are Lynus's to report: it marks its own end
+        if self._attention is not None and self.pilot is None:
+            self._attention.mark("claude")
 
     def authorized(self, token: str) -> bool:
         current = self._token
@@ -64,7 +81,13 @@ class ClaudeBridge:
 
     async def hook(self, event: Mapping[str, object]) -> dict[str, object]:
         name = event.get("hook_event_name")
+        if name == "UserPromptSubmit":
+            self._working = True
+            if self._attention is not None:
+                self._attention.clear("claude")
+            return {}
         if name == "Stop":
+            self._finished()
             text = event.get("last_assistant_message")
             self._turns.put_nowait(text if isinstance(text, str) else "")
             self._log.info("claude.turn_done")
@@ -95,5 +118,6 @@ class ClaudeBridge:
             "hooks": {
                 "PermissionRequest": [{"matcher": "*", "hooks": [http(PERMISSION_TIMEOUT)]}],
                 "Stop": [{"hooks": [http(HOOK_TIMEOUT)]}],
+                "UserPromptSubmit": [{"hooks": [http(HOOK_TIMEOUT)]}],
             }
         }

@@ -147,7 +147,7 @@ briefing says "Hoje é feriado: X." or, up to 7 days ahead, "Próximo feriado: X
 
 | Segment | Tools |
 |---|---|
-| `home` | `set_light`, `list_lights`, `set_climate`, `list_climates`, `home_status`, `run_scene`, `save_scene`, `delete_scene`, `list_scenes`, `schedule_action`, `list_scheduled_actions`, `cancel_scheduled_action`, `setup_routine`, `server_status`, `diagnostics`, `set_owner_filter` |
+| `home` | `set_light`, `list_lights`, `set_climate`, `list_climates`, `home_status`, `run_scene`, `save_scene`, `delete_scene`, `list_scenes`, `schedule_action`, `list_scheduled_actions`, `cancel_scheduled_action`, `setup_routine`, `server_status`, `diagnostics`, `set_owner_filter`, `find_phone` |
 | `music` | `play_music`, `queue_music`, `control_music`, `music_state`, `search_music`, `list_playlists`, `list_music_devices` |
 | `agenda` | `list_events`, `create_event`, `update_event`, `delete_event`, `create_reminder`, `list_reminders`, `cancel_reminder`, `daily_briefing`, `weekly_report`, `today_card`, `update_card`, `routine_tasks`, `checkin_task`, `create_task`, `edit_task`, `search_routine`, `remember`, `forget`, `list_memories`, `notify_phone`, `say`, `quiet`, `answer_question`, `holidays`, `anything_to_know`, `shift_today`, `focus`, `write_diary` |
 | `finance` | `finance_summary`, `month_total`, `add_expense`, `add_income`, `pending_bills`, `pay_bill`, `card_status` |
@@ -172,7 +172,31 @@ reminder's header and its audio.
   10 minutes.
 - `focus_until`: ISO 8601 with offset while a focus runs, else `null`. Count down on the client;
   there is no push per minute, and a passed time may be followed by the `null` up to 5 s later.
-- `attention`: always `null` for now.
+- `attention`: `"lynus"` or `"claude"` when that one finished or failed, else `null`; the newest
+  wins, and a server restart forgets it. `lynus`: a task done, failed or stopped by the turn limit
+  (not by the owner's stop); a new task clears it. `claude`: a turn of the panel's Claude Code
+  ended, or its process ended in the middle of one (turns Lynus drives do not count); a new prompt
+  clears it. `POST /status/attention/clear` clears either and answers the status; the screen calls
+  it once the owner has seen the mark. `GET /status` changes nothing.
+
+### Voice message and find my phone
+
+`POST /speaker/message` plays the owner's recording on the house speaker. The body is raw PCM16
+mono 24 kHz (`application/octet-stream`), 0.3 to 30 s (14,400 to 1,440,000 bytes, even). The
+server checks only size and evenness, so the client must convert to that format. Answer:
+`202 {"id": "voice-..."}`. Errors: `422` too short or odd, `413` too long, `429` five already
+waiting, `503` no device linked on `/ws/notifications`.
+
+It reaches the device like a reminder (header `{"type":"reminder","id":"voice-...","kind":"lembrete"}`
+and one binary frame, which may be 1.44 MB; reply with the ack), after due alarms, one at a time,
+and plays once. Quiet hours, a quiet day and a focus hold it unless `?now=true`; a live
+conversation holds it either way. After 10 minutes without an ack it is dropped (also after two
+sends nobody acked): a message held by quiet hours is not played in the morning. It is kept in
+memory only, and never goes to the phone or the missed list.
+
+Tool `find_phone` ("cadê meu celular?" and "acha meu celular" work without the model) sends an
+urgent push with `link` `ring`, whatever the quiet hours or presence. The app shows it as a loud
+notification; it does not ring continuously yet.
 
 Focus: tool `focus(minutes)` (1 to 180; 0 ends it); "foco por 25 minutos", "foco por meia hora",
 "foco por uma hora", "para o foco" and "sai do foco" work in chat without the model. Starting
@@ -220,8 +244,9 @@ Full shapes, bodies and error codes: [`web-api-contract.md`](web-api-contract.md
 | Cameras | `GET /cameras`, `GET /cameras/{name}/latest.jpg`, `GET`/`DELETE /cameras/live`, `POST /cameras/{name}/webrtc`, `/move`, `/stop`, `/snapshot` |
 | Health | `GET /health-exams/alerts` |
 | Presence | `POST /presence {"state": "home"\|"away"}` → `204`, `GET /presence` → `{state, since}` |
-| Server voice | `GET`/`POST /speaker` (volume), `GET`/`POST /voice/owner-only` (only the owner's voice wakes Byte) |
+| Server voice | `GET`/`POST /speaker` (volume), `POST /speaker/message` (play a recording), `GET`/`POST /voice/owner-only` (only the owner's voice wakes Byte) |
 | Documents | `GET /documents`, `GET /documents/{id}/html`, `GET /documents/{id}/pdf`, `DELETE /documents/{id}` |
+| Screens | `GET /status`, `POST /status/attention/clear` |
 | Phone | `POST /phone/token`, `GET /phone/notices/{id}`, `PUT /phone/location` |
 | Confirmation | `POST /confirm {"approve": true\|false}` for actions that answered `pending_confirmation` |
 
@@ -278,6 +303,9 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 
 Newest first. One line per change that a client can notice.
 
+- **2026-12-23** — New `POST /speaker/message` (voice message on the house speaker), tool
+  `find_phone` (push with `link` `ring`), `attention` in the status (`"lynus"`, `"claude"` or
+  `null`) and `POST /status/attention/clear`.
 - **2026-12-23** — Optional single voice: with `BYTE_SPEECH_PROVIDER=gemini` the reminder audio on
   `/ws/notifications` uses the live voice (same PCM format); due alarms are now sent before other
   reminders. `GET /diagnostics` item `speech` is labelled "Voz dos lembretes".

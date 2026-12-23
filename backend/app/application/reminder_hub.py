@@ -7,6 +7,7 @@ from dataclasses import replace
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
+from app.application.voice_message import VoiceMessages
 from app.domain.exceptions import ReminderNotFoundError, SpeechError
 from app.domain.notices import NoticeClass, NoticeContext, Route, merged, notice_class, route
 from app.domain.phrases import Phrases
@@ -68,6 +69,7 @@ class ReminderHub:
         self._alarm_speech = alarm_speech or speech  # an alarm must not wait for a network
         self._calendar = calendar
         self._log = log
+        self.voice = VoiceMessages(log)
         self._phone = phone
         self._push_after = push_after
         self._phone_retry: dict[str, datetime] = {}
@@ -85,6 +87,10 @@ class ReminderHub:
         self._released = 0  # spontaneous notices let out by this tick, not yet in the count
         # a device connecting ticks too: two ticks at once would merge the same notices twice
         self._ticking = asyncio.Lock()
+
+    @property
+    def linked(self) -> bool:
+        return self._listener is not None
 
     def attach(self, listener: ReminderListener) -> None:
         self._listener = listener
@@ -104,6 +110,7 @@ class ReminderHub:
                 ctx = await self._ask(self._desk.context(), _OPEN)
             # alarms before anything that can be slow
             await self._fire_due(ctx, now, alarms=True)
+            await self._send_voice(ctx, now)
             if self._desk is not None:
                 await self._sweep(self._desk, now)
                 await self._merge(self._desk, ctx, now)
@@ -125,11 +132,27 @@ class ReminderHub:
             elif reminder.is_due(now) and await self._stored(reminder):
                 await self._fire(reminder, ctx, now)
 
+    async def _send_voice(self, ctx: NoticeContext, now: datetime) -> None:
+        if self._listener is None:
+            self.voice.expire(now)
+            return
+        found = self.voice.next(now, ctx, self._sent)
+        if found is None:
+            return
+        reminder, audio = found
+        self._sent.add(reminder.id)
+        await self._push(self._listener, reminder, audio)
+        self._log.info("reminders.sent", reminder_id=reminder.id)
+
     async def _stored(self, reminder: Reminder) -> bool:
         """An ack can land at any await: what it removed must not be said again."""
         return reminder in await self._store.all()
 
     async def ack(self, reminder_id: str) -> None:
+        if self.voice.ack(reminder_id):
+            self._sent.discard(reminder_id)
+            self._log.info("reminders.acked", reminder_id=reminder_id)
+            return
         if self._desk is not None and reminder_id.startswith(AUTO_PREFIX):
             for reminder in await self._store.all():
                 if reminder.id == reminder_id:
@@ -245,7 +268,9 @@ class ReminderHub:
             await self._to_phone(self._phone, reminder, now, path)
 
     async def _say(self, listener: ReminderListener, reminder: Reminder) -> None:
-        audio = await self._voice(reminder)
+        await self._push(listener, reminder, await self._voice(reminder))
+
+    async def _push(self, listener: ReminderListener, reminder: Reminder, audio: bytes) -> None:
         try:  # a half-open link must not stall every other notice
             await asyncio.wait_for(listener.push(reminder, audio), PUSH_TIMEOUT)
         except TimeoutError:

@@ -178,6 +178,8 @@ NOW = datetime(2026, 10, 6, 12, 0, tzinfo=timezone(timedelta(hours=-3)))
         ("POST", "/confirm"),
         ("GET", "/speaker"),
         ("POST", "/speaker"),
+        ("POST", "/speaker/message"),
+        ("POST", "/status/attention/clear"),
         ("GET", "/voice/owner-only"),
         ("POST", "/voice/owner-only"),
     ],

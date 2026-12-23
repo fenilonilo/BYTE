@@ -28,6 +28,21 @@ SEND_TIMEOUT = 5.0  # a dead screen must not hold its socket against an alarm
 STREAK_WINDOW = timedelta(days=13)
 
 
+class Attention:
+    """The one "something finished or failed" mark, newest wins. In memory only."""
+
+    def __init__(self) -> None:
+        self.value: str | None = None
+
+    def mark(self, who: str) -> None:
+        self.value = who
+
+    def clear(self, who: str | None = None) -> None:
+        """Only `who`'s mark; None clears any."""
+        if who is None or self.value == who:
+            self.value = None
+
+
 @dataclass(frozen=True, slots=True)
 class Status:
     mood: Mood
@@ -64,7 +79,9 @@ class StatusHub:
         *,
         streak: Callable[[], Awaitable[int]] | None = None,
         trouble: Callable[[], Awaitable[bool]] | None = None,
+        attention: Attention | None = None,
     ) -> None:
+        self._attention = attention or Attention()
         self._focus_until = focus_until
         self._clock = clock
         self._log = log
@@ -83,7 +100,7 @@ class StatusHub:
         now = mood(
             self._clock(), streak_days=self._streak_days, server_trouble=self._server_trouble
         )
-        return Status(now, until, attention=None)
+        return Status(now, until, attention=self._attention.value)
 
     async def send(self, listener: StatusListener) -> None:
         """A screen connected: it gets the status now, and every change from here on."""

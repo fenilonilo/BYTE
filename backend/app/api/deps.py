@@ -89,7 +89,7 @@ from app.application.reminder_hub import ReminderHub
 from app.application.routine_sync import RoutineSync
 from app.application.scheduled_actions import ActionScheduler
 from app.application.server_speaker import ServerSpeaker
-from app.application.status import StatusHub, server_trouble, study_streak
+from app.application.status import Attention, StatusHub, server_trouble, study_streak
 from app.application.today import TodayTimeline
 from app.application.tool_runner import ToolRunner
 from app.application.tools.agenda import NOTION_DOC, ROUTINE
@@ -542,6 +542,11 @@ def get_focus() -> Focus:
 
 
 @lru_cache
+def get_attention() -> Attention:
+    return Attention()
+
+
+@lru_cache
 def get_status_hub() -> StatusHub:
     clock, notion, host = get_wall_clock(), get_notion(), get_host_status()
     return StatusHub(
@@ -550,6 +555,7 @@ def get_status_hub() -> StatusHub:
         get_logger(),
         streak=None if notion is None else study_streak(notion, clock),
         trouble=None if host is None else server_trouble(host, clock),
+        attention=get_attention(),
     )
 
 
@@ -754,7 +760,7 @@ def get_project_session() -> ProjectSession | None:
 
 @lru_cache
 def get_claude_bridge() -> ClaudeBridge:
-    return ClaudeBridge(get_settings().claude_hook_url, get_logger())
+    return ClaudeBridge(get_settings().claude_hook_url, get_logger(), attention=get_attention())
 
 
 @lru_cache
@@ -784,6 +790,7 @@ def get_lynus() -> Lynus | None:
             limits=LynusLimits(max_turns=s.lynus_max_turns, turn_seconds=s.lynus_turn_minutes * 60),
             trust_file=str(Path.home() / ".claude.json"),
             phone=get_push(),
+            attention=get_attention(),
         )
 
     return _degrade("lynus", build, lambda: None)
