@@ -22,6 +22,7 @@ must do it; never work around it through the shell.
 | Frontend (panel + its Docker image) | `frontend/` | PC |
 | App (native mirror of the panel) | `app/` | PC |
 | Speech service | `voice/` | server |
+| ESP32-S3 body firmware (built here in Docker) | `firmware/` | server |
 | ↳ wake word training and the trained model | `voice/training/`, `voice/models/` | PC (GPU) |
 | Shared | `docs/`, `CLAUDE.md`, `README.md`, `.claude/`, `.pre-commit-config.yaml`, root notes | either |
 
@@ -427,6 +428,7 @@ expense adapters. What is left is replacing those adapters with real ones.
 | Scenes + `home_status`, owner memory, daily briefing, scheduled/recurring actions, Google Tasks lists, FinFlow money, persistent chat, ntfy phone push, local fast path (`docs/jarvis/`) | done (real Google/ntfy not yet checked by hand) |
 | Round 2 (`docs/jarvis/plans/11`–`17`): Notion check-in/edits + evening nudge, Go/running day cards + block alerts, weekly report, panel "Hoje" timeline, Saúde exams, wake/sleep routines + `say`, server status + phone alerts (host timer, no Docker socket) | done (real Notion writes, Saúde in Docker, host timer not yet checked by hand) |
 | Round 3 (plans 18–20): diagnostics (`GET /diagnostics`, tool, fast path, phone alert), only a bad `BYTE_API_TOKEN` stops the boot, panel money/health/today visuals, Android today/money/health/system screens | done (Android UI not yet checked on a phone) |
+| ESP32-S3 body (`firmware/`, ESP-IDF 5.4): tap-to-talk `/live`, reminders/alarms, pixel face | code builds; hardware not yet checked by hand; wake word needs a microWakeWord model |
 | Android app + widget over Tailscale (`app/android/`) | done (emulator smoke only; real phone, widget and voice not yet checked by hand) |
 | Documents by Claude Code (Spec 9) | done (worker install and real `claude` run not yet checked by hand) |
 | Camera snapshot (Spec 10, segment `cameras`, ONVIF) | backend done; panel/app view pending (PC) |
