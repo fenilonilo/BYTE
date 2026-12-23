@@ -58,7 +58,8 @@ FRIDAY = 4
 SCENE = "chegada"
 SCENE_USER = "presence"
 OUT_AT_LEAST = timedelta(minutes=10)  # a geofence flaps
-CLIMATE_TIMEOUT = 6.0  # leaves room for the message inside the presence callback's 10 s
+# together they leave room for the message inside the presence callback's 10 s
+LIST_TIMEOUT, CLIMATE_TIMEOUT = 3.0, 4.0
 
 
 def _auto(
@@ -323,7 +324,7 @@ class PresenceActions:
         self._left_at = self._clock()  # before any await: the return may come at once
         if self._climate is None or self._phone is None:
             return
-        names = await self._climate.devices()
+        names = await asyncio.wait_for(self._climate.devices(), LIST_TIMEOUT)
         states = await asyncio.gather(
             *(asyncio.wait_for(self._climate.get_state(n), CLIMATE_TIMEOUT) for n in names),
             return_exceptions=True,

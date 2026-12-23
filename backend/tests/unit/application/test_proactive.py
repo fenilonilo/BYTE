@@ -691,3 +691,25 @@ async def test_arriving_without_the_scene_does_nothing() -> None:
     home_ = Home()
     await home_.actions.presence_changed(True)
     assert home_.runner.calls == []
+
+
+async def test_a_hanging_device_list_is_given_up_before_the_callback_is(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Hanging(InMemoryClimate):
+        async def devices(self) -> tuple[str, ...]:
+            await asyncio.sleep(1)
+            return ()
+
+    monkeypatch.setattr("app.application.triggers.LIST_TIMEOUT", 0.01)
+    home_ = Home(climate=Hanging(), phone=RecordingPush())
+    with pytest.raises(TimeoutError):
+        await home_.actions.presence_changed(False)
+
+
+async def test_a_muted_study_block_reads_nothing() -> None:
+    rig = Rig(at(TUESDAY, 20, 5))
+    routine = CountingRoutine([task()])
+    await rig.desk.mute("estudo", 30)
+    await rig.tick(block_done(rig, routine))
+    assert (rig.said, routine.reads) == ([], 0)
