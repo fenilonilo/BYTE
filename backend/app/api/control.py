@@ -23,6 +23,7 @@ from app.api.deps import (
     get_lists,
     get_memory_store,
     get_music,
+    get_owner_filter,
     get_pending,
     get_reminder_store,
     get_runner,
@@ -66,6 +67,8 @@ from app.api.schemas import (
     MusicItemsSchema,
     MusicPlaySchema,
     MusicSchema,
+    OwnerOnlyRequestSchema,
+    OwnerOnlySchema,
     PendingConfirmationSchema,
     PlaceSchema,
     ReminderCreateSchema,
@@ -80,6 +83,7 @@ from app.api.schemas import (
     WeatherSchema,
 )
 from app.application.briefing import Briefing  # noqa: TC001
+from app.application.owner_filter import OwnerFilter, OwnerOutcome, outcome_text
 from app.application.pending_actions import NOTHING_PENDING, PendingActionStore
 from app.application.server_speaker import ServerSpeaker
 from app.application.server_status import server_report
@@ -546,6 +550,27 @@ async def set_speaker_volume(body: SpeakerVolumeSchema, speaker: Speaker) -> Act
             status.HTTP_503_SERVICE_UNAVAILABLE, "O cliente de voz do servidor está desligado."
         )
     return ActionSchema(status="done", message=f"Volume do servidor em {body.volume}%.")
+
+
+Owner = Annotated[OwnerFilter, Depends(get_owner_filter)]
+_OWNER_FAILURES = {
+    OwnerOutcome.OFFLINE: status.HTTP_503_SERVICE_UNAVAILABLE,
+    OwnerOutcome.NOT_TRAINED: status.HTTP_409_CONFLICT,
+    OwnerOutcome.UNKNOWN: status.HTTP_504_GATEWAY_TIMEOUT,
+}
+
+
+@router.get("/voice/owner-only", response_model=OwnerOnlySchema)
+async def owner_only(owner: Owner) -> OwnerOnlySchema:
+    return OwnerOnlySchema(linked=owner.linked, on=owner.on, ready=owner.ready)
+
+
+@router.post("/voice/owner-only", response_model=ActionSchema)
+async def set_owner_only(body: OwnerOnlyRequestSchema, owner: Owner) -> ActionSchema:
+    outcome = await owner.set(body.on)
+    if outcome in _OWNER_FAILURES:
+        raise HTTPException(_OWNER_FAILURES[outcome], outcome_text(outcome, body.on))
+    return ActionSchema(status="done", message=outcome_text(outcome, body.on))
 
 
 @router.get("/lists", response_model=ListsSchema)

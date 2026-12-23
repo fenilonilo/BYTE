@@ -132,11 +132,18 @@ só escreve na pasta do pedido e pesquisa na web. Fila parada aparece em `/diagn
 - Fila parada e `systemctl status byte-docs.path` em falha: `sudo systemctl reset-failed
 byte-docs.path byte-docs.service && sudo systemctl restart byte-docs.path`.
 
+## Só a minha voz
+
+- **Filtro do dono** (desligado de fábrica): "só me escuta" liga, "escuta todo mundo" desliga
+(também `set_owner_filter` e `POST /voice/owner-only`). Só funciona depois de treinar com as
+gravações marcadas; passos em `docs/VOICE.md`, "Only my voice wakes it". Desligar um alarme e
+cortar o Byte continuam valendo para qualquer voz.
+
 ## Economia de tokens
 
 - **Atalho local** (`BYTE_FAST_PATH=true`): no chat, frases curtas rodam sem chamar o modelo —
 "apaga/acende a luz", "liga/desliga o ar", "pausa", "continua", "próxima", "volume 30",
-"bom dia", o nome de uma cena, "modo X", "ativa a cena X". Qualquer coisa a mais (horário,
+"bom dia", "só me escuta", "escuta todo mundo", o nome de uma cena, "modo X", "ativa a cena X". Qualquer coisa a mais (horário,
 condição, pergunta, "e", cômodo) vai para o modelo.
 
 ## O que você precisa fazer uma vez
@@ -157,4 +164,3 @@ condição, pergunta, "e", cômodo) vai para o modelo.
  `BYTE_BLOCK_ALERTS=go@18:55@0-4,corrida@17:55@0,2,4`, `BYTE_WEEKLY_REPORT=6@15:45`, `BYTE_OWNER_NAME`.
 10. `docker compose up --build -d` no servidor. Depois, por voz: "me acorda às 9:30 nos dias
  úteis" e "quero dormir à 1h" criam as rotinas.
-

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from app.adapters.memory.in_memory_memory_store import InMemoryMemoryStore
+from app.application.owner_filter import OwnerFilter
 from app.application.use_cases.process_chat_message import ProcessChatMessage
 from app.domain.entities import Message
 from app.domain.exceptions import AgentError, MemoryNotFoundError
@@ -254,6 +255,16 @@ async def test_fast_path_reports_a_tool_failure() -> None:
 
     assert world.model.calls == []
     assert reply.message.content.startswith(("Pronto", "Não consegui"))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("said", ["byte, só me escuta", "escuta todo mundo"])
+async def test_fast_path_answers_what_the_owner_filter_really_did(said: str) -> None:
+    world = World([], fast_path=True, owner_filter=OwnerFilter())  # no voice client
+
+    reply = await world.chat.execute(CID, said, None)
+
+    assert reply.message.content == "O aparelho de voz está desligado."
 
 
 @pytest.mark.unit

@@ -62,6 +62,7 @@ from app.application.knowledge_indexer import KnowledgeIndexer
 from app.application.lynus import Lynus, LynusLimits
 from app.application.muse_hub import MuseHub
 from app.application.music_ducker import MusicDucker
+from app.application.owner_filter import OwnerFilter
 from app.application.pending_actions import PendingActionStore
 from app.application.phone_location import PhoneLocation
 from app.application.project_session import ProjectSession
@@ -430,6 +431,11 @@ def get_notify_slot() -> LiveSlot:
 @lru_cache
 def get_server_speaker() -> ServerSpeaker:
     return ServerSpeaker()
+
+
+@lru_cache
+def get_owner_filter() -> OwnerFilter:
+    return OwnerFilter()
 
 
 @lru_cache
@@ -1039,6 +1045,7 @@ def get_tools() -> Registry[Tool]:
         weekly=get_weekly_report(),
         host_status=get_host_status(),
         diagnostics=get_diagnostics(),
+        owner_filter=get_owner_filter(),
         documents=(store, get_week_data(), get_wall_clock())
         if (store := get_documents())
         else None,

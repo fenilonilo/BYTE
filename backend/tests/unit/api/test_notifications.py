@@ -15,6 +15,7 @@ from app.adapters.memory.in_memory_calendar import InMemoryCalendar
 from app.adapters.memory.silent_speech import SilentSpeech
 from app.api.deps import (
     get_notify_slot,
+    get_owner_filter,
     get_reminder_hub,
     get_server_speaker,
     get_settings,
@@ -23,10 +24,12 @@ from app.api.deps import (
 from app.api.live_slot import LiveSlot
 from app.api.notifications import (
     SYNC_EVERY_TICKS,
+    reported_owner_only,
     reported_volume,
     router,
     run_reminders,
 )
+from app.application.owner_filter import OwnerFilter, OwnerOutcome
 from app.application.reminder_hub import ReminderHub
 from app.application.server_speaker import ServerSpeaker
 from app.domain.reminders import Reminder, ReminderKind
@@ -47,6 +50,7 @@ class Env:
         self.log = RecordingLogger()
         self.hub = ReminderHub(self.store, SilentSpeech(), InMemoryCalendar(), self.log)
         self.speaker = ServerSpeaker()
+        self.owner = OwnerFilter()
         app = FastAPI()
         app.include_router(router, prefix="/api/v1")
         app.dependency_overrides[get_settings] = make_settings
@@ -54,6 +58,7 @@ class Env:
         app.dependency_overrides[get_notify_slot] = LiveSlot
         app.dependency_overrides[get_wall_clock] = lambda: lambda: NOW
         app.dependency_overrides[get_server_speaker] = lambda: self.speaker
+        app.dependency_overrides[get_owner_filter] = lambda: self.owner
         self.client = TestClient(app)
 
 
@@ -110,6 +115,26 @@ def test_only_an_integer_volume_report_counts() -> None:
     assert reported_volume(json.dumps({"type": "volume", "level": "42"})) is None
     assert reported_volume(json.dumps({"type": "ack", "level": 42})) is None
     assert reported_volume("[1]") is None
+
+
+@pytest.mark.unit
+def test_the_owner_filter_goes_to_the_linked_client_and_its_report_answers(env: Env) -> None:
+    with env.client.websocket_connect(URL, headers=AUTH) as ws:
+        asked = ws.portal.start_task_soon(env.owner.set, True)
+        assert ws.receive_json() == {"type": "owner_only", "on": True}
+        ws.send_json({"type": "owner_only", "on": True, "ready": True})
+        assert asked.result(timeout=5) is OwnerOutcome.DONE
+    assert not env.owner.linked
+
+
+@pytest.mark.unit
+def test_only_two_booleans_make_an_owner_report() -> None:
+    report = {"type": "owner_only", "on": False, "ready": True}
+    assert reported_owner_only(json.dumps(report)) == (False, True)
+    assert reported_owner_only(json.dumps(report | {"on": "false"})) is None
+    assert reported_owner_only(json.dumps(report | {"ready": 1})) is None
+    assert reported_owner_only(json.dumps(report | {"type": "volume"})) is None
+    assert reported_owner_only("[1]") is None
 
 
 class StopLoopError(Exception):

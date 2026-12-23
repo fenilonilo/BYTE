@@ -12,6 +12,8 @@ SCENES = ["Boa noite", "Modo cinema"]
     ("text", "tool", "args"),
     [
         ("Apaga a luz", "set_light", {"power": False}),
+        ("Só me escuta", "set_owner_filter", {"on": True}),
+        ("Escuta todo mundo", "set_owner_filter", {"on": False}),
         ("desligue luz.", "set_light", {"power": False}),
         ("acende a luz!", "set_light", {"power": True}),
         ("Liga luz", "set_light", {"power": True}),

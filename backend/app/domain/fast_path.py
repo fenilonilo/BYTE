@@ -61,6 +61,9 @@ _FIXED = tuple(
         ),
         (r"proxima( musica)?", "control_music", {"skip": "next"}, "Pronto, próxima música."),
         (r"bom dia", "daily_briefing", {}, None),
+        # no fixed reply: the voice service may refuse, so only the tool knows what happened
+        (r"so me escuta", "set_owner_filter", {"on": True}, None),
+        (r"escuta todo mundo", "set_owner_filter", {"on": False}, None),
         (
             r"diagnostico|o que esta fora do ar|status do sistema",
             "diagnostics",

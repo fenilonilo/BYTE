@@ -76,7 +76,7 @@ offer the subprotocols `["bearer", <token>]`.
 
 | Segment | Tools |
 |---|---|
-| `home` | `set_light`, `list_lights`, `set_climate`, `list_climates`, `home_status`, `run_scene`, `save_scene`, `delete_scene`, `list_scenes`, `schedule_action`, `list_scheduled_actions`, `cancel_scheduled_action`, `setup_routine`, `server_status`, `diagnostics` |
+| `home` | `set_light`, `list_lights`, `set_climate`, `list_climates`, `home_status`, `run_scene`, `save_scene`, `delete_scene`, `list_scenes`, `schedule_action`, `list_scheduled_actions`, `cancel_scheduled_action`, `setup_routine`, `server_status`, `diagnostics`, `set_owner_filter` |
 | `music` | `play_music`, `queue_music`, `control_music`, `music_state`, `search_music`, `list_playlists`, `list_music_devices` |
 | `agenda` | `list_events`, `create_event`, `update_event`, `delete_event`, `create_reminder`, `list_reminders`, `cancel_reminder`, `daily_briefing`, `weekly_report`, `today_card`, `update_card`, `routine_tasks`, `checkin_task`, `create_task`, `edit_task`, `search_routine`, `remember`, `forget`, `list_memories`, `notify_phone`, `say` |
 | `finance` | `finance_summary`, `month_total`, `add_expense`, `add_income`, `pending_bills`, `pay_bill`, `card_status` |
@@ -102,6 +102,7 @@ Full shapes, bodies and error codes: [`web-api-contract.md`](web-api-contract.md
 | Weather | `GET /weather`, `DELETE /weather/display` |
 | Cameras | `GET /cameras`, `GET /cameras/{name}/latest.jpg`, `GET`/`DELETE /cameras/live`, `POST /cameras/{name}/webrtc`, `/move`, `/stop`, `/snapshot` |
 | Health | `GET /health-exams/alerts` |
+| Server voice | `GET`/`POST /speaker` (volume), `GET`/`POST /voice/owner-only` (only the owner's voice wakes Byte) |
 | Documents | `GET /documents`, `GET /documents/{id}/html`, `GET /documents/{id}/pdf`, `DELETE /documents/{id}` |
 | Phone | `POST /phone/token`, `GET /phone/notices/{id}`, `PUT /phone/location` |
 | Confirmation | `POST /confirm {"approve": true\|false}` for actions that answered `pending_confirmation` |
@@ -114,7 +115,7 @@ routes return; raw vendor ids are never accepted (`422`).
 | Socket | Use |
 |---|---|
 | `WS /live` | Spoken conversation: PCM16 mono 24 kHz binary frames both ways. Protocol in `web-api-contract.md` → Voice. A client may send `{"type":"speaking"}` while its user talks (at most every 2 s); optional. It holds the server's idle clock (30 s by default), for up to 120 s per user turn. One session at a time. |
-| `WS /ws/notifications` | Proactive pushes (reminders, alarms, Muse results): `{"type":"reminder","id","kind"}` + one PCM frame; reply `{"type":"ack","id"}`. One listener. |
+| `WS /ws/notifications` | Proactive pushes (reminders, alarms, Muse results): `{"type":"reminder","id","kind"}` + one PCM frame; reply `{"type":"ack","id"}`. The same socket carries the server voice client's settings: `{"type":"volume","level"}` and `{"type":"owner_only","on"}` to it, `{"type":"volume","level"}` and `{"type":"owner_only","on","ready"}` back. One listener. |
 | `WS /ws/panel` | Change pings for the panel (`weather`, `documents`, `camera`, `camera_live`, `lynus`). One panel. |
 | `WS /ws/terminal` | The open project's `claude` terminal. Panel only. |
 
@@ -159,6 +160,9 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 
 Newest first. One line per change that a client can notice.
 
+- **2026-12-22** — Owner-only wake, off by default: `GET`/`POST /voice/owner-only`, tool
+  `set_owner_filter`, fast path "só me escuta" / "escuta todo mundo", and message
+  `{"type":"owner_only"}` on `/ws/notifications`.
 - **2026-12-22** — `WS /live`: the server's voice client sends audio only once someone speaks,
   so a session may get no binary frame at all. The protocol is unchanged.
 - **2026-12-22** — `WS /live`: the server's voice client sends `{"type":"speaking"}` while the

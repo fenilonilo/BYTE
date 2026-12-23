@@ -22,6 +22,7 @@ from app.adapters.memory.in_memory_scenes import InMemoryScenes
 from app.api import deps
 from app.api.control import router
 from app.api.errors import install_error_handlers
+from app.application.owner_filter import OwnerFilter
 from app.application.pending_actions import PendingActionStore
 from app.application.server_speaker import ServerSpeaker
 from app.application.tool_runner import ToolRunner
@@ -100,6 +101,7 @@ class Panel:
         self.scenes = InMemoryScenes()
         self.lists = InMemoryLists()
         self.speaker = ServerSpeaker()
+        self.owner = OwnerFilter(timeout=0.01)
         registry = build_tool_registry(
             light,
             climate,
@@ -131,6 +133,7 @@ class Panel:
             deps.get_scenes: self.scenes,
             deps.get_lists: self.lists,
             deps.get_server_speaker: self.speaker,
+            deps.get_owner_filter: self.owner,
         }
         for dep, value in overrides.items():
             app.dependency_overrides[dep] = _provide(value)
@@ -175,6 +178,8 @@ NOW = datetime(2026, 10, 6, 12, 0, tzinfo=timezone(timedelta(hours=-3)))
         ("POST", "/confirm"),
         ("GET", "/speaker"),
         ("POST", "/speaker"),
+        ("GET", "/voice/owner-only"),
+        ("POST", "/voice/owner-only"),
     ],
 )
 def test_every_route_needs_the_token(method: str, url: str) -> None:
@@ -533,3 +538,34 @@ def test_scenes_list_and_run() -> None:
 @pytest.mark.unit
 def test_running_an_unknown_scene_is_422() -> None:
     assert Panel().send("POST", "/scenes/nada/run").status_code == 422
+
+
+@pytest.mark.unit
+def test_the_owner_filter_is_only_relayed_and_never_claimed() -> None:
+    panel = Panel()
+    state = {"linked": False, "on": False, "ready": False}
+    assert panel.get("/voice/owner-only").json() == state
+    assert panel.send("POST", "/voice/owner-only", {"on": True}).status_code == 503
+    replies: list[tuple[bool, bool]] = []
+
+    async def link(_on: bool) -> None:
+        for held, ready in replies:
+            panel.owner.reported(held, ready)
+
+    panel.owner.attach(link)
+    assert panel.send("POST", "/voice/owner-only", {"on": True}).status_code == 504
+    replies[:] = [(False, False)]
+    refused = panel.send("POST", "/voice/owner-only", {"on": True})
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == "Ainda não treinei com a sua voz."
+    replies[:] = [(True, True)]
+    done = panel.send("POST", "/voice/owner-only", {"on": True}).json()
+    assert done["status"] == "done"
+    assert done["message"] == "Pronto, agora só você me chama por voz."
+    assert panel.get("/voice/owner-only").json() == {"linked": True, "on": True, "ready": True}
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("body", [{}, {"on": "true"}, {"on": 1}, {"on": True, "x": 1}])
+def test_the_owner_filter_route_takes_only_a_boolean(body: dict[str, object]) -> None:
+    assert Panel().send("POST", "/voice/owner-only", body).status_code == 422

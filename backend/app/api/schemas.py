@@ -3,7 +3,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from app.domain.actions import Repeat as ActionRepeat
 from app.domain.climate import ClimateMode, FanSpeed
@@ -252,6 +252,16 @@ class SpeakerSchema(BaseModel):
 
 class SpeakerVolumeSchema(_Body):
     volume: int = Field(ge=0, le=100)
+
+
+class OwnerOnlySchema(BaseModel):
+    linked: bool  # the voice client on the server is connected
+    on: bool  # only the owner's voice wakes Byte
+    ready: bool  # the voice client has a model trained on the owner's voice
+
+
+class OwnerOnlyRequestSchema(_Body):
+    on: StrictBool
 
 
 class PhoneTokenSchema(_Body):

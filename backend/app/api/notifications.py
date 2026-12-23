@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 from app.api.auth import accept_authorized
 from app.api.deps import (
     get_notify_slot,
+    get_owner_filter,
     get_reminder_hub,
     get_server_speaker,
     get_settings,
@@ -23,6 +24,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from app.api.live_slot import LiveSlot
+    from app.application.owner_filter import OwnerFilter
     from app.application.reminder_hub import ReminderHub
     from app.application.server_speaker import ServerSpeaker
     from app.config import Settings
@@ -68,6 +70,12 @@ def reported_volume(text: str) -> int | None:
     return level if isinstance(level, int) and not isinstance(level, bool) else None
 
 
+def reported_owner_only(text: str) -> tuple[bool, bool] | None:
+    """(on, ready) from the voice client's report; None for anything else."""
+    on, ready = _field(text, "owner_only", "on"), _field(text, "owner_only", "ready")
+    return (on, ready) if isinstance(on, bool) and isinstance(ready, bool) else None
+
+
 @router.websocket("/ws/notifications")
 async def notifications(
     websocket: WebSocket,
@@ -77,6 +85,7 @@ async def notifications(
     slot: LiveSlot = Depends(get_notify_slot),
     clock: Callable[[], datetime] = Depends(get_wall_clock),
     speaker: ServerSpeaker = Depends(get_server_speaker),
+    owner: OwnerFilter = Depends(get_owner_filter),
 ) -> None:
     if not await accept_authorized(websocket, settings.api_token):
         return
@@ -89,7 +98,12 @@ async def notifications(
         with contextlib.suppress(Exception):
             await websocket.send_json({"type": "volume", "level": level})
 
+    async def set_owner(on: bool) -> None:
+        with contextlib.suppress(Exception):  # no report follows: the state stays unknown
+            await websocket.send_json({"type": "owner_only", "on": on})
+
     speaker.attach(set_volume)
+    owner.attach(set_owner)
     try:
         await hub.tick(clock())  # the backlog goes out on connect, not 5 s later
         async for text in websocket.iter_text():
@@ -99,10 +113,14 @@ async def notifications(
             level = reported_volume(text)
             if level is not None:
                 speaker.reported(level)
+            report = reported_owner_only(text)
+            if report is not None:
+                owner.reported(*report)
     except WebSocketDisconnect:
         pass
     finally:
         speaker.detach(set_volume)
+        owner.detach(set_owner)
         hub.detach(listener)
         slot.release(websocket)
 
