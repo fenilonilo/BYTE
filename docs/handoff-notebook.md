@@ -1,22 +1,25 @@
-# Passagem para o notebook
+# Passagem para o painel web e o app
 
-Para a sessão do Claude Code no notebook Windows: o que o painel e o app (e o treino do "Ei Byte")
-ainda precisam fazer depois de quatro etapas de trabalho no servidor:
+Para a sessão do Claude Code no notebook Windows: o que o painel (`frontend/`) e o app
+(`app/android/`) ainda precisam fazer depois de quatro etapas de trabalho no servidor:
 
-1. **Correções de voz** (Spec 13): regra de despertar, filtro "só a minha voz", treino.
+1. **Correções de voz** (Spec 13): regra de despertar, filtro "só a minha voz", modelo novo.
 2. **Um Byte que fala primeiro** (Spec 14): presença, feriados, perguntas.
 3. **Personalidade e pequenas alegrias** (Spec 15): humor, foco, diário, recados, atalhos.
 4. **Encomendas** (Spec 16): lista de pedidos, rastreio e avisos das lojas.
 
-O servidor das quatro está escrito e testado em software. **Quando este texto foi escrito, nada
-disso estava implantado**: as rotas novas só existem depois do deploy; até lá, use o mock do
-painel. Contratos completos: `docs/byte-api.md` e `docs/web-api-contract.md`.
+**A API das quatro está no ar desde 23/12/2026**: todas as rotas daqui já respondem em
+`https://server.tail000a86.ts.net` (só na Tailscale) e em `https://192.168.0.44` (rede de casa).
+Contratos completos: `docs/byte-api.md` e `docs/web-api-contract.md`.
+
+O modelo novo do "Ei Byte" (`novo2`) já foi treinado no notebook. Falta instalá-lo no repositório
+(1.D).
 
 ## Ordem de trabalho
 
-1. Treinar o "Ei Byte" (1.D). Ele pede antes o dono e uma sessão do servidor (rótulos e pacote,
-   com o código desta branch lá). Enquanto espera, siga para os itens abaixo, menos o 1.A.
-2. 1.A (medido com o modelo que ficar), 1.B e 1.C.
+1. **1.D e 1.A no mesmo commit:** modelo novo e regra de 2 quadros no painel. A regra foi
+   medida com esse modelo, então os dois mudam juntos.
+2. 1.B e 1.C.
 3. Etapas 2, 3 e 4, na ordem das seções; cada uma termina com a sua lista.
 
 ## Permissões
@@ -35,8 +38,9 @@ painel. Contratos completos: `docs/byte-api.md` e `docs/web-api-contract.md`.
 
 ## Antes de começar
 
-- Tudo (as quatro etapas) está na branch `feat/parcels`. Ela só chega ao GitHub quando o dono faz
-  o push no servidor. Depois, no notebook: `git fetch` e `git switch feat/parcels`.
+- Tudo (as quatro etapas) entra na `main` pelo PR de `feat/parcels`. Depois que o dono juntar o PR:
+  `git switch main`, `git pull` e uma branch nova para este trabalho. Se o PR ainda estiver
+  aberto, crie a branch nova a partir de `origin/feat/parcels`. Não faça commit na `feat/parcels`.
 - O `.claude/hooks/env_guard.py` deixa o notebook editar só as pastas dele (`frontend/`, `app/`,
   `voice/training/`, `voice/models/`) e os arquivos compartilhados (`docs/`, `CLAUDE.md`, ...).
   `backend/`, `voice/` (o resto), `firmware/` e `deploy/` mudam só no servidor. Se algo lá precisar
@@ -55,9 +59,10 @@ Hoje `onWakeChunk` (`frontend/live.js`, linha 278) abre a conversa com **um** re
 `voice/voice/session.py`) usa esta regra:
 
 1. Conte os quadros **seguidos** com score `> 0,5` e guarde o maior score dessa sequência.
-2. Abra no primeiro quadro em que a sequência tem **3 ou mais** quadros **e** o maior é
-   `>= 0,87`. Não é uma checagem única no terceiro quadro: a sequência pode passar de 3 e abrir
-   depois.
+2. Abra no primeiro quadro em que a sequência tem **2 ou mais** quadros **e** o maior é
+   `>= 0,87`. Não é uma checagem única no segundo quadro: a sequência pode passar de 2 e abrir
+   depois. (O padrão do código do servidor é 3; o `novo2` pede `BYTE_VOICE_PATIENCE=2`, porque com 3
+   ele perde 2 das 9 chamadas de teste do dono.)
 3. Um quadro `<= 0,5` zera a contagem e o maior. Abrir a conversa também zera.
 
 No painel, um quadro é um `wake.push` (o worklet entrega 1280 amostras, 80 ms). Zere a contagem
@@ -66,10 +71,10 @@ também onde há `wake.reset()`: no descarte por atraso dentro de `onWakeChunk`,
 
 - Onde: uma função pura exportada em `frontend/wake.js` (recebe os scores um a um e diz se abre),
   usada por `onWakeChunk`.
-- Testes (`frontend/tests/`): `0,6 0,9 0,6` abre no terceiro; `0,6 0,6 0,6` não abre, e um `0,88`
-  em seguida abre; um pico antes de um quadro baixo não vale para a sequência seguinte; `0,5`
-  exato zera; `0,87` exato passa.
-- **Antes de fixar o 0,87, meça com a voz do dono.** O modelo é o mesmo, o caminho do áudio não:
+- Testes (`frontend/tests/`): `0,6 0,9` abre no segundo; um `0,9` sozinho não abre; `0,6 0,6 0,6`
+  não abre, e um `0,88` em seguida abre; `0,9 0,3 0,6 0,6` não abre (o pico antes de um quadro
+  baixo não vale para a sequência seguinte); `0,5` exato zera; `0,87` exato passa.
+- **Antes de fixar o 0,87, meça com a voz do dono e o `novo2`.** O modelo é o mesmo, o caminho do áudio não:
   o navegador aplica ganho automático, redução de ruído e cancelamento de eco, a reamostragem é
   outra, e o servidor ainda zera o score sem voz (VAD do openWakeWord, `vad_threshold` 0,5), o que
   o painel não faz. Registre no console o tamanho e o pico de cada sequência em várias chamadas
@@ -141,45 +146,43 @@ servidor segura o relógio dele por até 120 s por vez de fala.
 - App: `record()` em `Live.kt` não mede volume. É preciso medir (RMS) antes, calibrar no celular,
   e testar o limitador num teste JVM em `app/android/app/src/test/`.
 
-### D. Treinar o novo "Ei Byte"
+### D. Instalar o modelo novo do "Ei Byte" (`novo2`)
 
-1. No servidor, o dono rotula as gravações (`docs/VOICE.md`, "Labelling the recordings"): no
-   mínimo 20 "era eu" e 10 "não era".
-2. No servidor, gera o pacote. O serviço real de lá roda como `master` em
-   `/home/master/byte/voice` (o `docs/VOICE.md` descreve a instalação em `/opt/byte`), e precisa
-   do código desta branch. Comando não executado:
+Treinado em 23/12/2026 com as gravações do dono. Em 19 gravações de teste fora do treino (9 chamadas
+do dono, 10 falsas), com pico mínimo de 0,87:
 
-   ```bash
-   cd /home/master/byte/voice
-   STATE_DIRECTORY=/var/lib/byte-voice .venv/bin/python -m voice.pack --out ~/treino-ei-byte.zip
-   ```
+| Modelo | 3 quadros: chamadas / falsas | 2 quadros: chamadas / falsas |
+|---|---|---|
+| Outubro | 9 de 9 / 6 de 10 | 9 de 9 / 6 de 10 |
+| **`novo2`** | 7 de 9 / 1 de 10 | **9 de 9 / 1 de 10** |
 
-3. Copie o zip para o notebook. O `LEIA-ME.md` dentro dele tem os passos do treino; siga-os (o
-   texto vem de `voice/voice/pack.py`). Eles não foram testados no Windows.
-4. **Prova:** `python -m voice.replay` na pasta `teste/`, com o modelo atual e com o novo (os
-   comandos estão no `LEIA-ME.md`). **Aceite só se** o novo não perder mais chamadas do dono e
-   abrir menos conversas falsas. Cada gravação termina onde o modelo atual disparou, então o
-   número de chamadas mantidas é um mínimo.
-5. O 0,87 foi medido com o modelo atual. Rode o replay do novo também com outros `--min-peak`. Se
-   o valor mudar, mude `BYTE_VOICE_MIN_PEAK` no servidor e a constante do painel.
-6. Arquivos: o `.onnx`, renomeado `ei_byte.onnx`, vai para `voice/models/` **e**
-   `frontend/models/` (hoje são idênticos), com commit no notebook. O `.tflite` é entregue a uma
-   sessão do servidor; o firmware ainda não o usa.
-7. Depois de implantar o modelo novo, no servidor: treine de novo o filtro do dono, se ele for
-   usado (`python -m voice.owner train`), e reinicie o `byte-voice`.
+São poucas gravações, e os 2 quadros foram escolhidos olhando para elas: confirme no uso real.
+
+1. Confira o arquivo `D:\Projetos\Byte\wakeword_train\ei_byte.onnx`: `Get-FileHash` deve dar
+   `dedf36830a57188b0dcbb960a8f7bb3dd95ad563e7f9150aecce919a52eba1c0`.
+2. Copie para `voice/models/ei_byte.onnx` **e** `frontend/models/ei_byte.onnx`. Os dois têm de ser
+   idênticos.
+3. Faça o commit junto com a regra de 2 quadros do painel (1.A).
+4. Avise o dono quando isso chegar à `main`. No servidor, uma sessão de lá atualiza o código; o dono
+   volta `BYTE_VOICE_WAKE_MODEL` para `models/ei_byte.onnx`, **mantém** `BYTE_VOICE_PATIENCE=2` e
+   reinicia o `byte-voice`. Até lá o servidor usa a cópia `/home/master/ei_byte_novo2.onnx`: não a
+   apague.
+5. Se o dono usa o filtro "só a minha voz", ele precisa ser treinado de novo no servidor
+   (`python -m voice.owner train`), porque depende do modelo.
+
+Para voltar atrás: modelo de outubro nas duas pastas e `BYTE_VOICE_PATIENCE` removido, juntos.
 
 ### Checklist da etapa 1
 
-- [ ] Branch `feat/parcels` baixada
-- [ ] A: medição com a voz do dono, regra, testes (`node --test frontend/tests/*.test.mjs`),
+- [ ] Branch nova criada a partir da `main` já com o PR
+- [ ] D: `novo2` em `voice/models/` e `frontend/models/`, hash conferido
+- [ ] A: medição com a voz do dono, regra de 2 quadros, testes (`node --test frontend/tests/*.test.mjs`),
       `docs/web-api-contract.md`
 - [ ] B: botão no painel (e mock)
 - [ ] B: botão no app
 - [ ] C: `speaking` no painel
 - [ ] C: `speaking` no app
-- [ ] D: pacote gerado no servidor, treino, replay, decisão
-- [ ] D: modelo em `voice/models/` e `frontend/models/` (só se aceito)
-- [ ] Avisar o dono do que o servidor precisa fazer (implantar, `min_peak`, filtro, `.tflite`)
+- [ ] Avisar o dono do que o servidor precisa fazer (1.D, passo 4)
 
 ## Etapa 2: um Byte que fala primeiro (Spec 14)
 

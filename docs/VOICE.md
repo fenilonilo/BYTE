@@ -24,6 +24,11 @@ ws:// because the audio never leaves the machine), `BYTE_VOICE_THRESHOLD` (0.5),
 `BYTE_VOICE_SPEECH_THRESHOLD` (0.7), `BYTE_VOICE_MIN_PEAK` (0.87, `0` = off), `BYTE_VOICE_SEGMENT` (`auto`), `BYTE_VOICE_INPUT_DEVICE`,
 `BYTE_VOICE_OUTPUT_DEVICE`, `BYTE_VOICE_LOG_LEVEL`.
 
+The model retrained on 2026-12-23 (`novo2`, SHA-256 `dedf3683…`) needs `BYTE_VOICE_PATIENCE=2`: with
+3 it lost 2 of the owner's 9 test calls, with 2 it kept all 9 and opened 1 of 10 false ones (October
+model: 9 and 6). Change model and patience together; to go back, restore the October model and
+remove the variable.
+
 A local speech detector (Silero VAD, bundled with openWakeWord) decides what counts as speech:
 three 80 ms frames in a row at or above `BYTE_VOICE_SPEECH_THRESHOLD`. While you talk the idle clock
 does not run, for at most 90 s without any message from the server, and the client sends

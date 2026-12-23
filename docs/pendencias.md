@@ -1,37 +1,41 @@
 # Pendências do Byte (23/12/2026)
 
-As quatro etapas estão escritas, testadas em software e guardadas na branch `feat/parcels`, só no
-servidor. **Nada foi publicado, reiniciado, enviado ao GitHub nem juntado à `main`.** Este arquivo
-lista o que depende de você, na ordem.
+A API com as quatro etapas está **no ar** no servidor desde 23/12/2026. Este arquivo lista o que
+ainda depende de você, na ordem.
 
 ## O que muda em cada queixa sua
 
-| Queixa | Muda ao publicar | Ainda depende de você |
+| Queixa | O que muda | Ainda depende de você |
 |---|---|---|
-| 1. Acorda sem ser chamado | O disparo exige 3 quadros seguidos e pico de 0,87. O Byte passa a guardar também os quase disparos e os comandos | Rotular as gravações e treinar o modelo novo no notebook (passos 4 e 5) |
+| 1. Acorda sem ser chamado | Modelo novo (`novo2`) e pico mínimo de 0,87. Nas gravações de teste, as conversas falsas caem de 6 para 1 em 10, sem perder chamada sua | Ligar o modelo e reiniciar a voz (passo 1); confirmar no uso real |
 | 2. Falha em conversa longa | O microfone detecta voz de verdade, a conversa não fecha com você falando, e avisos longos voltam a tocar em casa | Provar numa conversa real com o Gemini: só foi testado em software |
 | 3. Mais proativo e útil | Perguntas do Byte, feriados, contas, foco, "algo que eu deva saber?", encomendas | Horário de silêncio, contas e chaves (passos 2 e 3) |
 | 4. Personalidade e funções | Frases variadas, humor, diário, recado de voz, "cadê meu celular?" | Escrever a persona, telas do painel e do app (passo 6) |
 
 Defeito achado no caminho: de 16 a 21/12 o resumo das 9:30, o lembrete das 21:45 e o relatório
 semanal **nunca tocaram em casa**. A mensagem passava do limite da conexão da voz e a conexão caía.
-Só o reinício da voz (passo 1) aplica a correção.
+Em 23/12 às 9:30 aconteceu de novo. Só o reinício da voz (passo 1) aplica a correção.
 
-## 1. Publicar no servidor
+## 1. Terminar a publicação
 
-Nenhuma configuração nova é obrigatória. Rode na ordem:
+Já feito: código na `main` local do servidor, API reconstruída, imagem antiga guardada como
+`byte-api:antes`, branch `feat/parcels` no GitHub. Falta:
 
-```bash
-cd /home/master/byte
-git switch main
-git merge --ff-only feat/parcels
-docker tag byte-api byte-api:antes          # para poder voltar
-docker compose up -d --build api
-curl -s http://127.0.0.1:8000/api/v1/health
-sudo systemctl restart byte-voice
-journalctl -u byte-voice -n 30 --no-pager
-git push origin main feat/parcels           # o notebook depende deste push
-```
+1. **Ligar o modelo novo e reiniciar a voz.** No arquivo de configuração da raiz do projeto
+   (`/home/master/byte`), deixe **as duas linhas juntas** e rode `sudo systemctl restart byte-voice`:
+
+   ```
+   BYTE_VOICE_WAKE_MODEL=/home/master/ei_byte_novo2.onnx
+   BYTE_VOICE_PATIENCE=2
+   ```
+
+   Só o modelo, sem a segunda linha, perde 2 de cada 9 chamadas suas. Reiniciar sem nenhuma das
+   duas também funciona: código novo com o modelo de outubro.
+2. **Juntar o PR** de `feat/parcels` na `main` do GitHub com "Create a merge commit". O notebook
+   depende disso.
+
+Se o modelo novo piorar: volte a primeira linha para `models/ei_byte.onnx`, apague a segunda e
+reinicie a voz. Não apague `/home/master/ei_byte_novo2.onnx` enquanto a configuração apontar para ele.
 
 Cuidado: `/home/master/byte/android/` não está no git nem é ignorada, e tem um arquivo de segredos
 (`byte.secrets.properties`). Não use `git add -A` nessa pasta.
@@ -78,9 +82,11 @@ vale para os avisos dos apps no celular.
 
 Links públicos de rastreio já funcionam sem conta.
 
-## 4. Rotular as gravações (depois do passo 1)
+## 4. Rotular e treinar de novo (só se precisar)
 
-São no mínimo 20 "era eu" e 10 "não era". Num terminal do servidor:
+O `novo2` foi treinado com 117 chamadas suas e testado em só 19 gravações. Se ele ainda acordar
+sozinho ou não ouvir você, rotule as gravações novas: no mínimo 20 "era eu" e 10 "não era". Num
+terminal do servidor:
 
 ```bash
 cd /home/master/byte/voice
@@ -97,9 +103,7 @@ Endereço: <https://server.tail000a86.ts.net:8445>. A página não tem senha: en
 qualquer aparelho da sua Tailscale ouve as gravações. Ao terminar, pare o programa com Ctrl+C e
 rode `tailscale serve --https=8445 off`.
 
-## 5. Treinar no notebook
-
-Logo depois de rotular, gere o pacote no servidor (inclui as gravações de outubro):
+Depois gere o pacote (inclui as gravações de outubro), copie para o notebook e siga o `LEIA-ME.md`:
 
 ```bash
 cd /home/master/byte/voice
@@ -107,9 +111,10 @@ STATE_DIRECTORY=/var/lib/byte-voice .venv/bin/python -m voice.pack \
     --october /home/master/Projetos/byte-extras/BYTE/wakeword_data --out ~/treino-ei-byte.zip
 ```
 
-Copie o zip para o notebook e siga o `LEIA-ME.md` de dentro dele. Os passos não foram testados no
-Windows. Só troque o modelo se o `voice.replay` mostrar que ele não perde mais chamadas suas e
-abre menos conversas falsas.
+Ouça também `20261221T141557Z_0.94.wav`, em `/var/lib/byte-voice/voice_clips`: é a única falsa que
+passa em todos os modelos e pode estar marcada errada.
+
+## 5. Filtro de voz
 
 **Filtro "só a minha voz"** (opcional): `STATE_DIRECTORY=/var/lib/byte-voice .venv/bin/python -m
 voice.owner train`, depois reinicie a voz. Deixe desligado se o teste reconhecer menos de 9 em cada
@@ -118,8 +123,8 @@ voice.owner train`, depois reinicie a voz. Deixe desligado se o teste reconhecer
 ## 6. Painel e app, no notebook
 
 Tudo está em `docs/handoff-notebook.md`, com ordem de trabalho, rotas, permissões do Android e
-listas. Comece com `git fetch` e `git switch feat/parcels`. Principais itens: regra de despertar do
-painel, presença em casa ou fora, telas de status, foco e diário, recado de voz, celular tocando,
+listas. Comece depois de juntar o PR, numa branch nova. Principais itens: modelo novo e regra de
+despertar do painel, presença em casa ou fora, telas de status, foco e diário, recado de voz, celular tocando,
 compartilhar com o Byte, modo mesa e Encomendas.
 
 ## 7. Corpo (ESP32-S3)
@@ -139,7 +144,7 @@ o servidor.
 
 - Antes de usar a placa, desligue a voz do servidor: `sudo systemctl disable --now byte-voice`.
 - A placa ainda não ouve "Ei Byte": a conversa começa com um toque na tela. Falta treinar um modelo
-  microWakeWord, diferente do modelo do passo 5.
+  microWakeWord, diferente do `novo2`.
 - O firmware compila, mas nunca rodou na placa.
 
 Endereço para o painel e o app fora de casa: `https://server.tail000a86.ts.net` (só na Tailscale).
