@@ -135,3 +135,17 @@ async def test_minutes_from_5_to_480(minutes: object) -> None:
 def test_it_always_asks_first() -> None:
     tool, _ = day()
     assert tool.needs_confirmation({"minutes": 60})
+
+
+async def test_a_failure_still_names_what_stays() -> None:
+    tool, repo = make(task("a", "16:00"), task("b", "23:30"))
+    repo.fails = {"a"}
+    out = await tool.execute({"minutes": 60}, "k")
+    assert out.endswith("falhou em Ta. Não mudei Tb: passaria da meia-noite.")
+
+
+async def test_a_rerun_does_not_call_a_moved_task_unchanged() -> None:
+    tool, repo = make(task("a", "22:30"))
+    first = await tool.execute({"minutes": 60}, "k")
+    assert await tool.execute({"minutes": 60}, "k") == first == "Empurrei 1 tarefa em 60 minutos."
+    assert repo.starts() == {"a": "23:30"}

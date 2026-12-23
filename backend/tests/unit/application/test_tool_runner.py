@@ -475,3 +475,15 @@ async def test_the_summary_it_read_is_the_one_asked() -> None:
     runner = ToolRunner(registry, pending, RecordingLogger())
     result = await runner.run(ToolCall("1", "reading", "{}"), CID, None)
     assert '"Fazer 2 coisas"' in result.output
+
+
+async def test_a_bad_argument_while_deciding_to_ask_is_an_error_not_a_crash() -> None:
+    class Picky(RecordingTool):
+        def needs_confirmation(self, args: Mapping[str, object]) -> bool:
+            raise ToolArgumentError("falta o alvo")
+
+    registry: Registry[Tool] = Registry()
+    registry.register("picky", Picky("picky"))
+    runner = ToolRunner(registry, PendingActionStore(FakeClock()), RecordingLogger())
+    result = await runner.run(ToolCall("1", "picky", "{}"), CID, None)
+    assert result.output == "erro: falta o alvo"

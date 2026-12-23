@@ -150,8 +150,8 @@ class HeldAndMissed:
     async def read(self) -> str | None:
         now = self._clock()
         missed = [_missed_sentence(m, now) for m in await self._missed()]
-        said = sorted(missed, key=lambda s: len(s) > LONG_NOTICE)  # a long one must not block
-        said += await self._held(now)
+        # a long one must not cut off the short ones
+        said = sorted(missed + await self._held(now), key=lambda s: len(s) > LONG_NOTICE)
         return f"Avisos que ficaram: {' '.join(said)}" if said else None
 
     async def said(self, text: str) -> None:

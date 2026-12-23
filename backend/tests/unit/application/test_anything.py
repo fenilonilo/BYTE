@@ -255,3 +255,18 @@ async def test_the_next_holiday_within_a_week() -> None:
     later = NOW - timedelta(days=10)
     calendar = HolidayCalendar(port, InMemoryState(), lambda: later, RecordingLogger())
     assert await holiday_ahead(calendar, lambda: later)() is None
+
+
+async def test_a_question_nobody_heard_is_not_read_as_missed(tmp_path: Path) -> None:
+    kit = Kit(tmp_path)
+    await kit.desk.missed(
+        Reminder("auto-habit-1", "Quer que eu faça?", NOW, ReminderKind.REMINDER, ask=True)
+    )
+    assert await kit.ask() == "Nada fora do normal."
+
+
+async def test_a_long_missed_notice_does_not_cut_off_a_held_one(tmp_path: Path) -> None:
+    kit = Kit(tmp_path)
+    await kit.miss("brief-1", "a" * 690)
+    await kit.hold("say-x", "Levar o lixo")
+    assert "Levar o lixo." in await kit.ask()

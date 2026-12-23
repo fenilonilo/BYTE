@@ -111,9 +111,10 @@ class ToolRunner:
             return refusal
         try:
             args = _parse(call.arguments)
+            asks = tool.needs_confirmation(args)
         except DomainError as exc:
             return f"erro: {exc}"
-        if not tool.needs_confirmation(args):
+        if not asks:
             return await self._execute(tool, args, call.id, conversation_id)
         return await self._ask(tool, args, call, conversation_id)
 

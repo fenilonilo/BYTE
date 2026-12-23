@@ -258,7 +258,8 @@ class ShiftToday(Tool):
         minutes = _shift_arg(args)
         moving, staying = await self._plan(minutes)
         if not moving:
-            raise NothingToConfirmError("Não há tarefas de hoje para empurrar." + _staying(staying))
+            titles = [title for _, title in staying]
+            raise NothingToConfirmError("Não há tarefas de hoje para empurrar." + _staying(titles))
         return f"Empurrar {_tasks_words(len(moving))} de hoje em {minutes} minutos"
 
     async def execute(self, args: Mapping[str, object], key: str) -> str:
@@ -268,12 +269,14 @@ class ShiftToday(Tool):
             while len(self._runs) > SHIFTS_KEPT:
                 del self._runs[next(iter(self._runs))]
             moving, staying = await self._plan(minutes)
+            staying = [title for i, title in staying if i not in moves]
             todo = [(i, m) for i, m in moving if i not in moves or not moves[i].done]
             failed = await self._write(moves, todo)
             done = sum(m.done for m in moves.values())
         if failed:
             total = done + sum(i not in moves or not moves[i].done for i, _ in todo)
-            return f"Empurrei {done} de {_tasks_words(total)}. Parei porque falhou em {failed}."
+            head = f"Empurrei {done} de {_tasks_words(total)}. Parei porque falhou em {failed}."
+            return head + _staying(staying)
         if not done:
             return "Não há tarefas de hoje para empurrar." + _staying(staying)
         return f"Empurrei {_tasks_words(done)} em {minutes} minutos." + _staying(staying)
@@ -289,8 +292,8 @@ class ShiftToday(Tool):
             move.done = True
         return None
 
-    async def _plan(self, minutes: int) -> tuple[list[tuple[str, _Move]], list[str]]:
-        """Today's planned tasks still ahead, latest first, and the titles that cannot move."""
+    async def _plan(self, minutes: int) -> tuple[list[tuple[str, _Move]], list[tuple[str, str]]]:
+        """Today's planned tasks still ahead, latest first, and those (id, title) that cannot."""
         now = self._clock()
         today = now.date()
         ahead = sorted(
@@ -306,11 +309,11 @@ class ShiftToday(Tool):
             reverse=True,
         )
         moving: list[tuple[str, _Move]] = []
-        staying: list[str] = []
+        staying: list[tuple[str, str]] = []
         for at, task in ahead:
             hour, minute = divmod(at + minutes, 60)
             if hour > LAST_HOUR:
-                staying.append(task.title)
+                staying.append((task.id, task.title))
             else:
                 moving.append((task.id, _Move(task.title, f"{hour:02d}:{minute:02d}")))
         return moving, staying

@@ -170,6 +170,8 @@ class NoticeDesk:
         await self._change(add, _FIRED)
 
     async def missed(self, reminder: Reminder) -> None:
+        if reminder.ask:  # read back later it would invite a "sim" that no longer counts
+            return
         kind = kind_of(reminder.id) if reminder.id.startswith(AUTO_PREFIX) else ""
         entry = {"text": reminder.text, "at": reminder.at.isoformat(), "kind": kind}
 
