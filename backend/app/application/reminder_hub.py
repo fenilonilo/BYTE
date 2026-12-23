@@ -13,7 +13,6 @@ from app.domain.phrases import Phrases
 from app.domain.reminders import (
     AUTO_PREFIX,
     CALENDAR_PREFIX,
-    FOCUS_PREFIX,
     HELD_PREFIX,
     ReminderKind,
     calendar_warnings,
@@ -105,11 +104,11 @@ class ReminderHub:
                 await self._merge(self._desk, ctx, now)
             for reminder in tuple(self._uncopied.values()):
                 await self._copy(reminder, now)
-            # questions last: the answer window opens on the last thing said; the end of a
-            # focus goes before what the focus held
+            # questions last: the answer window opens on the last thing said. The owner's go
+            # first, so the end of a focus is said before what it held
             for reminder in sorted(
                 await self._store.all(),
-                key=lambda r: (r.ask, not r.id.startswith(FOCUS_PREFIX)),
+                key=lambda r: (r.ask, notice_class(r) is not NoticeClass.OWNER),
             ):
                 if reminder.is_expired(now):
                     await self._forget(reminder.id)

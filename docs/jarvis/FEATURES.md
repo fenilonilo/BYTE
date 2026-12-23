@@ -52,7 +52,7 @@ passo `play_music` com a playlist.
 "Foco por 25 minutos" (ou meia hora, uma hora; 1 a 180 min) roda a cena "foco", se existir, e
 segura os avisos que o Byte puxaria sozinho. Alarmes, seus lembretes e avisos da agenda tocam
 normalmente. No fim ele diz uma frase curta e depois o que ficou guardado. "Para o foco" ou "sai
-do foco" encerra antes. Painel, app e corpo recebem o mesmo status (`GET /status`): humor
+do foco" encerra antes, sem a frase final, e o que ficou guardado sai em seguida. Painel, app e corpo recebem o mesmo status (`GET /status`): humor
 (animado, normal, sonolento, preocupado, orgulhoso), até quando vai o foco e atenção (ainda
 vazia). O humor só aparece; não muda o que o Byte faz.
 

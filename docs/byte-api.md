@@ -179,7 +179,7 @@ Focus: tool `focus(minutes)` (1 to 180; 0 ends it); "foco por 25 minutos", "foco
 runs the scene "foco" when there is one. While it runs, the notices Byte raises on its own are
 held; alarms, reminders and calendar warnings are not. At the end Byte says a short line
 (reminder id `focus-...`, not listed in `GET /reminders`) and then what it held. Ending it early
-says nothing more than the reply. A new start replaces the running one.
+skips that line, but what was held is spoken right after. A new start replaces the running one.
 
 ## Direct routes (no model)
 

@@ -150,3 +150,24 @@ async def test_unreadable_state_means_no_focus(world: World) -> None:
     (world.path / "state" / "focus.json").write_text('{"until": "soon"}')
     assert await world.focus.until() is None
     assert "focus.read_failed" in world.log.names()
+
+
+async def test_the_end_line_never_goes_before_an_earlier_alarm(world: World) -> None:
+    await world.focus.start(25)
+    world.now = END - timedelta(seconds=1)
+    await world.store.put(Reminder("a1", "Acordar", world.now, ReminderKind.ALARM))
+    world.now = END
+    await world.tick()
+    assert world.device.said == ["Acordar", DONE]
+
+
+async def test_ending_early_skips_the_end_line_but_says_what_was_held(world: World) -> None:
+    await world.focus.start(25)
+    await world.put("brief-0", "Resumo")
+    await world.put("brief-1", "Bloco")
+    await world.tick()
+    await world.focus.stop()
+    await world.tick()
+    (said,) = world.device.said
+    assert "Resumo" in said
+    assert "Bloco" in said

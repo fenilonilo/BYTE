@@ -96,3 +96,13 @@ async def test_shift_today_needs_notion(monkeypatch: pytest.MonkeyPatch) -> None
     for name, value in (("TOKEN", "x"), ("ROUTINE_PAGE", "page"), ("TASKS_DB", "db")):
         monkeypatch.setenv(f"BYTE_NOTION_{name}", value)
     assert "shift_today" in {s.name for s in deps.get_runner().specs(None)}
+
+
+async def test_focus_is_a_tool_and_reaches_the_notice_gate(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("BYTE_API_TOKEN", TOKEN)
+    monkeypatch.setenv("BYTE_REMINDERS_PATH", str(tmp_path / "reminders.json"))
+    assert deps.get_tools().get("focus")
+    await deps.get_focus().start(5)
+    assert (await deps.get_notice_desk().context()).focused
