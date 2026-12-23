@@ -28,7 +28,7 @@
 
 typedef struct {
     char id[64];
-    bool alarm;
+    bool alarm, ask;
     uint8_t *pcm;
     size_t len;
 } reminder_t;
@@ -40,6 +40,8 @@ static EventGroupHandle_t s_eg;
 static esp_websocket_client_handle_t s_ws;
 static volatile bool s_linked, s_evicted, s_ringing, s_stop;
 static reminder_t s_pending; /* header seen, audio arriving (websocket task only) */
+static status_t s_status;    /* written by the websocket task, read by the screen's */
+static portMUX_TYPE s_status_mux = portMUX_INITIALIZER_UNLOCKED;
 
 bool notify_linked(void)
 {
@@ -57,6 +59,19 @@ bool notify_stop(void)
     s_stop = true;
     spk_clear();
     return true;
+}
+
+status_t notify_status(void)
+{
+    taskENTER_CRITICAL(&s_status_mux);
+    status_t s = s_status;
+    taskEXIT_CRITICAL(&s_status_mux);
+    return s;
+}
+
+static const char *field(const cJSON *j, const char *name)
+{
+    return cJSON_GetStringValue(cJSON_GetObjectItem(j, name));
 }
 
 static void send_volume(esp_websocket_client_handle_t c)
@@ -77,11 +92,17 @@ static void on_text(esp_websocket_client_handle_t c, const char *data, int len)
             spk_set_volume(lv->valueint);
         }
         send_volume(c); /* report what the speaker holds now */
+    } else if (type && !strcmp(type, "status")) {
+        status_t s = status_parse(field(j, "mood"), field(j, "focus_until"), field(j, "attention"));
+        taskENTER_CRITICAL(&s_status_mux);
+        s_status = s;
+        taskEXIT_CRITICAL(&s_status_mux);
     } else if (type && !strcmp(type, "reminder")) {
         cJSON *id = cJSON_GetObjectItem(j, "id");
         const char *kind = cJSON_GetStringValue(cJSON_GetObjectItem(j, "kind"));
         free(s_pending.pcm);
-        s_pending = (reminder_t){.alarm = kind && !strcmp(kind, "alarme")};
+        s_pending = (reminder_t){.alarm = kind && !strcmp(kind, "alarme"),
+                                 .ask = cJSON_IsTrue(cJSON_GetObjectItem(j, "ask"))};
         if (cJSON_IsString(id)) strlcpy(s_pending.id, id->valuestring, sizeof s_pending.id);
         else if (cJSON_IsNumber(id)) snprintf(s_pending.id, sizeof s_pending.id, "%d", id->valueint);
     }
@@ -164,6 +185,7 @@ static void drain(void)
 
 static void play(const reminder_t *r)
 {
+    if (r->alarm) live_stop_listening(); /* an alarm does not wait for an answer */
     while (live_state() != LIVE_IDLE) vTaskDelay(pdMS_TO_TICKS(100)); /* never over a talk */
     s_stop = false;
     s_ringing = true;
@@ -190,8 +212,10 @@ static void player_task(void *arg)
     reminder_t r;
     for (;;) {
         xQueueReceive(s_q, &r, portMAX_DELAY);
+        bool heard = false;
         if (strcmp(r.id, done)) {
             play(&r);
+            heard = !s_stop;
             strlcpy(done, r.id, sizeof done);
         }
         free(r.pcm);
@@ -200,8 +224,10 @@ static void player_task(void *arg)
         cJSON_AddStringToObject(ack, "id", r.id);
         char *msg = cJSON_PrintUnformatted(ack);
         xSemaphoreTake(s_mx, portMAX_DELAY);
-        if (s_ws && s_linked) esp_websocket_client_send_text(s_ws, msg, (int)strlen(msg), pdMS_TO_TICKS(1000));
+        bool acked = s_ws && s_linked &&
+                     esp_websocket_client_send_text(s_ws, msg, (int)strlen(msg), pdMS_TO_TICKS(1000)) >= 0;
         xSemaphoreGive(s_mx);
+        if (heard && r.ask && acked) live_listen(); /* after the ack: it starts the 15 minutes */
         cJSON_free(msg);
         cJSON_Delete(ack);
     }

@@ -40,7 +40,7 @@ static const char *TAG = "face";
 /* RGB565, byte-swapped because the SPI sends the high byte first */
 #define C(rgb) ((uint16_t)__builtin_bswap16((uint16_t)(rgb)))
 static const uint16_t BG = C(0x0000), WHITE = C(0xF79E), RED = C(0xE8E3), GREEN = C(0x2E8A),
-                      GREY = C(0x4A69);
+                      GREY = C(0x4A69), AMBER = C(0xFD20);
 
 /* 16x10 pixel-art faces, the same ones shown in the wiring guide. '#' white, 'r' red. */
 typedef const char *face_rows_t[10];
@@ -77,6 +77,28 @@ static face_rows_t SETUP = {"......rrrr......", ".....r....r.....", "..........r
                             "........r.......", "........r.......", "................", "........r.......",
                             "................", "................"};
 
+static face_rows_t LIVELY = {"................", "..###......###..", "..###......###..", "..###......###..",
+                             "................", "................", "...#........#...", "....########....",
+                             "................", "................"};
+static face_rows_t SLEEPY = {"............###.", ".............#..", "............###.", "................",
+                             "..###......###..", "................", "................", "......####......",
+                             "................", "................"};
+static face_rows_t WORRIED = {"....#......#....", "...#........#...", "..###......###..", "..###......###..",
+                              "................", "................", "................", "......####......",
+                              ".....#....#.....", "................"};
+static face_rows_t PROUD = {"................", "...#........#...", "..#.#......#.#..", ".#...#....#...#.",
+                            "................", "................", "....########....", ".....######.....",
+                            "................", "................"};
+static face_rows_t FOCUS = {"................", "................", ".#####....#####.", "...##......##...",
+                            "................", "................", "................", "......####......",
+                            "................", "................"};
+
+/* 3x5 digits for the minutes left of a focus, one bit per pixel */
+static const uint16_t DIGITS[10] = {0x7B6F, 0x2C97, 0x73E7, 0x72CF, 0x5BC9,
+                                    0x79CF, 0x79EF, 0x7249, 0x7BEF, 0x7BCF};
+#define DIGIT_CELL 6
+#define DIGITS_Y 206
+
 static face_hooks_t s_hooks;
 static esp_lcd_panel_handle_t s_panel;
 static SemaphoreHandle_t s_done;
@@ -95,7 +117,18 @@ static void fill(int x0, int y0, int w, int h, int strip_y, uint16_t c)
         for (int x = x0; x < x0 + w; x++) s_strip[(y - strip_y) * W + x] = c;
 }
 
-static void draw(const char *const *rows, bool wifi, bool linked)
+static void draw_number(int number, int sy)
+{
+    int len = number > 99 ? 3 : number > 9 ? 2 : 1;
+    int x = (W - len * 4 * DIGIT_CELL + DIGIT_CELL) / 2 + (len - 1) * 4 * DIGIT_CELL;
+    for (; len--; number /= 10, x -= 4 * DIGIT_CELL)
+        for (int bit = 0; bit < 15; bit++)
+            if (DIGITS[number % 10] >> (14 - bit) & 1)
+                fill(x + bit % 3 * DIGIT_CELL, DIGITS_Y + bit / 3 * DIGIT_CELL, DIGIT_CELL, DIGIT_CELL,
+                     sy, WHITE);
+}
+
+static void draw(const char *const *rows, view_t v, bool wifi, bool linked)
 {
     for (int sy = 0; sy < H; sy += STRIP) {
         for (int i = 0; i < W * STRIP; i++) s_strip[i] = BG;
@@ -107,6 +140,8 @@ static void draw(const char *const *rows, bool wifi, bool linked)
                 if (ch != '.') fill(GRID_X + c * CELL, y, CELL - 2, CELL - 2, sy, ch == 'r' ? RED : WHITE);
             }
         }
+        if (v.minutes) draw_number(v.minutes, sy);
+        if (v.mark) fill(W - 22, 6, 14, 14, sy, AMBER);
         fill(8, 222, 10, 10, sy, wifi ? GREEN : RED);
         fill(24, 222, 10, 10, sy, linked ? GREEN : GREY);
         esp_lcd_panel_draw_bitmap(s_panel, 0, sy, W, sy + STRIP, s_strip);
@@ -124,6 +159,11 @@ static const char *const *pick(face_t f, int mouth, bool blink)
     case FACE_OFFLINE: return OFFLINE;
     case FACE_ALARM: return ALARM;
     case FACE_SETUP: return SETUP;
+    case FACE_LIVELY: return LIVELY;
+    case FACE_SLEEPY: return SLEEPY;
+    case FACE_WORRIED: return WORRIED;
+    case FACE_PROUD: return PROUD;
+    case FACE_FOCUS: return FOCUS;
     default: return blink ? BLINK : IDLE;
     }
 }
@@ -151,16 +191,19 @@ static void ui_task(void *arg)
     button_t touch = {.pin = PIN_TOUCH_IRQ}, boot = {.pin = PIN_BOOT_BTN}, mute = {.pin = PIN_MUTE_BTN};
     const char *const *last = NULL;
     int last_dots = -1;
+    view_t shown = {0};
     for (;;) {
         if (pressed(&touch) | pressed(&boot)) s_hooks.on_tap();
         if (pressed(&mute)) s_hooks.on_mute();
 
         int64_t ms = esp_timer_get_time() / 1000;
         bool blink = ms % 4000 < 150;
-        const char *const *rows = pick(s_hooks.face(), s_hooks.mouth(), blink);
+        view_t v = s_hooks.view();
+        const char *const *rows = pick(v.face, s_hooks.mouth(), blink);
         int dots = s_hooks.wifi() | s_hooks.linked() << 1;
-        if (rows != last || dots != last_dots) {
-            draw(rows, dots & 1, dots & 2);
+        if (rows != last || dots != last_dots || v.minutes != shown.minutes || v.mark != shown.mark) {
+            draw(rows, v, dots & 1, dots & 2);
+            shown = v;
             last = rows;
             last_dots = dots;
         }

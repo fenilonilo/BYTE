@@ -1,5 +1,7 @@
 /* Byte's ESP32-S3 body: tap the screen (or BOOT) to talk; reminders and alarms arrive on their
  * own. Phase 1 has no wake word: "Ei Byte" needs a microWakeWord model (see README). */
+#include <time.h>
+
 #include "audio.h"
 #include "config.h"
 #include "esp_log.h"
@@ -9,21 +11,22 @@
 #include "live.h"
 #include "net.h"
 #include "notify.h"
+#include "view.h"
 
 static const char *TAG = "byte";
 static volatile bool s_muted, s_configured;
 
-static face_t current_face(void)
+static view_t current_view(void)
 {
-    if (!s_configured || net_auth_failed()) return FACE_SETUP;
-    if (notify_ringing()) return FACE_ALARM;
-    if (s_muted) return FACE_MUTED;
-    if (!net_up()) return FACE_OFFLINE;
-    switch (live_state()) {
-    case LIVE_CONNECTING: return FACE_THINK;
-    case LIVE_ON: return spk_busy() ? FACE_SPEAK : FACE_LISTEN;
-    default: return FACE_IDLE;
-    }
+    scene_t s = {.setup = !s_configured || net_auth_failed(),
+                 .ringing = notify_ringing(),
+                 .online = net_up(),
+                 .muted = s_muted,
+                 .speaking = spk_busy(),
+                 .live = live_state(),
+                 .status = notify_status(),
+                 .now = time(NULL)};
+    return view_pick(&s);
 }
 
 static int mouth(void)
@@ -46,7 +49,7 @@ static void on_tap(void)
 static void on_mute(void)
 {
     s_muted = !s_muted;
-    if (s_muted) live_stop();
+    live_set_muted(s_muted);
     ESP_LOGI(TAG, "mic %s", s_muted ? "muted" : "on");
 }
 
@@ -59,7 +62,7 @@ void app_main(void)
 {
     s_configured = config_load();
     audio_init(on_mic);
-    face_hooks_t hooks = {.face = current_face, .mouth = mouth, .wifi = net_up, .linked = linked,
+    face_hooks_t hooks = {.view = current_view, .mouth = mouth, .wifi = net_up, .linked = linked,
                           .on_tap = on_tap, .on_mute = on_mute};
     face_init(&hooks);
     if (!s_configured) {

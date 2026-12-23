@@ -10,10 +10,21 @@ typedef enum {
     FACE_OFFLINE,
     FACE_ALARM,
     FACE_SETUP,
+    FACE_LIVELY, /* the idle faces of each mood; FACE_IDLE is the normal one */
+    FACE_SLEEPY,
+    FACE_WORRIED,
+    FACE_PROUD,
+    FACE_FOCUS,
 } face_t;
 
 typedef struct {
-    face_t (*face)(void);    /* what Byte is doing now */
+    face_t face;
+    int minutes; /* left of the focus, drawn under the face; 0: no number */
+    bool mark;   /* attention: something finished or failed */
+} view_t;
+
+typedef struct {
+    view_t (*view)(void);    /* what Byte is doing now */
     int (*mouth)(void);      /* 0..100 while speaking */
     bool (*wifi)(void);      /* left status dot */
     bool (*linked)(void);    /* right status dot: reminders link up */

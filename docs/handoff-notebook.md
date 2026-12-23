@@ -5,10 +5,10 @@ próximas entram no fim.
 
 ## Antes de começar
 
-- O trabalho está na branch `feat/proactive`, que contém tudo o que havia em `feat/voice-fixes`
-  (etapas 1 e 2). Quando este texto foi escrito ela **não aparecia no GitHub** (pelas referências
-  do clone do servidor): o dono faz o push no servidor. Depois, no notebook: `git fetch` e
-  `git switch feat/proactive`.
+- O trabalho está na branch `feat/personality`, que contém tudo o que havia em `feat/voice-fixes`
+  e `feat/proactive` (etapas 1, 2 e 3). Quando este texto foi escrito ela **não aparecia no
+  GitHub** (pelas referências do clone do servidor): o dono faz o push no servidor. Depois, no
+  notebook: `git fetch` e `git switch feat/personality`.
 - O `.claude/hooks/env_guard.py` deixa o notebook editar só as pastas dele (`frontend/`, `app/`,
   `voice/training/`, `voice/models/`) e os arquivos compartilhados (`docs/`, `CLAUDE.md`, ...).
   `backend/`, `voice/` (o resto), `firmware/` e `deploy/` mudam só no servidor. Se algo lá precisar
@@ -144,7 +144,7 @@ servidor segura o relógio dele por até 120 s por vez de fala.
 
 ### Checklist da etapa 1
 
-- [ ] Branch `feat/proactive` baixada
+- [ ] Branch `feat/personality` baixada
 - [ ] A: medição com a voz do dono, regra, testes (`node --test frontend/tests/*.test.mjs`),
       `docs/web-api-contract.md`
 - [ ] B: botão no painel (e mock)
@@ -337,3 +337,195 @@ Conferir: compare com o que o app de presença enviou por último.
 - [ ] A: conferido no celular; decidir com o dono se o alerta da plataforma basta
 - [ ] D: linha de presença (opcional)
 - [ ] C: nada a construir; conferir a resposta pelo chat
+
+## Etapa 3: personalidade e pequenas alegrias (Spec 15)
+
+Desenho: `docs/superpowers/specs/2026-12-22-personality-design.md`. O servidor está escrito e testado
+em software; nada foi implantado. As rotas abaixo só existem no servidor depois do deploy desta
+branch; até lá, use o mock do painel. Contratos completos: `docs/byte-api.md` e
+`docs/web-api-contract.md`. O corpo (ESP32) já mostra humor, foco e atenção e abre o microfone
+depois de uma pergunta, mas isso só foi conferido pela compilação e pelos testes no servidor,
+nunca na placa.
+
+**Nenhum item abaixo precisa de nada novo no servidor.** A única ressalva está em "I. Modo mesa".
+
+### O status das telas (vale para A, B, C e I)
+
+`GET /api/v1/status` → `200`:
+
+```json
+{"mood": "normal", "focus_until": null, "attention": null}
+```
+
+| Campo | Valores |
+|---|---|
+| `mood` | `"animado"`, `"normal"`, `"sonolento"`, `"preocupado"`, `"orgulhoso"`. Valor desconhecido: trate como `normal`. |
+| `focus_until` | `null` ou ISO 8601 com fuso, às vezes com microssegundos (`2026-12-23T14:05:00.123456-03:00`). |
+| `attention` | `null`, `"lynus"` ou `"claude"`. |
+
+- **Painel:** o `/ws/panel` já manda `{"type":"status","mood","focus_until","attention"}` ao
+  conectar e a cada mudança, e hoje `frontend/panel-socket.js` ignora. Acrescente um `onStatus`
+  que recebe a mensagem inteira (é o único tipo com dados) e teste em
+  `frontend/tests/panel-socket.test.mjs`. Para o mock e o primeiro desenho:
+  `status: () => request('GET', '/status')` em `frontend/api.js`.
+- **App:** não tem `/ws/panel`. Leia `GET /status` ao voltar para a tela e depois de cada turno de
+  chat ou voz, como já faz com a câmera ao vivo (`MainScreen` em `ui/Screens.kt`), e a cada 30 s
+  com a tela aberta. Em `Models.kt`: `@Serializable data class Status(val mood: String = "normal",
+  @SerialName("focus_until") val focusUntil: String? = null, val attention: String? = null)`; em
+  `Api.kt`: `suspend fun status(): Status = get("status")`.
+- **Nenhum dos dois** conecta em `/ws/notifications`: ele tem um ouvinte só e derruba a voz.
+
+### A. Humor e atenção no átomo
+
+- Humor: `createAtom` (`frontend/atom.js`) só tem `setState` e `setLevel`, com os estados `idle`,
+  `listening`, `thinking` e `speaking`. Acrescente um `setMood(mood)` que muda só o jeito do
+  repouso (cor, brilho, velocidade); `normal` é o átomo de hoje. No app, o `atom.js` de
+  `app/android/app/src/main/assets/atom/` é cópia do painel: atualize, exponha
+  `window.setAtomMood` em `index.html` e passe o humor pelo `Atom(...)` de `ui/Components.kt`.
+- Atenção: um sinal pequeno e **parado** (sem piscar) junto do átomo, com texto para leitor de
+  tela: "O Lynus terminou." ou "O Claude Code terminou." (pode ter sido falha; o status não diz
+  qual). Não mostre durante uma conversa. No painel já existe `#attention-list`, que é outra coisa
+  (contas a pagar); não misture.
+- Pronto quando: mudando o mock, os cinco humores e o sinal aparecem nos dois; humor desconhecido
+  mostra o átomo normal.
+
+### B. Contagem do foco e começar ou parar
+
+- Contagem: minutos que faltam = `focus_until` menos a hora do aparelho, arredondados para cima.
+  Conte no cliente (não há aviso por minuto) e esconda assim que a hora passar, sem esperar o
+  `null` do servidor, que pode vir até 5 s depois.
+- Começar e parar: **não há rota própria**. Use `POST /api/v1/messages` com `content` igual a
+  `"foco por 25 minutos"` (ou `"foco por N minutos"`, de 1 a 180, `"foco por meia hora"`,
+  `"foco por uma hora"`) e `"para o foco"`. Essas frases são resolvidas sem modelo. Painel:
+  `api.chat(...)`; app: `api.message(...)`. Depois releia o status.
+- Onde: painel, ao lado do átomo na tela inicial; app, na `HomeTab`.
+- Pronto quando: um toque começa, o número desce, outro toque encerra, e um valor de função pura
+  (`focus_until`, agora → minutos) está testado em `frontend/tests/` e em
+  `app/android/app/src/test/`.
+
+### C. Marcar como visto
+
+`POST /api/v1/status/attention/clear`, sem corpo → `200` com o mesmo objeto do `GET /status`.
+`401` sem token. `GET /status` não limpa nada.
+
+- Painel: chame quando o dono abrir a tela do Lynus (para `"lynus"`) ou tocar no sinal. Não limpe
+  só porque a página está aberta: um tablet ligado o dia todo apagaria o aviso sem ninguém ver.
+- App: ao tocar no sinal.
+- Pronto quando: depois do toque o sinal some nos dois (o painel recebe o `status` novo).
+
+### D. Tela do Diário (atrás do bloqueio do aparelho)
+
+| Chamada | Resposta |
+|---|---|
+| `GET /api/v1/diary?days=30` | `{"entries": [{"id", "at", "text", "summary"}]}`, mais novas primeiro, no máximo 200. `days` de 1 a 366 (fora disso `422`). |
+| `DELETE /api/v1/diary/{id}` | `204`; `id` desconhecido `404`. Apaga na hora, sem confirmação do servidor. |
+
+Um mês ilegível no servidor responde `500`.
+
+- App: tela nova, aberta por um botão na `HomeTab`, como `DocumentsScreen`. O app inteiro já fica
+  atrás da `LockScreen` e do `FLAG_SECURE` (`MainActivity.kt`), inclusive ao voltar depois de um
+  tempo. Peça confirmação antes de apagar.
+- Widget, notificação e tela inicial **nunca** mostram texto nem resumo. Não guarde em disco.
+- Painel: opcional, e só se o dono quiser, porque o painel não tem bloqueio próprio. **Nunca** no
+  modo mesa.
+- Pronto quando: lista, abre o texto, apaga, e nada do diário aparece com o app bloqueado.
+
+### E. Botão de recado de voz
+
+`POST /api/v1/speaker/message`, corpo cru `Content-Type: application/octet-stream`: **PCM16 mono
+24 kHz**, little-endian, de 0,3 a **30 s** (14.400 a 1.440.000 bytes, número par). O servidor só
+confere tamanho e paridade, então a conversão é do cliente: áudio em outro formato toca como ruído.
+`?now=true` toca mesmo no horário de silêncio ou no foco.
+
+`202 {"id": "voice-..."}`. Erros (mostre o `detail`, em pt-BR):
+
+| Código | `detail` | O que fazer |
+|---|---|---|
+| `401` | | renove o token e repita |
+| `413` | "Áudio passa de 30 s" | não deve acontecer: pare a gravação aos 30 s |
+| `422` | "Áudio deve ser PCM16 mono 24 kHz, de 0,3 a 30 s" | curto demais: peça para gravar de novo |
+| `429` | "Muitos recados na fila; espere tocar" | já há cinco esperando |
+| `503` | "Nenhum alto-falante conectado" | avise que ninguém vai ouvir |
+
+`202` não quer dizer que já tocou: no silêncio ou no foco ele espera, e é descartado se não tocar
+em 10 minutos. Diga "Recado enviado", não "Recado tocado".
+
+- Painel: segure para gravar; a captura de `frontend/live.js` já trabalha em 24 kHz
+  (`LIVE_RATE`). **Armadilha:** `handleError` troca o `detail` de todo 5xx por texto genérico;
+  trate o 503 desta rota. `request` em `api.js` manda JSON: faça um envio de bytes, com a mesma
+  renovação em `401` que `fetchBlob` faz.
+- App: `Live.kt` já grava em 24 kHz (`RATE`). `Api.call` manda JSON: faça um `POST` de bytes.
+- Pronto quando: gravado no celular, o recado sai na caixa da casa; a conversão e o corte aos 30 s
+  têm teste.
+
+### F. Celular tocando quando o `link` é `ring`
+
+"Cadê meu celular?" manda um push urgente com `link: "ring"`. Hoje o app só passa o `link`
+adiante (`app/android/app/src/main/java/dev/bytehome/app/Push.kt`, em `onMessageReceived`):
+
+```kotlin
+message.data["link"].orEmpty(),
+message.data["priority"] == "urgent",
+```
+
+e, ao tocar na notificação, `ring` cai no ramo genérico (`ui/Screens.kt`):
+
+```kotlin
+else -> tab = Tab.Home
+```
+
+Ou seja: hoje é um aviso alto, uma vez só.
+
+- Faça tocar **até ser dispensado**: com `link == "ring"`, um canal novo (ex.: "achar"; o som de
+  um canal já criado não muda) com o som de alarme (`AudioAttributes.USAGE_ALARM`) e
+  `notification.flags or Notification.FLAG_INSISTENT`, que repete o som até a notificação ser
+  aberta ou apagada. Ponha um limite (`setTimeoutAfter`, uns 2 min).
+- Mostre antes de buscar o texto: `api.notice` pode levar 8 s.
+- Pronto quando: conferido no celular, com a tela apagada, no silencioso e no Não perturbe, o que
+  toca e o que não toca; anote o resultado para o dono.
+
+### G. Compartilhar com o Byte
+
+Em outros apps, "Compartilhar → Byte" com texto ou link.
+
+- `AndroidManifest.xml`: `intent-filter` com `android.intent.action.SEND` e `text/plain` na
+  `MainActivity`; leia `Intent.EXTRA_TEXT` no `onCreate` e no `onNewIntent`, como o `Push.LINK`.
+- Só depois do desbloqueio: abra o chat (`ByteSheet`) com o texto **no campo, sem enviar**. O dono
+  completa ("anota no diário: ...", "põe na lista ...") e envia por `POST /api/v1/messages`
+  (`content` de 1 a 4000 caracteres; corte antes). Texto de outro app nunca vai sozinho ao Byte.
+- Pronto quando: compartilhar do navegador preenche o campo, com o app fechado e aberto.
+
+### H. Bloco nos ajustes rápidos
+
+Um `TileService` "Falar com o Byte".
+
+- `AndroidManifest.xml`: serviço com `android.service.quicksettings.action.QS_TILE` e a permissão
+  `android.permission.BIND_QUICK_SETTINGS_TILE`.
+- O toque abre a `MainActivity` já na conversa (`talking = true` em `ui/Screens.kt`), passando
+  pelo desbloqueio de sempre. Não grave com o aparelho bloqueado.
+- Pronto quando: puxar a barra, tocar, desbloquear e falar.
+
+### I. Modo mesa (o painel em tela cheia num tablet velho)
+
+- Um modo do painel (ex.: `?mesa=1` ou um botão): tela cheia, átomo grande com humor e atenção,
+  hora, contagem do foco e o que já houver no Hoje e no tempo. Sem diário, sem finanças, sem
+  saúde e sem terminal: o tablet fica à vista de quem passa.
+- **Não abra o `/ws/panel` nesse modo:** ele tem um painel só, e o tablet e o PC se derrubariam
+  (fechamento 4000). Consulte `GET /api/v1/status` a cada 15 a 30 s. Se o dono quiser aviso na
+  hora nas duas telas, aí sim é pedido para uma sessão do servidor.
+- Use `navigator.wakeLock` para a tela não apagar (só funciona em HTTPS ou `localhost`).
+- O tablet faz o login dele (sessão própria, Spec 8); nunca copie o token mestre para uma URL.
+- Pronto quando: aberto no tablet o dia todo, sem tirar o PC do ar.
+
+### Checklist da etapa 3
+
+- [ ] Status no painel (`onStatus`) e no app
+- [ ] A: humor e atenção no átomo, nos dois
+- [ ] B: contagem do foco e começar/parar
+- [ ] C: marcar como visto
+- [ ] D: tela do diário no app
+- [ ] E: botão de recado no painel e no app
+- [ ] F: celular tocando até dispensar, conferido no aparelho
+- [ ] G: compartilhar com o Byte
+- [ ] H: bloco nos ajustes rápidos
+- [ ] I: modo mesa

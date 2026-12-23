@@ -18,6 +18,7 @@
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "net.h"
+#include "view.h"
 
 #define S(x) ((int64_t)(x) * 1000000)
 #define PRE_BYTES (MIC_RATE * 2 * 5)   /* speech kept while connecting, like the panel's 5 s */
@@ -27,12 +28,13 @@
 #define CONNECT_TIMEOUT S(15)
 #define IDLE_CLOSE S(8)                /* after Byte's turn, nobody spoke */
 #define NO_SPEECH_CLOSE S(12)          /* a tap and then silence */
-#define ECHO_TAIL 300000               /* us the mic stays deaf after the speaker stops */
 #define MAX_TALK S(90)                 /* speech with no server message stops counting: a TV */
 #define SPEAKING_EVERY S(2)
 #define SEND_WAIT pdMS_TO_TICKS(200)
 
-typedef enum { CMD_START, CMD_TAP, CMD_CLOSE, CMD_FINISH, CMD_READY, CMD_INTERRUPT, CMD_TURN_DONE } cmd_t;
+typedef enum {
+    CMD_START, CMD_ANSWER, CMD_TAP, CMD_CLOSE, CMD_FINISH, CMD_READY, CMD_INTERRUPT, CMD_TURN_DONE
+} cmd_t;
 
 static const char *TAG = "live";
 static QueueHandle_t s_q;
@@ -42,10 +44,10 @@ static volatile live_state_t s_state;
 static ring_t s_pre;
 static upsampler_t s_up;
 static speech_t s_speech;
-static volatile bool s_barged, s_idle_armed, s_heard, s_closing;
+static volatile bool s_barged, s_idle_armed, s_heard, s_closing, s_muted;
 static volatile int64_t s_started, s_live_at, s_last_activity, s_unmute_at;
 static volatile int64_t s_talk_since; /* 0: no speech since the last server message */
-static int64_t s_reported_at;
+static int64_t s_reported_at, s_asked_at;
 static volatile size_t s_agent_bytes;
 
 static void post(cmd_t c)
@@ -60,12 +62,45 @@ live_state_t live_state(void)
 
 void live_tap(void)
 {
-    post(s_state == LIVE_IDLE ? CMD_START : CMD_TAP);
+    post(s_state == LIVE_IDLE || s_state == LIVE_ASKING ? CMD_START : CMD_TAP);
 }
 
-void live_stop(void)
+/* Caller holds s_mx. Nothing was sent, so there is no socket and the speaker is left alone. */
+static void end_asking(void)
 {
+    if (s_state != LIVE_ASKING) return;
+    ring_clear(&s_pre);
+    s_state = LIVE_IDLE;
+}
+
+void live_stop_listening(void)
+{
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    end_asking();
+    xSemaphoreGive(s_mx);
+}
+
+void live_set_muted(bool muted)
+{
+    s_muted = muted;
+    if (!muted || !s_mx) return; /* not provisioned, or pressed during boot */
+    live_stop_listening();
     if (s_state != LIVE_IDLE) post(CMD_CLOSE);
+}
+
+void live_listen(void)
+{
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    /* muted, no mic frame arrives: nothing could be answered */
+    if (s_state == LIVE_IDLE && !s_muted && net_up()) {
+        ring_clear(&s_pre);
+        s_speech = (speech_t){0};
+        s_heard = false;
+        s_asked_at = esp_timer_get_time();
+        s_unmute_at = s_asked_at + ECHO_TAIL_US; /* the speaker has only just stopped */
+        s_state = LIVE_ASKING;
+    }
+    xSemaphoreGive(s_mx);
 }
 
 /* Caller holds s_mx. */
@@ -179,20 +214,29 @@ static void finish(void)
     s_closing = false;
 }
 
-static void open_session(void)
+/* A tap starts fresh, with the chime; an answer keeps what was already heard. */
+static void open_session(bool answering)
 {
-    if (s_state != LIVE_IDLE || !net_up()) return;
     xSemaphoreTake(s_mx, portMAX_DELAY);
-    ring_clear(&s_pre);
+    bool wanted = s_state == LIVE_ASKING || (!answering && s_state == LIVE_IDLE);
+    if (!wanted || !net_up()) {
+        end_asking();
+        xSemaphoreGive(s_mx);
+        return;
+    }
+    if (!answering) {
+        ring_clear(&s_pre);
+        s_heard = false;
+        s_speech = (speech_t){0};
+    }
     s_up = (upsampler_t){0};
-    s_barged = s_idle_armed = s_heard = s_closing = false;
+    s_barged = s_idle_armed = s_closing = false;
     s_agent_bytes = 0;
-    s_speech = (speech_t){0};
     s_talk_since = s_reported_at = 0;
     s_started = s_last_activity = esp_timer_get_time();
     s_state = LIVE_CONNECTING;
     xSemaphoreGive(s_mx);
-    spk_tone(TONE_WAKE);
+    if (!answering) spk_tone(TONE_WAKE);
     esp_websocket_client_handle_t ws = net_ws("/api/v1/live", on_ws);
     xSemaphoreTake(s_mx, portMAX_DELAY);
     s_ws = ws;
@@ -219,10 +263,22 @@ static void live_task(void *arg)
 {
     cmd_t c;
     for (;;) {
-        xQueueReceive(s_q, &c, portMAX_DELAY);
+        if (!xQueueReceive(s_q, &c, pdMS_TO_TICKS(100))) {
+            /* timed here, not by mic frames: the wait must end even if none arrive */
+            xSemaphoreTake(s_mx, portMAX_DELAY);
+            if (s_state == LIVE_ASKING && !s_heard && answer_over(s_asked_at, esp_timer_get_time())) {
+                ESP_LOGI(TAG, "question unanswered");
+                end_asking();
+            }
+            xSemaphoreGive(s_mx);
+            continue;
+        }
         switch (c) {
         case CMD_START:
-            open_session();
+            open_session(false);
+            break;
+        case CMD_ANSWER:
+            open_session(true);
             break;
         case CMD_READY:
             if (s_state == LIVE_CONNECTING) go_live();
@@ -270,11 +326,26 @@ static bool mic_deaf(int64_t now)
     /* Half-duplex: no echo cancellation yet, so the mic is ignored while Byte talks.
      * shortcut: tap to cut Byte off; ESP-SR AEC would allow plain talk-over. */
     if (spk_busy()) {
-        s_unmute_at = now + ECHO_TAIL;
+        s_unmute_at = now + ECHO_TAIL_US;
         s_last_activity = now;
         return true;
     }
     return now < s_unmute_at;
+}
+
+/* Caller holds s_mx. The echo tail is Byte's own voice: it sets the noise floor, never held. */
+static void await_answer(const int16_t *pcm, size_t n, bool deaf)
+{
+    bool loud = dsp_speech(&s_speech, pcm, n);
+    if (deaf) {
+        s_speech.run = 0;
+        return;
+    }
+    hold(pcm, n);
+    if (loud && !s_heard) {
+        s_heard = true;
+        post(CMD_ANSWER);
+    }
 }
 
 void live_on_mic(const int16_t *pcm, size_t n)
@@ -283,6 +354,11 @@ void live_on_mic(const int16_t *pcm, size_t n)
     int64_t now = esp_timer_get_time();
     xSemaphoreTake(s_mx, portMAX_DELAY);
     bool deaf = mic_deaf(now);
+    if (s_state == LIVE_ASKING) {
+        await_answer(pcm, n, deaf);
+        xSemaphoreGive(s_mx);
+        return;
+    }
     /* before Byte's first audio the speaker only plays the wake chime: held, and it sets the
      * noise floor (the owner may be talking right after it), but never counts as speech */
     bool chime = deaf && !s_heard && s_agent_bytes == 0;

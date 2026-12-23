@@ -56,6 +56,12 @@ do foco" encerra antes, sem a frase final, e o que ficou guardado sai em seguida
 (animado, normal, sonolento, preocupado, orgulhoso), até quando vai o foco e atenção (ver
 abaixo). O humor só aparece; não muda o que o Byte faz.
 
+No corpo (ESP32): um rosto por humor; no foco, rosto concentrado com os minutos que faltam; e um
+quadradinho âmbar parado no canto quando há atenção (some durante conversa). Alarme, mudo, sem
+Wi-Fi e sem configuração têm prioridade. Depois de uma pergunta do Byte, o corpo ouve a resposta
+por 6 s sem precisar tocar. Só compilado e testado no servidor, ainda não na placa; painel e app
+ainda não desenham o status.
+
 ## Recado de voz, achar o celular e aviso de término
 
 - **Recado**: o app ou o painel gravam até 30 s e a caixa de som da casa toca uma vez
