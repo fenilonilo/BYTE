@@ -25,6 +25,7 @@ from app.application.diagnostics import CheckSpec, Diagnostics, ProbeResult
 from app.application.holiday_calendar import HolidayCalendar
 from app.application.notice_desk import NoticeDesk
 from app.domain.holidays import Holiday
+from app.domain.phrases import PHRASES, Phrases
 from app.domain.reminders import Reminder, ReminderKind
 from tests.fakes.clock import FakeClock
 from tests.fakes.logger import RecordingLogger
@@ -49,6 +50,7 @@ def says(text: str | None) -> Callable[[], Awaitable[str | None]]:
 
 def anything(*sources: Callable[[], Awaitable[str | None]], **kwargs: object) -> AnythingToKnow:
     kwargs.setdefault("log", RecordingLogger())
+    kwargs.setdefault("phrases", Phrases(lambda _n: 0))
     return AnythingToKnow(sources, **kwargs)  # type: ignore[arg-type]
 
 
@@ -282,3 +284,9 @@ async def test_a_long_missed_notice_does_not_cut_off_a_held_one(tmp_path: Path) 
     await kit.miss("brief-1", "a" * 690)
     await kit.hold("say-x", "Levar o lixo")
     assert "Levar o lixo." in await kit.ask()
+
+
+async def test_the_nothing_new_line_varies() -> None:
+    said = anything(says(None), phrases=Phrases(lambda n: n - 1))
+    assert await said.compose() == PHRASES["nothing_new"][-1]
+    assert await said.compose() == PHRASES["nothing_new"][-2]

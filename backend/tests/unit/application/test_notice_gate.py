@@ -13,6 +13,7 @@ from app.application import reminder_hub
 from app.application.notice_desk import NoticeDesk
 from app.application.presence import Presence
 from app.application.reminder_hub import ReminderHub, ReminderListener
+from app.domain.phrases import PHRASES, Phrases
 from app.domain.reminders import Reminder, ReminderKind
 from app.ports.speech import SpeechPort
 from tests.fakes.logger import RecordingLogger
@@ -69,6 +70,7 @@ class World:
         self.away = False
         self.phone = RecordingPush()
         self.log = RecordingLogger()
+        self.phrases = Phrases(lambda _n: 0)
         self.device = Device()
         self.asked: list[str] = []
         self.ask_error: Exception | None = None
@@ -102,6 +104,7 @@ class World:
             phone=self.phone if phone else None,
             desk=self.desk,
             asked=asked,
+            phrases=self.phrases,
         )
         self.hub.attach(self.device)
 
@@ -556,3 +559,15 @@ async def test_a_failing_question_store_stops_nothing(w: World) -> None:
     await w.hub.ack("auto-study-1")
     assert await w.ids() == []
     assert "notices.desk_failed" in w.log.names()
+
+
+async def test_the_opening_of_held_notices_varies(w: World) -> None:
+    w.phrases = Phrases(lambda n: n - 1)
+    w.boot()
+    w.talking = True
+    await w.put("brief-1", "A")
+    await w.put("brief-2", "B")
+    await w.tick()
+    w.talking = False
+    await w.tick()
+    assert w.device.said == [f"{PHRASES['held'][-1]}: A. B."]

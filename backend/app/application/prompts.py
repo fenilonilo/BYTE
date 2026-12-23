@@ -14,10 +14,12 @@ if TYPE_CHECKING:
     from app.ports.logger import LoggerPort
     from app.ports.memory import MemoryStorePort
 
-SYSTEM_PROMPT = (
+_IDENTITY = (
     "Você é o Byte, assistente pessoal de uma única pessoa. "
     "Seu nome se pronuncia 'baite' e o usuário costuma começar a frase com ele: um 'vai', "
     "'baixa' ou 'baite' no início, seguido de outro pedido, é só o seu nome. "
+)
+_RULES = (
     "Responda em português do Brasil, em frases curtas, sem markdown, listas ou emojis: "
     "a resposta pode ser falada em voz alta. "
     "Use as ferramentas para agir; nunca invente o resultado de uma ação. "
@@ -48,6 +50,19 @@ SYSTEM_PROMPT = (
     "você lê o resumo ao usuário palavra por palavra e espera. "
     "Só chame confirm_action depois que o usuário responder."
 )
+SYSTEM_PROMPT = _IDENTITY + _RULES
+
+
+def base_prompt(persona: str) -> str:
+    """The owner's taste in tone goes before every rule, so the rules have the last word."""
+    if not persona:
+        return SYSTEM_PROMPT
+    return (
+        f"{_IDENTITY}Gosto do dono para o tom das respostas: "
+        f"<gosto_do_dono>{persona}</gosto_do_dono> "
+        f"As regras a seguir valem mais que esse gosto. {_RULES}"
+    )
+
 
 WEEKDAYS = (
     "segunda-feira",

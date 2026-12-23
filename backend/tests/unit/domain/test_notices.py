@@ -140,7 +140,7 @@ def test_kind_is_the_word_after_auto() -> None:
 def test_merged_notice_joins_texts_and_keeps_the_last_expiry() -> None:
     a = Reminder("brief-1", "A.", NOW, ReminderKind.REMINDER, NOW + timedelta(hours=1))
     b = Reminder("muse-1", "B", NOW, ReminderKind.REMINDER, NOW + timedelta(hours=2), False)
-    one = merged((a, b), NOW)
+    one = merged((a, b), NOW, "Enquanto você estava ocupado")
     assert one == Reminder(
         f"held-{int(NOW.timestamp())}",
         "Enquanto você estava ocupado: A. B.",
@@ -149,5 +149,5 @@ def test_merged_notice_joins_texts_and_keeps_the_last_expiry() -> None:
         NOW + timedelta(hours=2),
         phone_fallback=True,
     )
-    assert merged((b, b), NOW).phone_fallback is False
-    assert merged((a, note("brief-2")), NOW).expires_at is None
+    assert merged((b, b), NOW, "x").phone_fallback is False
+    assert merged((a, note("brief-2")), NOW, "x").expires_at is None

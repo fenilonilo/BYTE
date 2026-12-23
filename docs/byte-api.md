@@ -71,6 +71,14 @@ offer the subprotocols `["bearer", <token>]`.
   says so and nothing is pending.
 - `client: "panel"` is reserved for the owner's panel (it unlocks the project terminal tools).
 
+### Wording and tone
+
+The fixed replies (light, air conditioner and music done without the model, the opening of held
+notices and the "nothing new" answer) come in a few versions each, never the same twice in a row:
+a client must not match on their text. The owner's `data/persona.md` (`BYTE_PERSONA_PATH`, at
+most 600 characters) sets the tone of what the model answers, in chat and `/live`; without it
+nothing changes.
+
 ### What Byte says on its own
 
 Code-made notices (briefing, nudge, block alerts, weekly report, action notices, Muse,
@@ -84,7 +92,7 @@ owner's reminders, alarms, calendar warnings and `say` are never held.
 "Algo que eu deva saber?", "alguma novidade" or "o que eu perdi" (tool `anything_to_know`, no
 model in chat) answers with what is broken (from the last diagnostics report), bills due in 3
 days, missed and held notices, rain still to come today and the next holiday within 7 days, or
-"Nada fora do normal.". Missed notices that were in the answer are then forgotten; held ones are
+a short "nothing new" line. Missed notices that were in the answer are then forgotten; held ones are
 still spoken at their time. A muted kind is left out. A missed notice longer than 300 characters is
 read cut on a word and counts as heard. When `shift_today` stops after moving some tasks, its answer
 also asks to move the remaining ones by name.
@@ -224,6 +232,9 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 
 Newest first. One line per change that a client can notice.
 
+- **2026-12-23** — The fixed replies (light, air conditioner, music, "nothing new", the opening
+  of a `held-` notice) now vary; do not match on their text. The owner's `data/persona.md`
+  (`BYTE_PERSONA_PATH`) sets the tone of the model's answers.
 - **2026-12-23** — Byte asks one question at a time: no new `"ask": true` reminder while another
   is waiting to be heard or answered.
 - **2026-12-23** — "Algo que eu deva saber?" reads a missed notice longer than 300 characters cut

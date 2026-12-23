@@ -11,6 +11,7 @@ from app.application.server_status import server_report
 from app.domain.briefing import RAIN_WARNING, cap, holiday_line
 from app.domain.diagnostics import summarize
 from app.domain.notices import kind_of
+from app.domain.phrases import Phrases
 from app.domain.reminders import AUTO_PREFIX, spoken_time
 
 if TYPE_CHECKING:
@@ -29,7 +30,6 @@ if TYPE_CHECKING:
 
     Source = Callable[[], Awaitable[str | None]]
 
-NOTHING = "Nada fora do normal."
 STALE_REPORT = timedelta(hours=1)  # the alert loop checks every 10 minutes
 LONG_NOTICE = 200
 MISSED_CHARS = 300  # one longer than the whole answer would never count as heard
@@ -43,16 +43,18 @@ class AnythingToKnow:
         log: LoggerPort,
         said: Callable[[str], Awaitable[None]] | None = None,
         timeout: float = SECTION_TIMEOUT,
+        phrases: Phrases | None = None,
     ) -> None:
         self._sources = tuple(sources)
         self._log = log
         self._said = said
         self._timeout = timeout
+        self._phrases = phrases or Phrases()
 
     async def compose(self) -> str:
         """`said` gets the final text, so only what is really in it is forgotten."""
         parts = await asyncio.gather(*(self._guarded(s()) for s in self._sources))
-        text = cap(" ".join(p for p in parts if p)) or NOTHING
+        text = cap(" ".join(p for p in parts if p)) or self._phrases.say("nothing_new")
         if self._said is not None:
             await self._guarded(self._said(text))
         return text

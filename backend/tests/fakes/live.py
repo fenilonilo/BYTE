@@ -22,6 +22,7 @@ from tests.fakes.logger import RecordingLogger
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+    from pathlib import Path
 
     from app.application.live_transport import ClientFrame
     from app.application.questions import Questions
@@ -164,6 +165,7 @@ class LiveWorld:
         memory_chars: int = 1500,
         now: Callable[[], float] = time.monotonic,
         questions: Questions | None = None,
+        persona_path: Path | None = None,
     ) -> None:
         self.light = InMemoryLight()
         self.calendar = InMemoryCalendar()
@@ -200,6 +202,7 @@ class LiveWorld:
             projects=projects,
             memory=memory,
             memory_chars=memory_chars,
+            persona_path=persona_path,
             questions=questions,
         )
 

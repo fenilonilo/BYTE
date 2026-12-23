@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from app.domain.exceptions import ReminderNotFoundError, SpeechError
 from app.domain.notices import NoticeClass, NoticeContext, Route, merged, notice_class, route
+from app.domain.phrases import Phrases
 from app.domain.reminders import (
     AUTO_PREFIX,
     CALENDAR_PREFIX,
@@ -59,6 +60,7 @@ class ReminderHub:
         push_after: timedelta = timedelta(seconds=60),
         desk: NoticeDesk | None = None,
         asked: Callable[[str], Awaitable[None]] | None = None,
+        phrases: Phrases | None = None,
     ) -> None:
         self._store = store
         self._speech = speech
@@ -72,6 +74,7 @@ class ReminderHub:
         # ponytail: in memory, so a restart inside the 10-minute window repeats a warning once
         self._warned: set[str] = set()
         self._desk = desk
+        self._phrases = phrases or Phrases()
         self._asked = asked  # the question was heard or reached the phone
         self._desk_errors: set[str] = set()
         # ponytail: in memory, so a restart may text an away owner the same reminder twice
@@ -178,7 +181,7 @@ class ReminderHub:
             spontaneous += notice_class(reminder) is NoticeClass.SPONTANEOUS
         if len(batch) < 2:  # noqa: PLR2004 - one alone goes out as it is
             return
-        one = merged(tuple(batch), now)
+        one = merged(tuple(batch), now, self._phrases.say("held"))
         await self._store.put(one)  # before the originals go: a crash must not lose them
         for reminder in batch:
             if reminder.text.rstrip(" .") not in one.text:  # cut off by the spoken limit

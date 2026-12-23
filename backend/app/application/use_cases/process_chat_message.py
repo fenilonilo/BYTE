@@ -7,8 +7,9 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
 from uuid import uuid4
 
+from app.application.persona import persona_line
 from app.application.prompts import (
-    SYSTEM_PROMPT,
+    base_prompt,
     now_line,
     projects_line,
     stored_memory_line,
@@ -18,14 +19,17 @@ from app.domain.entities import Message
 from app.domain.exceptions import AgentError, DomainError
 from app.domain.fast_path import FastCommand, match
 from app.domain.model import ModelMessage
+from app.domain.phrases import PHRASES
 from app.domain.tools import ToolCall
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
+    from pathlib import Path
 
     from app.application.pending_actions import PendingActionStore
     from app.application.questions import Questions
     from app.application.tool_runner import ToolRunner
+    from app.domain.phrases import Phrases
     from app.ports.chat_model import ChatModelPort
     from app.ports.conversation_store import ConversationStorePort
     from app.ports.logger import LoggerPort
@@ -55,6 +59,7 @@ class ProcessChatMessage:
         log: LoggerPort,
         *,
         clock: Callable[[], datetime],
+        phrases: Phrases,
         max_steps: int = 6,
         history_limit: int = 20,
         timeout_seconds: float = 30.0,
@@ -64,6 +69,7 @@ class ProcessChatMessage:
         fast_path: bool = False,
         scenes: ScenesPort | None = None,
         questions: Questions | None = None,
+        persona_path: Path | None = None,
     ) -> None:
         self._model = model
         self._store = store
@@ -80,6 +86,8 @@ class ProcessChatMessage:
         self._fast_path = fast_path
         self._scenes = scenes
         self._questions = questions
+        self._phrases = phrases
+        self._persona_path = persona_path
 
     async def execute(
         self, conversation_id: str, text: str, segment: str | None, *, panel: bool = False
@@ -154,7 +162,10 @@ class ProcessChatMessage:
         if output.startswith(("erro", "estado desconhecido", "needs_confirmation")):
             answer = f"Não consegui: {output}"
         else:
-            answer = command.reply or output
+            reply = command.reply
+            if reply is not None and reply in PHRASES:
+                reply = self._phrases.say(reply)
+            answer = reply or output
         user_msg = Message(
             id=str(uuid4()), role="user", content=text, timestamp=datetime.now(tz=UTC)
         )
@@ -162,8 +173,9 @@ class ProcessChatMessage:
 
     async def _system_prompt(self, conversation_id: str) -> str:
         known = await stored_memory_line(self._memory, self._memory_chars)
+        prompt = base_prompt(await persona_line(self._persona_path, log=self._log))
         base = " ".join(
-            p for p in (SYSTEM_PROMPT, now_line(self._clock()), known, self._projects_line) if p
+            p for p in (prompt, now_line(self._clock()), known, self._projects_line) if p
         )
         action = self._pending.peek(conversation_id)
         if action is None:

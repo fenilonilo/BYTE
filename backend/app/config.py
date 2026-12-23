@@ -106,6 +106,7 @@ class Settings(BaseSettings):
     memory_prompt_chars: int = Field(default=1500, gt=0)
     fast_path: bool = True  # short obvious commands skip the model
     scenes_path: str = "data/scenes.json"  # named device presets, read on every call
+    persona_path: str = "data/persona.md"  # the owner's taste in tone, put in every prompt
     state_dir: str = "data/state"  # small values that survive a restart, one JSON file each
     # Byte holds what it would say on its own in this local window ("22:00-07:00"); empty: never.
     quiet_hours: str = ""

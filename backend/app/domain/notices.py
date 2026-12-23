@@ -127,13 +127,13 @@ def kind_of(reminder_id: str) -> str:
     return reminder_id.removeprefix(AUTO_PREFIX).split("-", 1)[0]
 
 
-def merged(batch: tuple[Reminder, ...], now: datetime) -> Reminder:
+def merged(batch: tuple[Reminder, ...], now: datetime, opening: str) -> Reminder:
     """Several held notices as the one thing Byte says about them."""
     body = ". ".join(r.text.rstrip(" .") for r in batch)
     ends = [r.expires_at for r in batch if r.expires_at is not None]
     return Reminder(
         f"{HELD_PREFIX}{int(now.timestamp())}",
-        cap(f"Enquanto você estava ocupado: {body}."),
+        cap(f"{opening}: {body}."),
         now,
         ReminderKind.REMINDER,
         max(ends) if len(ends) == len(batch) else None,

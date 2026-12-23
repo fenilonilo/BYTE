@@ -7,8 +7,10 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
+from app.application.persona import persona_line
 from app.application.prompts import (
     SYSTEM_PROMPT,
+    base_prompt,
     now_line,
     projects_line,
     stored_memory_line,
@@ -31,6 +33,7 @@ from app.domain.tools import ToolResult
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
+    from pathlib import Path
 
     from app.application.live_transport import LiveTransport
     from app.application.music_ducker import MusicDucker
@@ -46,7 +49,8 @@ if TYPE_CHECKING:
 
 AUDIO_FORMAT: Mapping[str, object] = {"format": "pcm16", "rate": 24000, "channels": 1}
 AUDIO_BYTES_PER_SECOND = 24000 * 2
-LIVE_INSTRUCTIONS = f"{SYSTEM_PROMPT} Você está numa conversa por voz: seja breve."
+_BY_VOICE = "Você está numa conversa por voz: seja breve."
+LIVE_INSTRUCTIONS = f"{SYSTEM_PROMPT} {_BY_VOICE}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,7 +81,9 @@ class RunLiveSession:
         memory: MemoryStorePort | None = None,
         memory_chars: int = 1500,
         questions: Questions | None = None,
+        persona_path: Path | None = None,
     ) -> None:
+        self._persona_path = persona_path
         self._memory = memory
         self._questions = questions
         self._memory_chars = memory_chars
@@ -104,7 +110,8 @@ class RunLiveSession:
             # sessions last minutes, so the time at the start is close enough
             known = await stored_memory_line(self._memory, self._memory_chars)
             asked = await stored_question_line(self._questions, self._log)
-            parts = (LIVE_INSTRUCTIONS, now_line(self._clock()), known, self._projects_line, asked)
+            prompt = base_prompt(await persona_line(self._persona_path, log=self._log))
+            parts = (prompt, _BY_VOICE, now_line(self._clock()), known, self._projects_line, asked)
             instructions = " ".join(p for p in parts if p)
             session = await self._live.open(instructions, self._runner.specs(segment, panel=panel))
         except LiveSessionError:

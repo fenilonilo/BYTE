@@ -108,6 +108,7 @@ from app.application.weekly_report import WeeklyReport
 from app.config import Settings, load_settings, provider_problem
 from app.domain.briefing import bills_line
 from app.domain.diagnostics import RuntimeIssue
+from app.domain.phrases import Phrases
 from app.domain.plans import BlockAlert, parse_block_alerts
 from app.domain.projects import Project
 from app.domain.weekly import WeeklySchedule, parse_weekly_report
@@ -492,6 +493,11 @@ def get_holiday_calendar() -> HolidayCalendar:
 
 
 @lru_cache
+def get_phrases() -> Phrases:
+    return Phrases()
+
+
+@lru_cache
 def get_reminder_hub() -> ReminderHub:
     return ReminderHub(
         get_reminder_store(),
@@ -502,6 +508,7 @@ def get_reminder_hub() -> ReminderHub:
         push_after=timedelta(seconds=get_settings().push_after_seconds),
         desk=get_notice_desk(),
         asked=get_questions().delivered,
+        phrases=get_phrases(),
     )
 
 
@@ -1121,6 +1128,7 @@ def get_anything() -> AnythingToKnow:
         ],
         log=get_logger(),
         said=notices.said,
+        phrases=get_phrases(),
     )
 
 
@@ -1345,6 +1353,8 @@ def get_process_chat(  # noqa: PLR0917
         fast_path=settings.fast_path,
         scenes=get_scenes(),
         questions=get_questions(),
+        phrases=get_phrases(),
+        persona_path=Path(settings.persona_path),
     )
 
 
@@ -1375,4 +1385,5 @@ def get_run_live_session(  # noqa: PLR0917
             transcript_wait_seconds=settings.live_transcript_wait_seconds,
         ),
         questions=get_questions(),
+        persona_path=Path(settings.persona_path),
     )

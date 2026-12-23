@@ -14,6 +14,7 @@ from app.application.tools.catalog import build_tool_registry
 from app.application.use_cases.process_chat_message import ProcessChatMessage
 from app.config import Settings
 from app.domain.model import ModelTurn
+from app.domain.phrases import Phrases
 from app.domain.tools import ToolCall
 from tests.fakes.chat_model import ScriptedChatModel
 from tests.fakes.clock import FakeClock, wall
@@ -21,6 +22,7 @@ from tests.fakes.logger import RecordingLogger
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+    from pathlib import Path
 
     from app.application.owner_filter import OwnerFilter
     from app.application.questions import Questions
@@ -49,6 +51,7 @@ class World:
         fast_path: bool = False,
         owner_filter: OwnerFilter | None = None,
         questions: Questions | None = None,
+        persona_path: Path | None = None,
     ) -> None:
         self.light = InMemoryLight()
         self.calendar = InMemoryCalendar()
@@ -79,7 +82,9 @@ class World:
             projects=projects,
             memory=memory,
             memory_chars=memory_chars,
+            persona_path=persona_path,
             fast_path=fast_path,
+            phrases=Phrases(lambda _n: 0),
             questions=questions,
         )
 

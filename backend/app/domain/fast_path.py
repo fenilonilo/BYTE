@@ -20,7 +20,7 @@ _AIR = r" o ar( condicionado)?"
 class FastCommand:
     tool: str
     args: Mapping[str, object]
-    reply: str | None  # None: the tool's own output is the reply (briefing)
+    reply: str | None  # a key of PHRASES or the line itself; None: the tool's output (briefing)
 
 
 def plain(text: str) -> str:
@@ -37,29 +37,29 @@ _FIXED = tuple(
             r"(apaga|apague|desliga|desligue) (a )?luz",
             "set_light",
             {"power": False},
-            "Pronto, luz apagada.",
+            "light_off",
         ),
         (
             r"(acende|acenda|liga|ligue) (a )?luz",
             "set_light",
             {"power": True},
-            "Pronto, luz acesa.",
+            "light_on",
         ),
-        (rf"(desliga|desligue){_AIR}", "set_climate", {"power": False}, "Pronto, ar desligado."),
-        (rf"(liga|ligue){_AIR}", "set_climate", {"power": True}, "Pronto, ar ligado."),
+        (rf"(desliga|desligue){_AIR}", "set_climate", {"power": False}, "air_off"),
+        (rf"(liga|ligue){_AIR}", "set_climate", {"power": True}, "air_on"),
         (
             r"(pausa|pause)( a musica)?|para a musica",
             "control_music",
             {"paused": True},
-            "Pronto, música pausada.",
+            "music_paused",
         ),
         (
             r"continua|continue|volta a musica|play",
             "control_music",
             {"paused": False},
-            "Pronto, música retomada.",
+            "music_resumed",
         ),
-        (r"proxima( musica)?", "control_music", {"skip": "next"}, "Pronto, próxima música."),
+        (r"proxima( musica)?", "control_music", {"skip": "next"}, "music_next"),
         (r"bom dia", "daily_briefing", {}, None),
         (
             r"(tem )?algo que eu deva saber|alguma novidade|o que eu perdi",

@@ -13,6 +13,7 @@ from app.domain.entities import Message
 from app.domain.exceptions import AgentError, MemoryNotFoundError
 from app.domain.memory import MemoryFact
 from app.domain.model import ModelMessage, ModelTurn
+from app.domain.phrases import Phrases
 from app.ports.chat_model import ChatModelPort
 from tests.fakes.clock import wall
 from tests.fakes.events import events_on_day, seed_event
@@ -113,6 +114,7 @@ async def test_timeout_raises_agent_error() -> None:
         world.pending,
         RecordingLogger(),
         clock=wall,
+        phrases=Phrases(),
         timeout_seconds=0.01,
     )
     with pytest.raises(AgentError, match="timed out"):

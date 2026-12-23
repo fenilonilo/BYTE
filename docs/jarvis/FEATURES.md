@@ -37,6 +37,16 @@ cancelar em "Lembretes e alarmes". `BYTE_ACTIONS_ANNOUNCE=true` faz o Byte avisa
 passo `play_music` com a playlist.
 - Os passos usam as luzes/ar que existem na hora do `setup_routine`; ao trocar de lâmpada, rode de novo.
 
+## Jeito de falar (persona)
+
+- Escreva em `data/persona.md` (`BYTE_PERSONA_PATH`) como o Byte deve soar: tom, humor, bordões,
+  opiniões. Exemplos prontos em `docs/persona-example.md`. Entram no máximo 600 caracteres; o
+  arquivo é relido quando muda. Vale no chat e na voz, não no Lynus.
+- Só muda o tom: não muda o que as ferramentas fazem nem pula confirmação, e as regras do Byte
+  vencem. Sem o arquivo, ele fala como antes.
+- As frases prontas (luz, ar, música, avisos guardados, "nada de novo") variam sozinhas e não
+  seguem a persona.
+
 ## Memória
 
 - "Lembra que eu prefiro o ar em 23" → guardado em `data/memory.json` e colocado em todo prompt
@@ -92,7 +102,7 @@ dela passar antes.
 - **Notificações no celular** — app Byte (`docs/jarvis/push.md`) ou ntfy (`docs/jarvis/ntfy.md`).
 - **"Algo que eu deva saber?"** (ou "alguma novidade", "o que eu perdi"; sem modelo no chat) — o
   que está com problema, contas que vencem em até 3 dias, avisos perdidos ou guardados, chuva
-  que ainda vem hoje e o próximo feriado em até 7 dias. Sem nada disso: "Nada fora do normal."
+  que ainda vem hoje e o próximo feriado em até 7 dias. Sem nada disso, diz numa frase curta que não há nada.
   Aviso perdido dito na resposta não se repete (um com mais de 300 caracteres é lido cortado);
   o guardado ainda sai na hora dele.
 - **"Atrasei uma hora, remaneja"** — empurra as tasks de hoje do Notion que estão Planejadas e
