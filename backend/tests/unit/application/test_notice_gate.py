@@ -11,6 +11,7 @@ from app.adapters.files.json_state import JsonState
 from app.adapters.memory.in_memory_calendar import InMemoryCalendar
 from app.application import reminder_hub
 from app.application.notice_desk import NoticeDesk
+from app.application.presence import Presence
 from app.application.reminder_hub import ReminderHub, ReminderListener
 from app.domain.reminders import Reminder, ReminderKind
 from app.ports.speech import SpeechPort
@@ -486,3 +487,16 @@ async def test_mute_the_last_spontaneous_kind(w: World) -> None:
     w.now = NOW + timedelta(days=31)
     assert not await w.desk.is_muted("bill")
     assert not await w.desk.is_muted("rain")
+
+
+@pytest.mark.unit
+async def test_a_reported_away_sends_to_the_phone_and_skips_the_speaker(w: World) -> None:
+    presence = Presence(w.state, lambda: w.now, w.log)
+    w.desk = NoticeDesk(w.state, lambda: w.now, None, talking=lambda: False, away=presence.away)
+    w.hub = ReminderHub(w.store, Speech(), InMemoryCalendar(), w.log, phone=w.phone, desk=w.desk)
+    w.hub.attach(w.device)
+    await presence.report("away")
+    await w.put("brief-1")
+    await w.tick()
+    assert w.device.got == []
+    assert [s[1] for s in w.phone.sent] == ["brief-1"]

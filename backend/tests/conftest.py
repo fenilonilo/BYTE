@@ -50,6 +50,9 @@ _CACHED = (
     deps.get_plans,
     deps.get_speech,
     deps.get_wall_clock,
+    deps.get_state,
+    deps.get_presence,
+    deps.get_notice_desk,
 )
 
 

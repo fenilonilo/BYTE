@@ -79,6 +79,11 @@ spoken and are kept as missed. "Pode falar" ends it, "menos disso" mutes the las
 raised by itself for 30 days (tool `quiet`; all three work in chat without the model). The
 owner's reminders, alarms, calendar warnings and `say` are never held.
 
+The owner's phone says `home` or `away` (`POST /presence`; no other field is accepted). While
+`away`, those notices skip the speaker and go to the phone at once (one that may not use the
+phone is held), and the owner's reminders are spoken at home and also copied to the phone. No
+report, or one older than 24 h, counts as home: repeat the state every few hours while away.
+
 ### Segments and tools
 
 `segment` narrows the tools Byte may use. Omit it or send `auto` for all; an unknown segment is
@@ -112,6 +117,7 @@ Full shapes, bodies and error codes: [`web-api-contract.md`](web-api-contract.md
 | Weather | `GET /weather`, `DELETE /weather/display` |
 | Cameras | `GET /cameras`, `GET /cameras/{name}/latest.jpg`, `GET`/`DELETE /cameras/live`, `POST /cameras/{name}/webrtc`, `/move`, `/stop`, `/snapshot` |
 | Health | `GET /health-exams/alerts` |
+| Presence | `POST /presence {"state": "home"\|"away"}` → `204`, `GET /presence` → `{state, since}` |
 | Server voice | `GET`/`POST /speaker` (volume), `GET`/`POST /voice/owner-only` (only the owner's voice wakes Byte) |
 | Documents | `GET /documents`, `GET /documents/{id}/html`, `GET /documents/{id}/pdf`, `DELETE /documents/{id}` |
 | Phone | `POST /phone/token`, `GET /phone/notices/{id}`, `PUT /phone/location` |
@@ -170,6 +176,8 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 
 Newest first. One line per change that a client can notice.
 
+- **2026-12-23** — New `POST`/`GET /presence`: the phone says `home` or `away`; while away,
+  Byte's own notices go to the phone.
 - **2026-12-23** — Document-ready notices are now held like the other notices Byte raises on its
   own and no longer appear among the owner's reminders (`GET /reminders`). "Pode falar" inside
   the quiet hours says until when they go on.

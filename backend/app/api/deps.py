@@ -67,6 +67,7 @@ from app.application.notice_desk import NoticeDesk
 from app.application.owner_filter import OwnerFilter
 from app.application.pending_actions import PendingActionStore
 from app.application.phone_location import PhoneLocation
+from app.application.presence import Presence
 from app.application.project_session import ProjectSession
 from app.application.reminder_hub import ReminderHub
 from app.application.routine_sync import RoutineSync
@@ -419,8 +420,9 @@ def get_state() -> StatePort:
     return JsonState(Path(get_settings().state_dir))
 
 
-async def _nobody_away() -> bool:
-    return False  # until the phone reports presence
+@lru_cache
+def get_presence() -> Presence:
+    return Presence(get_state(), get_wall_clock(), get_logger())
 
 
 @lru_cache
@@ -430,7 +432,7 @@ def get_notice_desk() -> NoticeDesk:
         get_wall_clock(),
         get_settings().quiet_window(),
         talking=lambda: get_live_slot().busy,
-        away=_nobody_away,
+        away=get_presence().away,
     )
 
 

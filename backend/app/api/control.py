@@ -7,7 +7,15 @@ from collections.abc import Awaitable, Callable  # noqa: TC003 - FastAPI resolve
 from typing import TYPE_CHECKING, Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Path,
+    Query,
+    status,
+)
 
 from app.api.auth import require_token
 from app.api.deps import (
@@ -25,6 +33,7 @@ from app.api.deps import (
     get_music,
     get_owner_filter,
     get_pending,
+    get_presence,
     get_reminder_store,
     get_runner,
     get_scenes,
@@ -71,6 +80,8 @@ from app.api.schemas import (
     OwnerOnlySchema,
     PendingConfirmationSchema,
     PlaceSchema,
+    PresenceReportSchema,
+    PresenceSchema,
     ReminderCreateSchema,
     RemindersSchema,
     ScenesSchema,
@@ -85,6 +96,7 @@ from app.api.schemas import (
 from app.application.briefing import Briefing  # noqa: TC001
 from app.application.owner_filter import OwnerFilter, OwnerOutcome, outcome_text
 from app.application.pending_actions import NOTHING_PENDING, PendingActionStore
+from app.application.presence import Presence
 from app.application.server_speaker import ServerSpeaker
 from app.application.server_status import server_report
 from app.application.tool_runner import CONFIRM_ACTION, UNKNOWN_STATE, ToolRunner
@@ -550,6 +562,23 @@ async def set_speaker_volume(body: SpeakerVolumeSchema, speaker: Speaker) -> Act
             status.HTTP_503_SERVICE_UNAVAILABLE, "O cliente de voz do servidor está desligado."
         )
     return ActionSchema(status="done", message=f"Volume do servidor em {body.volume}%.")
+
+
+PresenceDep = Annotated[Presence, Depends(get_presence)]
+
+
+@router.get("/presence", response_model=PresenceSchema)
+async def presence_now(presence: PresenceDep) -> PresenceSchema:
+    state, since = await presence.current() or ("unknown", None)
+    return PresenceSchema(state=state, since=since)
+
+
+@router.post("/presence", status_code=status.HTTP_204_NO_CONTENT)
+async def report_presence(
+    body: PresenceReportSchema, presence: PresenceDep, background: BackgroundTasks
+) -> None:
+    if await presence.report(body.state):
+        background.add_task(presence.announce, body.state == "home")
 
 
 Owner = Annotated[OwnerFilter, Depends(get_owner_filter)]

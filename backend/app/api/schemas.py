@@ -277,6 +277,15 @@ class PhoneLocationSchema(_Body):
     address: str = Field("", max_length=200)
 
 
+class PresenceReportSchema(_Body):
+    state: Literal["home", "away"]
+
+
+class PresenceSchema(BaseModel):
+    state: Literal["home", "away", "unknown"]
+    since: dt.datetime | None
+
+
 class NoticeSchema(BaseModel):
     id: str
     title: str
