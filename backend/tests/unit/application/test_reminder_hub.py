@@ -9,7 +9,7 @@ import pytest
 from app.adapters.files.cached_speech import CachedSpeech
 from app.adapters.files.json_reminder_store import JsonReminderStore
 from app.adapters.memory.in_memory_calendar import InMemoryCalendar
-from app.application.reminder_hub import ReminderHub, ReminderListener
+from app.application.reminder_hub import MAX_FRAME_BYTES, ReminderHub, ReminderListener
 from app.domain.exceptions import SpeechError
 from app.domain.reminders import Reminder, ReminderKind
 from app.ports.speech import SpeechPort
@@ -80,26 +80,71 @@ async def test_due_reminder_is_spoken_on_the_device(h: Harness) -> None:
     assert device.got == [("r1", ReminderKind.REMINDER, b"pagar a luz")]
 
 
+class TimedSpeech(SpeechPort):
+    """Audio length follows the text: `rates[n]` bytes per character on the n-th call."""
+
+    def __init__(self, *rates: int, fail_after: int | None = None) -> None:
+        self.rates = rates
+        self.fail_after = fail_after
+        self.texts: list[str] = []
+
+    async def synthesize(self, text: str) -> bytes:
+        if len(self.texts) == self.fail_after:
+            raise SpeechError("boom")
+        rate = self.rates[min(len(self.texts), len(self.rates) - 1)]
+        self.texts.append(text)
+        return b"\1\2" * (len(text) * rate // 2)
+
+
+SENTENCE = "Uma frase com algumas palavras para o resumo. "
+RATE = 10_000  # 288 characters fill the frame
+
+
+async def spoken(
+    tmp_path: Path, speech: SpeechPort, text: str, kind: ReminderKind = ReminderKind.REMINDER
+) -> bytes:
+    h = Harness(tmp_path, speech)
+    device = Device()
+    h.hub.attach(device)
+    await h.store.put(Reminder("r1", text, NOW, kind))
+    await h.hub.tick(NOW)
+    return device.got[0][2]
+
+
+@pytest.mark.unit
+async def test_a_notice_that_fits_is_synthesized_once_untouched(tmp_path: Path) -> None:
+    speech = TimedSpeech(RATE)
+    text = "Primeira. Segunda sem ponto " + "a" * 260  # exactly the limit
+    audio = await spoken(tmp_path, speech, text)
+    assert speech.texts == [text]
+    assert len(audio) == MAX_FRAME_BYTES
+
+
 @pytest.mark.unit
 @pytest.mark.parametrize("kind", [ReminderKind.REMINDER, ReminderKind.ALARM])
-async def test_a_long_notice_is_cut_at_a_whole_sentence(h: Harness, kind: ReminderKind) -> None:
-    device = Device()
-    h.hub.attach(device)
-    sentence = "Uma frase com algumas palavras para o resumo. "
-    await h.store.put(Reminder("r1", sentence * 40, NOW, kind))
-    await h.hub.tick(NOW)
-    spoken = device.got[0][2].decode()
-    assert spoken == (sentence * (1000 // len(sentence))).rstrip()
+async def test_a_long_notice_is_cut_by_the_length_of_its_audio(
+    tmp_path: Path, kind: ReminderKind
+) -> None:
+    speech = TimedSpeech(RATE)
+    text = SENTENCE * 20
+    audio = await spoken(tmp_path, speech, text, kind)
+    # 288 characters fit, 273 with the margin: five whole sentences
+    assert speech.texts == [text, (SENTENCE * 5).rstrip()]
+    assert len(audio) <= MAX_FRAME_BYTES
 
 
 @pytest.mark.unit
-async def test_a_short_notice_is_spoken_untouched(h: Harness) -> None:
-    device = Device()
-    h.hub.attach(device)
-    text = "Primeira. Segunda sem ponto " + "a" * 900
-    await h.store.put(Reminder("r1", text, NOW, ReminderKind.REMINDER))
-    await h.hub.tick(NOW)
-    assert device.got[0][2].decode() == text
+async def test_a_notice_still_too_long_is_truncated_after_two_more_tries(tmp_path: Path) -> None:
+    speech = TimedSpeech(RATE, RATE * 4, RATE * 16)
+    audio = await spoken(tmp_path, speech, SENTENCE * 20)
+    assert len(speech.texts) == 3
+    assert len(speech.texts[2]) < len(speech.texts[1]) < len(speech.texts[0])
+    assert audio == b"\1\2" * (MAX_FRAME_BYTES // 2)
+
+
+@pytest.mark.unit
+async def test_a_failure_while_shortening_still_rings_without_words(tmp_path: Path) -> None:
+    assert await spoken(tmp_path, TimedSpeech(RATE, fail_after=1), SENTENCE * 20) == b""
 
 
 @pytest.mark.unit

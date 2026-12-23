@@ -37,8 +37,8 @@ DESK_TIMEOUT = 5.0
 PUSH_TIMEOUT = 30.0
 _OPEN = NoticeContext(quiet=False, talking=False, away=False, spontaneous_today=0)
 
-# about a minute of speech: the board drops a longer frame without an ack, and it is sent again
-MAX_SPOKEN_CHARS = 1000
+# one minute of PCM16 mono 24 kHz: the board drops a longer frame without an ack, so it is resent
+MAX_FRAME_BYTES = 24_000 * 2 * 60
 
 
 class ReminderListener(ABC):
@@ -365,7 +365,15 @@ class ReminderHub:
     async def _voice(self, reminder: Reminder) -> bytes:
         speech = self._alarm_speech if reminder.kind is ReminderKind.ALARM else self._speech
         try:
-            return await speech.synthesize(cap(reminder.text, MAX_SPOKEN_CHARS))
+            text = reminder.text
+            audio = await speech.synthesize(text)
+            for _ in range(2):
+                if len(audio) <= MAX_FRAME_BYTES:
+                    break
+                # 5 % margin: speech does not take the same time for every character
+                text = cap(text, len(text) * MAX_FRAME_BYTES // len(audio) * 95 // 100)
+                audio = await speech.synthesize(text)
+            return audio[:MAX_FRAME_BYTES]
         except SpeechError as exc:
             # a beep without words beats a silent reminder
             self._log.warning("reminders.speech_failed", error=type(exc.__cause__).__name__)
