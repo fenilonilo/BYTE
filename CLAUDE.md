@@ -93,9 +93,9 @@ filter (`segment` omitted or `auto` = all tools; unknown segment = `404`).
 
 | Segment | Tools talk to | Via port |
 |---|---|---|
-| `home` | Lights (Tuya, local network) and the air conditioner (LG ThinQ); "only my voice wakes you" on the server's voice client (`set_owner_filter`) | `LightPort`, `ClimatePort`, `OwnerFilter` |
+| `home` | Lights (Tuya, local network) and the air conditioner (LG ThinQ); "only my voice wakes you" on the server's voice client (`set_owner_filter`); the owner's recorded message on the house speaker (`POST /speaker/message`) and `find_phone` (urgent push, link `ring`) | `LightPort`, `ClimatePort`, `OwnerFilter`, `PushPort` |
 | `music` | Spotify playback on a Spotify Connect device | `MusicPort` |
-| `agenda` | Events (Google Calendar), reminders and alarms, named by title (never by id), and the owner's routine (`BYTE_ROUTINE_PATH`, indexed with the project docs, searched by `search_routine`), and what Byte says on its own (`quiet`: "fica quieto hoje", "pode falar", "menos disso"), and the answer to what Byte asked (`answer_question`), and the national and taught local holidays (`holidays`), and what the owner should know now (`anything_to_know`), and pushing today's remaining tasks back after a confirmation (`shift_today`) | `CalendarPort`, `ReminderStorePort`, `StatePort`, `HolidayPort` |
+| `agenda` | Events (Google Calendar), reminders and alarms, named by title (never by id), and the owner's routine (`BYTE_ROUTINE_PATH`, indexed with the project docs, searched by `search_routine`), and what Byte says on its own (`quiet`: "fica quieto hoje", "pode falar", "menos disso"), and the answer to what Byte asked (`answer_question`), and the national and taught local holidays (`holidays`), and what the owner should know now (`anything_to_know`), and pushing today's remaining tasks back after a confirmation (`shift_today`), and focus mode (`focus`: holds what Byte would say on its own, runs the scene "foco"), and the owner's diary (`write_diary`, only when asked; private monthly files in `BYTE_DIARY_DIR`, never logged, prompted or indexed) | `CalendarPort`, `ReminderStorePort`, `StatePort`, `HolidayPort`, `DiaryPort` |
 | `finance` | Expenses, income, bills and cards (FinFlow over MCP) | `ExpensesPort` |
 | `weather` | Current weather and forecast for the home city, any city or `"aqui"`; where the owner's phone is (`where_am_i`, reported by the Android app only while open, kept in memory) | `WeatherPort`, `PhoneLocation` |
 | `cameras` | Still JPEG from a named home camera (ONVIF snapshot over HTTP), shown in the panel; the model never sees the image (`camera_snapshot`, `BYTE_CAMERAS`). Live WebRTC view through the go2rtc sidecar (`open_camera_live`, `close_camera_live`, `BYTE_GO2RTC_URL`) and PTZ (`move_camera`, ONVIF) | `CameraPort`, `LiveVideoPort` |
@@ -139,6 +139,10 @@ live:  WS /live ⇄ RunLiveSession ⇄ LiveSessionPort ⇄ ToolRunner
   Full protocol in the spec.
 - Transcripts are saved under the same `conversation_id`, so chat can continue
   a spoken conversation. A live session starts cold (no stored history loaded).
+- The owner's `data/persona.md` (`BYTE_PERSONA_PATH`, 600 characters, read again when it changes)
+  sets the tone only; it sits between the identity and the rules of the prompt, chat and live, not
+  Lynus. Fixed replies vary through `domain/phrases.py`; never vary confirmations, warnings,
+  errors or lines that carry data.
 
 ## Integrations
 
@@ -150,6 +154,7 @@ live:  WS /live ⇄ RunLiveSession ⇄ LiveSessionPort ⇄ ToolRunner
 | Spotify | Web API with a refresh token (Premium) | Playback on a Connect device; `scripts/spotify_login.py` gets the token. |
 | Google Calendar | OAuth 2.0 refresh token, REST over aiohttp | Google is the system of record, not our DB. `scripts/google_login.py` gets the token. |
 | Piper | Local TTS (`piper-tts`, CPU, pt-BR voice in `models/`) behind `SpeechPort` | Speaks reminders. No network, no tokens. |
+| Gemini TTS (off by default) | Interactions API behind `SpeechPort` (`BYTE_GEMINI_TTS_MODEL`, voice `BYTE_GEMINI_VOICE`) | Reminders in the live voice. The reminder's text goes to Google (`store=False`). `scripts/voice_samples.py` writes samples. |
 | FinFlow | MCP (streamable HTTP, bearer `BYTE_FINFLOW_MCP_TOKEN`), `docker-compose.finflow.yml` | The owner's finance app on the same server holds the money truth. |
 | Open-Meteo | HTTPS over aiohttp, no key | Weather and city geocoding. Home city from `BYTE_WEATHER_HOME`. |
 | BrasilAPI | HTTPS over aiohttp, no key | National holidays, fetched once per year and cached in `BYTE_STATE_DIR`; local ones are taught by voice. |
@@ -171,7 +176,9 @@ phone. A cache is never treated as the source of truth.
 Spec 3 (`docs/superpowers/specs/2026-10-21-calendar-reminders-design.md`). Byte speaks
 first, and **firing never calls the model**: the model only creates a reminder through
 `create_reminder`. `ReminderHub` (a 5 s loop in the lifespan) pushes due reminders, with
-Piper speech, over `WS /ws/notifications`; a reminder leaves `ReminderStorePort` (a JSON
+speech (Piper; with `BYTE_SPEECH_PROVIDER=gemini` the live conversation's voice, cached 7 days,
+Piper when it fails or takes over 4 s, and for alarms never the network), over
+`WS /ws/notifications`, each one a single frame under one minute; a reminder leaves `ReminderStorePort` (a JSON
 file) only when the device acks. Nothing connected → it waits and is spoken on reconnect,
 never silently dropped. Calendar events get a warning 10 minutes before, recomputed from
 Google every 5 min and expired at the event's start. An alarm rings on the device until the
@@ -296,6 +303,9 @@ Prefix `/api/v1`. FastAPI. Everything async.
 | `GET /documents`, `GET /documents/{id}/html`, `GET /documents/{id}/pdf`, `DELETE /documents/{id}` | Owner's generated documents (Spec 9); `{"type":"documents"}` pushed on `/ws/panel`. |
 | `GET /cameras`, `GET /cameras/{name}/latest.jpg` | Camera names; the latest snapshot as `image/jpeg` (404 for an unknown camera or no frame yet). Spec 10; `{"type":"camera"}` pushed on `/ws/panel`. |
 | `GET`/`DELETE /cameras/live`, `POST /cameras/{name}/webrtc`, `/move`, `/stop`, `/snapshot` | Spec 11: the one live view, SDP relay to go2rtc (media on port 8555, owner-approved exception to "only Caddy is published"; go2rtc's API never published), PTZ. `{"type":"camera_live"}` pushed on `/ws/panel`. |
+| `GET /status`, `POST /status/attention/clear` | Mood, focus and attention (`lynus`/`claude`/null) for every screen (Spec 15); pushed as `{"type":"status",...}` on `/ws/notifications` (plus `now`, for a device without a clock) and `/ws/panel`. |
+| `POST /speaker/message[?now=true]` | Owner's recording (PCM16 mono 24 kHz, 0.3 to 30 s) played once on the linked device; memory only, dropped after 10 min. |
+| `GET /diary?days=30`, `DELETE /diary/{id}` | The owner's diary, newest first, at most 200. |
 | `GET /lynus`, `POST /lynus/messages`, `POST /lynus/stop` | Panel: Lynus's state and conversation; `{"type":"lynus"}` pushed on `/ws/panel`. 503 without terminal or Gemini key. |
 | `GET`/`POST /presence` | The owner's phone says `home` or `away`, never coordinates; older than 24 h counts as home. Spec 14. |
 | `POST /claude/hooks` | Only the `claude` process Byte runs: Claude Code hooks, per-session bridge token (owner token refused). |
@@ -435,7 +445,7 @@ expense adapters. What is left is replacing those adapters with real ones.
 | Scenes + `home_status`, owner memory, daily briefing, scheduled/recurring actions, Google Tasks lists, FinFlow money, persistent chat, ntfy phone push, local fast path (`docs/jarvis/`) | done (real Google/ntfy not yet checked by hand) |
 | Round 2 (`docs/jarvis/plans/11`–`17`): Notion check-in/edits + evening nudge, Go/running day cards + block alerts, weekly report, panel "Hoje" timeline, Saúde exams, wake/sleep routines + `say`, server status + phone alerts (host timer, no Docker socket) | done (real Notion writes, Saúde in Docker, host timer not yet checked by hand) |
 | Round 3 (plans 18–20): diagnostics (`GET /diagnostics`, tool, fast path, phone alert), only a bad `BYTE_API_TOKEN` stops the boot, panel money/health/today visuals, Android today/money/health/system screens | done (Android UI not yet checked on a phone) |
-| ESP32-S3 body (`firmware/`, ESP-IDF 5.4): tap-to-talk `/live`, reminders/alarms, pixel face | code builds; hardware not yet checked by hand; wake word needs a microWakeWord model |
+| ESP32-S3 body (`firmware/`, ESP-IDF 5.4): tap-to-talk `/live`, reminders/alarms, pixel face with mood, focus minutes and attention, 6 s answer window after a question | code builds, pure logic host-tested; hardware not yet checked by hand; wake word needs a microWakeWord model |
 | Android app + widget over Tailscale (`app/android/`) | done (emulator smoke only; real phone, widget and voice not yet checked by hand) |
 | Documents by Claude Code (Spec 9) | done (worker install and real `claude` run not yet checked by hand) |
 | Camera snapshot (Spec 10, segment `cameras`, ONVIF) | backend done; panel/app view pending (PC) |
@@ -443,6 +453,7 @@ expense adapters. What is left is replacing those adapters with real ones.
 | Muse bridge: Byte delegates tasks to Meta's Muse (Spec 12, `docs/superpowers/specs/2026-12-08-muse-bridge-design.md`) | done (bridge live via Funnel and checked with Muse; Byte side not yet checked by hand) |
 | Voice fixes (Spec 13): local speech VAD, wake peak 0.87, recordings + labelling page + training pack, optional owner filter, firmware clock | server side done, not deployed; real Gemini conversation and board not checked by hand, owner filter not trained on the service, new wake model not trained; panel/app share pending (PC, `docs/handoff-notebook.md`) |
 | Byte speaks first (Spec 14): notice gate (quiet hours, held, missed, muted), presence, questions with an answer window, holidays, study/weather/bill/holiday triggers, habit offers, `anything_to_know`, `shift_today` | server side done, not deployed; no real Notion, FinFlow, ThinQ, phone or microphone tried; the app's geofence and the panel's `holiday` item pending (PC, `docs/handoff-notebook.md`) |
+| Personality (Spec 15): persona file, varied phrases, status (mood, focus, attention), focus mode, diary, optional Gemini voice for reminders, voice message, `find_phone` | server side done, not deployed; no real Gemini TTS, Google Tasks, phone or board tried; panel and app screens pending (PC, `docs/handoff-notebook.md`) |
 
 ## Before you finish
 
