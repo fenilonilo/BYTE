@@ -99,7 +99,7 @@ filter (`segment` omitted or `auto` = all tools; unknown segment = `404`).
 | `finance` | Expenses, income, bills and cards (FinFlow over MCP) | `ExpensesPort` |
 | `weather` | Current weather and forecast for the home city, any city or `"aqui"`; where the owner's phone is (`where_am_i`, reported by the Android app only while open, kept in memory) | `WeatherPort`, `PhoneLocation` |
 | `cameras` | Still JPEG from a named home camera (ONVIF snapshot over HTTP), shown in the panel; the model never sees the image (`camera_snapshot`, `BYTE_CAMERAS`). Live WebRTC view through the go2rtc sidecar (`open_camera_live`, `close_camera_live`, `BYTE_GO2RTC_URL`) and PTZ (`move_camera`, ONVIF) | `CameraPort`, `LiveVideoPort` |
-| `lists` | Shopping and to-do lists by title (Google Tasks, editable from the phone) | `TaskListsPort` |
+| `lists` | Shopping and to-do lists by title (Google Tasks, editable from the phone), and every order the owner waits for (`track_parcel`, `list_parcels`): typed codes and links, store e-mails, the phone's store notices | `TaskListsPort`, `ParcelStorePort`, `ParcelSourcePort`, `ParcelLinkPort` |
 | `health` | The owner's exam results, read-only (Saúde app, `docker-compose.saude.yml`) | `HealthPort` |
 | `projects` | Owner's programming projects: RAG over their `CLAUDE.md`; open/close `claude` in the panel terminal; hand a task to Lynus (`start_lynus`, `lynus_status`); write a document with Claude Code (`create_document`) | `KnowledgeStorePort`, `EmbedderPort`, `DocumentSourcePort`, `ProjectTerminalPort`, `DocumentStorePort` |
 | `muse` | Tasks delegated to Meta's Muse (`delegate_to_muse`, `muse_task_status`); Muse picks them up through the separate `muse-bridge` container and Byte announces the result by voice and phone | `MuseQueuePort` |
@@ -158,6 +158,10 @@ live:  WS /live ⇄ RunLiveSession ⇄ LiveSessionPort ⇄ ToolRunner
 | FinFlow | MCP (streamable HTTP, bearer `BYTE_FINFLOW_MCP_TOKEN`), `docker-compose.finflow.yml` | The owner's finance app on the same server holds the money truth. |
 | Open-Meteo | HTTPS over aiohttp, no key | Weather and city geocoding. Home city from `BYTE_WEATHER_HOME`. |
 | BrasilAPI | HTTPS over aiohttp, no key | National holidays, fetched once per year and cached in `BYTE_STATE_DIR`; local ones are taught by voice. |
+| PacoteVício | HTTPS over aiohttp, free API key (`BYTE_PACOTEVICIO_KEY`) | Follows tracking codes (Spec 16); only the code leaves the house. Budget kept in the state: 30 requests a day, 950 in 30 days. Its credit must show on every screen with parcels. |
+| Public tracking pages | HTTPS over aiohttp, no key; every address checked and pinned (`adapters/web/public_page.py`) | The chat model reads the text with no tools; 3 h per link, 10 links, 20 calls a day. |
+| Gmail (store order e-mails) | REST over aiohttp, a second OAuth login with the calendar's client, scope `gmail.readonly` only (`BYTE_GMAIL_REFRESH_TOKEN`, `scripts/gmail_login.py`) | Amazon, Mercado Livre and Magalu only, sender checked by DKIM; parsed in memory, body dropped, no model. Parsers written without a real message. |
+| Android store notices | The app posts title and text to `POST /parcels/notification` | Same three stores; parsed in memory, never stored or logged, no model. Without an order number only a listed parcel changes. Patterns written without a real notice. |
 | Claude Code (documents) | Host worker `deploy/docs-worker/` (user `byte-docs`) runs `claude -p --model opus` on the owner's subscription, `docker-compose.docs.yml` | `create_document` (Spec 9). Byte drops the job; the worker writes HTML + PDF (Playwright) under `BYTE_DOCS_DIR`; Byte announces (voice + ntfy + panel). Confined: `dontAsk` + scoped `Edit(./**)`, no Read/Bash, `@`→`＠`. |
 | Notion | REST over aiohttp, internal integration token (`BYTE_NOTION_TOKEN`) | Reads, and writes Tasks status/edits/new tasks (Plan 11: check-in by voice or panel). Every `BYTE_NOTION_SYNC_HOURS` the Rotina page and this + next week of Tasks are copied to `rotina-notion.md`, indexed with the routine. No model call. |
 | Meta Muse | Separate `muse-bridge` container (`deploy/muse-bridge/`, `docker-compose.muse.yml`, Spec 12), MCP over Tailscale Funnel on port 10000 only; queue is a SQLite file on the shared `muse-queue` volume | Bridge holds no Byte secret and sits on its own Docker network. Only Byte enqueues. |
@@ -306,6 +310,7 @@ Prefix `/api/v1`. FastAPI. Everything async.
 | `GET /status`, `POST /status/attention/clear` | Mood, focus and attention (`lynus`/`claude`/null) for every screen (Spec 15); pushed as `{"type":"status",...}` on `/ws/notifications` (plus `now`, for a device without a clock) and `/ws/panel`. |
 | `POST /speaker/message[?now=true]` | Owner's recording (PCM16 mono 24 kHz, 0.3 to 30 s) played once on the linked device; memory only, dropped after 10 min. |
 | `GET /diary?days=30`, `DELETE /diary/{id}` | The owner's diary, newest first, at most 200. |
+| `GET`/`POST /parcels`, `DELETE /parcels/{id}`, `POST /parcels/refresh`, `POST /parcels/notification` | The owner's orders (Spec 16); refresh at most once a minute; a store's phone notice is always 204 when well formed, 60 an hour. |
 | `GET /lynus`, `POST /lynus/messages`, `POST /lynus/stop` | Panel: Lynus's state and conversation; `{"type":"lynus"}` pushed on `/ws/panel`. 503 without terminal or Gemini key. |
 | `GET`/`POST /presence` | The owner's phone says `home` or `away`, never coordinates; older than 24 h counts as home. Spec 14. |
 | `POST /claude/hooks` | Only the `claude` process Byte runs: Claude Code hooks, per-session bridge token (owner token refused). |
@@ -454,6 +459,7 @@ expense adapters. What is left is replacing those adapters with real ones.
 | Voice fixes (Spec 13): local speech VAD, wake peak 0.87, recordings + labelling page + training pack, optional owner filter, firmware clock | server side done, not deployed; real Gemini conversation and board not checked by hand, owner filter not trained on the service, new wake model not trained; panel/app share pending (PC, `docs/handoff-notebook.md`) |
 | Byte speaks first (Spec 14): notice gate (quiet hours, held, missed, muted), presence, questions with an answer window, holidays, study/weather/bill/holiday triggers, habit offers, `anything_to_know`, `shift_today` | server side done, not deployed; no real Notion, FinFlow, ThinQ, phone or microphone tried; the app's geofence and the panel's `holiday` item pending (PC, `docs/handoff-notebook.md`) |
 | Personality (Spec 15): persona file, varied phrases, status (mood, focus, attention), focus mode, diary, optional Gemini voice for reminders, voice message, `find_phone` | server side done, not deployed; no real Gemini TTS, Google Tasks, phone or board tried; panel and app screens pending (PC, `docs/handoff-notebook.md`) |
+| Parcels (Spec 16): one list, notices, PacoteVício, public links, store e-mails, phone notices | server side done, not deployed; no real API, page, mailbox or phone tried; store patterns unproven until the owner sends samples; panel and app screens pending (PC, `docs/handoff-notebook.md`) |
 
 ## Before you finish
 
