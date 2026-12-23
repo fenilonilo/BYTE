@@ -71,7 +71,7 @@ offer the subprotocols `["bearer", <token>]`.
 
 ### What Byte says on its own
 
-Code-made notices (briefing, nudge, block alerts, weekly report, action notices, Muse; not
+Code-made notices (briefing, nudge, block alerts, weekly report, action notices, Muse,
 document-ready ones) wait while a `/live` session is open, during `BYTE_QUIET_HOURS`
 (`HH:MM-HH:MM`, off by default) and after "fica quieto hoje" (until 05:00). Those held by a
 conversation or the quiet hours are then spoken as one; those held by "fica quieto" are not
@@ -170,6 +170,9 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 
 Newest first. One line per change that a client can notice.
 
+- **2026-12-23** — Document-ready notices are now held like the other notices Byte raises on its
+  own and no longer appear among the owner's reminders (`GET /reminders`). "Pode falar" inside
+  the quiet hours says until when they go on.
 - **2026-12-23** — Notices Byte raises on its own are now held during a `/live` session, quiet
   hours (`BYTE_QUIET_HOURS`) and "fica quieto hoje"; several held ones arrive as one
   `/ws/notifications` reminder with an id starting `held-`. Tool `quiet`, fast path "fica quieto

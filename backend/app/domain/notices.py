@@ -14,6 +14,7 @@ from app.domain.reminders import (
     AUTO_PREFIX,
     BLOCK_PREFIX,
     BRIEFING_PREFIX,
+    DOCUMENT_PREFIX,
     HELD_PREFIX,
     MUSE_PREFIX,
     NUDGE_PREFIX,
@@ -32,6 +33,7 @@ _SCHEDULED = (
     WEEK_PREFIX,
     ACTION_PREFIX,
     MUSE_PREFIX,
+    DOCUMENT_PREFIX,
     HELD_PREFIX,
 )
 

@@ -18,6 +18,7 @@ BLOCK_PREFIX = "block-"
 SAY_PREFIX = "say-"
 WEEK_PREFIX = "week-"
 MUSE_PREFIX = "muse-"
+DOCUMENT_PREFIX = "doc-"
 AUTO_PREFIX = "auto-"  # Byte's own initiative
 HELD_PREFIX = "held-"  # several held notices said as one
 
@@ -59,6 +60,7 @@ class Reminder:
                 SAY_PREFIX,
                 WEEK_PREFIX,
                 MUSE_PREFIX,
+                DOCUMENT_PREFIX,
                 AUTO_PREFIX,
                 HELD_PREFIX,
             )

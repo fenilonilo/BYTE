@@ -35,7 +35,7 @@ def note(rid: str, kind: ReminderKind = ReminderKind.REMINDER, **extra: object) 
         ("3fa9c1", NoticeClass.OWNER),
         ("cal-x-1", NoticeClass.OWNER),
         ("say-1", NoticeClass.OWNER),
-        ("doc-1", NoticeClass.OWNER),
+        ("doc-1", NoticeClass.SCHEDULED),
         ("brief-2026-12-22", NoticeClass.SCHEDULED),
         ("nudge-2026-12-22", NoticeClass.SCHEDULED),
         ("block-go-2026-12-22", NoticeClass.SCHEDULED),
@@ -56,7 +56,7 @@ def test_an_alarm_is_always_the_owners() -> None:
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("rid", ["auto-bill-1", "held-1"])
+@pytest.mark.parametrize("rid", ["auto-bill-1", "held-1", "doc-1"])
 def test_code_made_notices_are_not_in_the_owners_list(rid: str) -> None:
     assert not note(rid).is_owned
 

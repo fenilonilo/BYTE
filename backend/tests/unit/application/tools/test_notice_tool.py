@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 
 import pytest
 
@@ -14,14 +14,14 @@ NOW = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
 
 
 class World:
-    def __init__(self) -> None:
+    def __init__(self, window: tuple[time, time] | None = None) -> None:
         self.now = NOW
 
         async def away() -> bool:
             return False
 
         self.desk = NoticeDesk(
-            InMemoryState(), lambda: self.now, None, talking=lambda: False, away=away
+            InMemoryState(), lambda: self.now, window, talking=lambda: False, away=away
         )
         self.tool = Quiet(self.desk)
 
@@ -51,6 +51,20 @@ async def test_normal_mentions_what_was_held_only_when_there_is_something() -> N
         "pergunte se tem algo que você deva saber."
     )
     assert not (await w.desk.context()).quiet
+
+
+@pytest.mark.unit
+async def test_normal_inside_the_quiet_hours_says_until_when() -> None:
+    w = World((time(11), time(13, 30)))
+    reply = "O dia quieto acabou, mas o horário de silêncio segue até às 13 e 30."
+    assert await w.say("normal") == reply
+    await w.say("quieto")
+    await w.desk.hold("brief-1")
+    assert await w.say("normal") == (
+        f"{reply} Segurei alguns avisos: pergunte se tem algo que você deva saber."
+    )
+    w.now = NOW + timedelta(hours=2)
+    assert await w.say("normal") == "Pode deixar, voltei a falar."
 
 
 @pytest.mark.unit

@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from app.application.tool import Tool
 from app.application.tools.args import opt_enum
 from app.domain.exceptions import ToolArgumentError
+from app.domain.reminders import spoken_time
 from app.domain.tools import ToolSpec
 
 if TYPE_CHECKING:
@@ -48,7 +49,13 @@ class Quiet(Tool):
         if mode is QuietMode.NORMAL:
             waiting = await self._desk.quiet_today(False)
             hint = " Segurei alguns avisos: pergunte se tem algo que você deva saber."
-            return "Pode deixar, voltei a falar." + (hint if waiting else "")
+            end = self._desk.quiet_hours_end()
+            reply = (
+                "Pode deixar, voltei a falar."
+                if end is None
+                else f"O dia quieto acabou, mas o horário de silêncio segue até {spoken_time(end)}."
+            )
+            return reply + (hint if waiting else "")
         kind = await self._desk.last_kind()
         if kind is None:
             return "Ainda não puxei nenhum assunto por conta própria."

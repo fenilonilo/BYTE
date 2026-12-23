@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from app.domain.documents import DocumentStatus
 from app.domain.exceptions import DocumentError
-from app.domain.reminders import Reminder, ReminderKind
+from app.domain.reminders import DOCUMENT_PREFIX, Reminder, ReminderKind
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -87,7 +87,7 @@ class DocumentHub:
         if doc.id not in self._put:
             await self._reminders.put(
                 Reminder(
-                    f"doc-{doc.id}",
+                    f"{DOCUMENT_PREFIX}{doc.id}",
                     text,
                     now,
                     ReminderKind.REMINDER,
