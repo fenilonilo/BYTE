@@ -103,7 +103,7 @@ class RunLiveSession:
         try:
             # sessions last minutes, so the time at the start is close enough
             known = await stored_memory_line(self._memory, self._memory_chars)
-            asked = await stored_question_line(self._questions)
+            asked = await stored_question_line(self._questions, self._log)
             parts = (LIVE_INSTRUCTIONS, now_line(self._clock()), known, self._projects_line, asked)
             instructions = " ".join(p for p in parts if p)
             session = await self._live.open(instructions, self._runner.specs(segment, panel=panel))

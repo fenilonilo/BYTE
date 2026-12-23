@@ -168,7 +168,7 @@ class ProcessChatMessage:
         action = self._pending.peek(conversation_id)
         if action is None:
             # never beside an action to confirm: one "sim" must not mean two things
-            asked = await stored_question_line(self._questions)
+            asked = await stored_question_line(self._questions, self._log)
             return f"{base} {asked}" if asked else base
         if not action.armed:
             return base

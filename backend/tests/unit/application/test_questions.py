@@ -13,6 +13,7 @@ from app.application.questions import NO_QUESTION, Question, Questions
 from app.application.tools.questions import AnswerQuestion
 from app.domain.exceptions import StateError, ToolArgumentError
 from tests.fakes.live import LiveWorld, eventually
+from tests.fakes.logger import RecordingLogger
 from tests.fakes.world import TOKEN, World as ChatWorld, text_turn
 
 if TYPE_CHECKING:
@@ -182,10 +183,10 @@ async def test_the_tool_applies_the_answer(w: World) -> None:
 
 @pytest.mark.unit
 async def test_the_prompt_line_names_the_question_and_its_options(w: World) -> None:
-    assert await stored_question_line(None) == ""
-    assert await stored_question_line(w.questions) == ""
+    assert await stored_question_line(None, RecordingLogger()) == ""
+    assert await stored_question_line(w.questions, RecordingLogger()) == ""
     await w.deliver(STUDY)
-    assert await stored_question_line(w.questions) == (
+    assert await stored_question_line(w.questions, RecordingLogger()) == (
         'Você perguntou ao dono: "Terminou o bloco de estudo?". Se a fala dele responder a isso, '
         "chame answer_question com uma destas: sim, não."
     )
@@ -197,7 +198,11 @@ async def test_a_broken_state_costs_only_the_line(tmp_path: Path) -> None:
         async def read(self, key: str) -> dict[str, object]:
             raise StateError("disk")
 
-    assert await stored_question_line(Questions(Broken(tmp_path), lambda: NOW)) == ""
+    log = RecordingLogger()
+    assert await stored_question_line(Questions(Broken(tmp_path), lambda: NOW), log) == ""
+    (tmp_path / "questions.json").write_text('{"items": []}', encoding="utf-8")
+    assert await stored_question_line(Questions(JsonState(tmp_path), lambda: NOW), log) == ""
+    assert log.names() == ["questions.read_failed"] * 2
 
 
 @pytest.mark.unit

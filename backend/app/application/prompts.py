@@ -11,6 +11,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from app.application.questions import Question, Questions
+    from app.ports.logger import LoggerPort
     from app.ports.memory import MemoryStorePort
 
 SYSTEM_PROMPT = (
@@ -89,13 +90,14 @@ def question_line(question: Question) -> str:
     )
 
 
-async def stored_question_line(questions: Questions | None) -> str:
+async def stored_question_line(questions: Questions | None, log: LoggerPort) -> str:
     """Like the memory line: an unreadable question must not stop a conversation."""
     if questions is None:
         return ""
     try:
         question = await asyncio.wait_for(questions.pending(), QUESTION_TIMEOUT)
-    except (DomainError, TimeoutError, KeyError, TypeError, ValueError):
+    except Exception as exc:  # any shape the file may have
+        log.error("questions.read_failed", error=type(exc).__name__)
         return ""
     return "" if question is None else question_line(question)
 
