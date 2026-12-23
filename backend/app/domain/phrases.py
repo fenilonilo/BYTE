@@ -70,7 +70,7 @@ PHRASES: Mapping[str, tuple[str, ...]] = {
         "Nada fora do normal.",
         "Nada de novo por aqui.",
         "Sem novidades por agora.",
-        "Nenhum aviso por agora.",
+        "Nada fora do comum.",
     ),
     "focus_done": (
         "Foco encerrado.",

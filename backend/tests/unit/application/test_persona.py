@@ -9,7 +9,6 @@ import pytest
 from app.application import persona
 from app.application.persona import persona_line
 from app.application.prompts import SYSTEM_PROMPT, base_prompt, now_line
-from app.application.use_cases.run_live_session import LIVE_INSTRUCTIONS
 from tests.fakes.clock import wall
 from tests.fakes.live import LiveWorld
 from tests.fakes.logger import RecordingLogger
@@ -19,6 +18,7 @@ from tests.fakes.world import World, text_turn
 TODAY = "eff3c8eb741433feb36526d8935805cad6d0d0c2b129b0af2eaf317c218ed9d9"
 TODAY_LIVE = "83c02b5cb78a9097f0810b44701c166170a2c3d4e4bdd5b32139d6c5a6d20abd"
 OPEN, CLOSE = "<gosto_do_dono>", "</gosto_do_dono>"
+pytestmark = pytest.mark.unit
 
 
 def _sha(text: str) -> str:
@@ -34,7 +34,6 @@ def _file(tmp_path: Path, content: str | bytes) -> Path:
 def test_without_a_persona_the_prompt_is_the_one_of_before() -> None:
     assert _sha(SYSTEM_PROMPT) == TODAY
     assert _sha(base_prompt("")) == TODAY
-    assert _sha(LIVE_INSTRUCTIONS) == TODAY_LIVE
 
 
 def test_the_persona_sits_between_identity_and_rules() -> None:
@@ -114,11 +113,19 @@ async def test_chat_without_a_file_sends_the_prompt_of_before(tmp_path: Path) ->
 
 
 async def test_live_gets_the_persona_before_the_rules(tmp_path: Path) -> None:
-    world = LiveWorld(persona_path=_file(tmp_path, "Humor seco."))
+    said = await _instructions(LiveWorld(persona_path=_file(tmp_path, "Humor seco.")))
+    assert said.startswith(base_prompt("Humor seco."))
+    assert "Você está numa conversa por voz" in said
+
+
+async def _instructions(world: LiveWorld) -> str:
     world.transport.disconnect()
     async with asyncio.timeout(2):
         await world.start()
     assert world.adapter.opened_with is not None
-    instructions = world.adapter.opened_with[0]
-    assert instructions.startswith(base_prompt("Humor seco."))
-    assert "Você está numa conversa por voz" in instructions
+    return world.adapter.opened_with[0]
+
+
+async def test_live_without_a_file_sends_the_instructions_of_before(tmp_path: Path) -> None:
+    said = await _instructions(LiveWorld(persona_path=tmp_path / "nada.md"))
+    assert _sha(said.removesuffix(f" {now_line(wall())}")) == TODAY_LIVE

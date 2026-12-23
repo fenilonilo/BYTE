@@ -9,7 +9,6 @@ from uuid import uuid4
 
 from app.application.persona import persona_line
 from app.application.prompts import (
-    SYSTEM_PROMPT,
     base_prompt,
     now_line,
     projects_line,
@@ -50,7 +49,6 @@ if TYPE_CHECKING:
 AUDIO_FORMAT: Mapping[str, object] = {"format": "pcm16", "rate": 24000, "channels": 1}
 AUDIO_BYTES_PER_SECOND = 24000 * 2
 _BY_VOICE = "Você está numa conversa por voz: seja breve."
-LIVE_INSTRUCTIONS = f"{SYSTEM_PROMPT} {_BY_VOICE}"
 
 
 @dataclass(frozen=True, slots=True)

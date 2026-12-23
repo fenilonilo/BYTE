@@ -561,6 +561,7 @@ async def test_a_failing_question_store_stops_nothing(w: World) -> None:
     assert "notices.desk_failed" in w.log.names()
 
 
+@pytest.mark.unit
 async def test_the_opening_of_held_notices_varies(w: World) -> None:
     w.phrases = Phrases(lambda n: n - 1)
     w.boot()

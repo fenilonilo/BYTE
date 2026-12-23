@@ -6,6 +6,8 @@ import pytest
 from app.domain.fast_path import match
 from app.domain.phrases import PHRASES, Phrases
 
+pytestmark = pytest.mark.unit
+
 # the first phrase is what Byte said before it had variants, plus what each one must report
 EXPECTED = {
     "light_on": ("Pronto, luz acesa.", r"aces|acendi"),
