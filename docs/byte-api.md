@@ -94,7 +94,8 @@ inside a `held-` notice.
 
 National holidays come from BrasilAPI (fetched once per year and cached; no key) and local ones
 are taught by voice or chat (tool `holidays`: list, teach a date once or every year, forget a
-taught one). On a holiday the Go and running block alerts and their scenes do not run. The
+taught one). On a holiday the Go and running block alerts and their scenes do not run, and
+`GET /today` lists no `alert` items for them. The
 briefing says "Hoje é feriado: X." or, up to 7 days ahead, "Próximo feriado: X, ...", and
 `GET /today` carries an item of kind `holiday`. `GET /diagnostics` has item `holidays`
 (`degraded` while this year's national holidays are unknown).
@@ -191,6 +192,8 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 
 Newest first. One line per change that a client can notice.
 
+- **2026-12-23** — `GET /today` no longer lists the Go and running blocks (`alert` items) on a
+  holiday.
 - **2026-12-23** — Holidays: new tool `holidays`, `GET /today` items of kind `holiday` (no time,
   first in the list), the briefing names today's or the next one, block alerts stay silent on a
   holiday, `GET /diagnostics` gains item `holidays`.

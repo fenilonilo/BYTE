@@ -78,7 +78,7 @@ class TodayTimeline:
             *(asyncio.wait_for(c, SOURCE_TIMEOUT) for c in sources.values()),
             return_exceptions=True,
         )
-        items = self._block_alerts(day)
+        items: list[TodayItem] = []
         unavailable: list[str] = []
         for name, result in zip(sources, results, strict=True):
             if isinstance(result, BaseException):
@@ -88,6 +88,9 @@ class TodayTimeline:
                 unavailable.append(name)
             else:
                 items.extend(result)
+        # their alerts stay silent on a holiday; an unknown day keeps them
+        if not any(i.kind == "holiday" for i in items):
+            items = self._block_alerts(day) + items
         return Today(day, sort_items(items), unavailable)
 
     async def _holiday(self, day: date, holidays: HolidayCalendar) -> list[TodayItem]:

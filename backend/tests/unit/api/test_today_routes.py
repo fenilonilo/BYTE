@@ -226,3 +226,30 @@ async def test_a_holiday_comes_first_and_has_no_time(tmp_path: Path) -> None:
         "id": None,
     }
     assert "bill" in [i["kind"] for i in items]
+
+
+class BrokenHolidays(HolidayCalendar):
+    async def on(self, day: date) -> None:
+        raise RuntimeError("down")
+
+
+@pytest.mark.parametrize(("source_down", "blocks"), [(False, []), (True, ["Bloco de Go"])])
+async def test_no_block_on_a_holiday_unless_the_source_fails(
+    tmp_path: Path, source_down: bool, blocks: list[str]
+) -> None:
+    env = Env(tmp_path)
+    kind = BrokenHolidays if source_down else HolidayCalendar
+    calendar = kind(InMemoryHolidays(), InMemoryState(), clock, env.log)
+    await calendar.teach(DAY, "Padroeira", yearly=False)
+    timeline = TodayTimeline(
+        env.calendar,
+        env.reminders,
+        env.actions,
+        env.expenses,
+        clock=clock,
+        log=env.log,
+        alerts=(BlockAlert("go", time(18, 55), frozenset({1})),),
+        holidays=calendar,
+    )
+    items = (await timeline.read()).items
+    assert [i.title for i in items if i.kind == "alert"] == blocks
