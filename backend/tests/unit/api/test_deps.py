@@ -14,7 +14,11 @@ from app.adapters.memory.in_memory_expenses import InMemoryExpenses
 from app.adapters.memory.in_memory_knowledge import InMemoryKnowledge
 from app.adapters.memory.in_memory_light import InMemoryLight
 from app.adapters.memory.in_memory_music import InMemoryMusic
-from app.adapters.memory.unavailable import UnavailableChatModel, UnavailableLive
+from app.adapters.memory.unavailable import (
+    UnavailableChatModel,
+    UnavailableLive,
+    UnavailableWeather,
+)
 from app.adapters.openai.live_session import OpenAILiveSessionAdapter
 from app.adapters.spotify.spotify_music import SpotifyMusic
 from app.adapters.thinq.thinq_climate import ThinQClimate
@@ -112,7 +116,10 @@ def test_a_missing_mcp_extra_falls_back_to_memory_instead_of_failing(
 
 
 @pytest.mark.unit
-async def test_the_briefing_names_bills_due_in_the_next_three_days() -> None:
+async def test_the_briefing_names_bills_due_in_the_next_three_days(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(deps, "get_weather", UnavailableWeather)
     today = deps.get_wall_clock()().date()
     ledger = deps.get_expenses()
     assert isinstance(ledger, InMemoryExpenses)
