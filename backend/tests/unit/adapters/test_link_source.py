@@ -80,7 +80,8 @@ class Kit:
 
 def parcel(url: str = URL, id_: str = "a1", status: S = S.DESCONHECIDO, **extra: object) -> Parcel:
     extra.setdefault("sources", frozenset({"manual", "link"}))
-    return Parcel(id_, updated=NOW, url=url, status=status, **extra)  # type: ignore[arg-type]
+    extra.setdefault("updated", NOW + 30 * DAY)  # holds every reading already
+    return Parcel(id_, url=url, status=status, **extra)  # type: ignore[arg-type]
 
 
 @pytest.fixture
@@ -169,6 +170,14 @@ async def test_a_link_added_again_gets_what_was_last_read(kit: Kit) -> None:
     await kit.fetch()
     again = parcel(sources=frozenset({"manual"}))
     assert await kit.fetch(again, at=NOW + HOUR) == [Sighting("link", S.EM_TRANSITO, NOW, url=URL)]
+
+
+async def test_news_the_list_never_got_is_given_again(kit: Kit) -> None:
+    """A restart or a failed write between reading and recording must not lose it."""
+    first = await kit.fetch(parcel(updated=NOW - HOUR))
+    assert await kit.fetch(parcel(updated=NOW - HOUR), at=NOW + HOUR) == first
+    assert await kit.fetch(parcel(updated=NOW), at=NOW + 2 * HOUR) == []
+    assert len(kit.model.asked) == 1
 
 
 async def test_delivered_and_code_parcels_are_not_read(kit: Kit) -> None:

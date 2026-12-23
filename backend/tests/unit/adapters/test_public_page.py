@@ -174,6 +174,7 @@ async def test_the_environment_proxy_is_not_used(
         "https://localhost/",
         "https://LOCALHOST/",
         "https://localhost./",
+        "https://rastreio.example./p/1",
         "https://db/",
         "https://rastreio.example\\@127.0.0.1/",
         "https://rastreio.exa\tmple/",
@@ -286,12 +287,13 @@ async def test_every_redirect_is_checked(site: Web, location: str, status: int) 
 async def test_a_location_without_scheme_or_host_stays_on_the_checked_host(
     site: Web, location: str
 ) -> None:
-    site.page("/a")
-    first = "https://rastreio.example/a"
-    if location != "?x=1":
-        site.redirect("/a", location)
-    await site.get(first)
-    assert set(site.dialed) == {PUBLIC}
+    target = site.pages["/p/1"]
+    moved = web.Response(status=302, headers={"Location": location})
+    hops = iter([moved])
+    path = "/p/1" if location == "?x=1" else "/a"
+    site.pages[path] = lambda: next(hops, None) or target()
+    await site.get(f"https://rastreio.example{path}")
+    assert site.dialed == [PUBLIC, PUBLIC]
 
 
 async def test_follows_three_redirects_and_no_more(site: Web) -> None:
@@ -328,8 +330,9 @@ async def test_a_password_field_is_a_login_page(site: Web) -> None:
 @pytest.mark.parametrize("status", [401, 403, 404, 500, 204])
 async def test_an_error_status(site: Web, status: int) -> None:
     site.page("/p/1", status=status)
-    with pytest.raises(ParcelSourceError):
+    with pytest.raises(ParcelSourceError) as caught:
         await site.get()
+    assert isinstance(caught.value, ParcelLoginError) == (status == 401)
 
 
 @pytest.mark.parametrize("kind", ["image/png", "application/pdf", "application/octet-stream"])

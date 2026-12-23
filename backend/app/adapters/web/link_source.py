@@ -160,13 +160,14 @@ class LinkSource(ParcelLinkPort):
             if parcel.url and parcel.status is not ParcelStatus.ENTREGUE:
                 watched.setdefault(parcel.url, parcel)
         chosen = list(watched.values())[:MAX_LINKS]
-        # added again after being deleted: it gets what was last read, dated as it was
+        # the last answer the parcel does not hold (deleted and added again, or never recorded),
+        # dated as it was read
         found = [
             _sighting(p.url, link)
             for p in chosen
             if (link := ledger.links.get(_key(p.url)))
             and link.status
-            and self.name not in p.sources
+            and (self.name not in p.sources or datetime.fromisoformat(link.at) > p.updated)
         ]
         due = sorted(
             (p for p in chosen if ledger.links.get(_key(p.url), _Link()).due(now)),

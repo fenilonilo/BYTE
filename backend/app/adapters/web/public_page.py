@@ -172,7 +172,7 @@ def _charset(name: str | None) -> str:
 
 
 async def _page(res: aiohttp.ClientResponse) -> str:
-    if res.status in (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN):
+    if res.status == HTTPStatus.UNAUTHORIZED:  # 403 is often a bot wall, not a login
         raise ParcelLoginError("page asks to sign in")
     if res.status != HTTPStatus.OK or res.content_type not in TYPES:
         raise ParcelSourceError(f"page answered {res.status} or not text")

@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import TYPE_CHECKING
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from pydantic import SecretStr
 
 from app.adapters.memory.unavailable import UnavailableHolidays, UnavailableWeather
 from app.api import deps
+from app.domain.model import ModelMessage
 from app.domain.parcels import ParcelStatus as S, Sighting
 from tests.fakes.world import TOKEN
 
@@ -70,9 +72,20 @@ async def test_with_a_model_links_are_read(monkeypatch: pytest.MonkeyPatch) -> N
     assert (row.status, row.reason) == ("ok", "todos os links são lidos")
 
 
-def test_the_page_reader_has_no_web_search(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_the_page_reader_has_no_web_search(monkeypatch: pytest.MonkeyPatch) -> None:
+    sent: list[Any] = []
+
+    async def generate(**request: Any) -> object:
+        sent.append(request["config"])
+        return SimpleNamespace(candidates=[SimpleNamespace(content=None)])
+
+    client = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(generate_content=generate)))
+    monkeypatch.setattr(deps, "get_gemini", lambda: client)
     monkeypatch.setattr(deps.get_settings(), "chat_provider", "gemini")
     monkeypatch.setattr(deps.get_settings(), "gemini_api_key", SecretStr("g-test"))
     source = deps.get_link_source()
     assert source is not None
-    assert source.model is not deps.get_chat_model()
+    await source.model.complete([ModelMessage("user", "pagina")], ())
+    (config,) = sent
+    assert not config.tools
+    assert config.tool_config is None
