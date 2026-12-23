@@ -68,7 +68,7 @@ pergunta nova substitui a anterior.
 - **O Byte puxa assunto** (código puro, sem modelo; no máximo 3 por dia). "Menos disso" logo
   depois cala aquele assunto por 30 dias; integração não configurada não avisa nada.
   - *Estudo:* 5 a 30 min depois do fim de uma task de estudo ou Go do Notion (com horário e
-    duração) ainda Planejada, pergunta "Terminou: ...?". "Sim" marca Feita, "só o mínimo" marca
+    duração) ainda Planejada, pergunta "Terminou: ...?" (não em feriado). "Sim" marca Feita, "só o mínimo" marca
     Mínima, "não" deixa como está.
   - *Tempo da corrida:* até uma hora antes do aviso do bloco, só se a chance de chuva for de 50%
     ou mais, ou o índice UV de 8 ou mais. Precisa de `corrida@...` em `BYTE_BLOCK_ALERTS`.

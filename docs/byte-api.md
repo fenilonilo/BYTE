@@ -96,7 +96,7 @@ kind for 30 days. One whose integration is not configured never happens.
 
 | Kind | When | What |
 |---|---|---|
-| `estudo` | a Notion study or Go task (with start and duration) ended 5 to 30 min ago and is still Planejada | asks "Terminou: ...?" (`sim`, `minima`, `nao`) |
+| `estudo` | a Notion study or Go task (with start and duration) ended 5 to 30 min ago and is still Planejada, unless the task's day is a holiday | asks "Terminou: ...?" (`sim`, `minima`, `nao`) |
 | `tempo` | from 60 min before the running block alert until the run, on a run day that is no holiday | only for rain >= 50% or UV >= 8 |
 | `conta` | 18:00 to 21:00, a bill due today and unpaid | names up to three |
 | `feriado` | 20:00 to 21:30 before a weekday holiday, with a "dias úteis" action due | asks to skip them (`sim`, `nao`) |
@@ -207,6 +207,7 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 
 Newest first. One line per change that a client can notice.
 
+- **2026-12-23** — No "Terminou: ...?" question for a study task whose day is a holiday.
 - **2026-12-23** — Byte speaks first: `auto-` reminders on `/ws/notifications` for an ended study
   block, rain or sun before a run, a bill due today and the eve of a holiday; leaving with the air
   on sends a phone notification, arriving runs the scene "chegada".

@@ -1167,7 +1167,7 @@ def get_triggers() -> tuple[Trigger, ...]:
     questions.register(eve.kind, eve.answer)
     triggers: list[Trigger] = [eve]
     if (notion := get_notion()) is not None:
-        study = BlockDone(notion, notion, questions)
+        study = BlockDone(notion, notion, questions, holidays)
         questions.register(study.kind, study.answer)
         triggers.append(study)
     run = next((a for a in get_block_alerts() if a.front == "corrida"), None)

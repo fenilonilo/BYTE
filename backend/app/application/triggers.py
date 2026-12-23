@@ -90,11 +90,16 @@ class BlockDone(Trigger):
     kind = "estudo"
 
     def __init__(
-        self, source: RoutineSourcePort, writer: RoutineWriterPort, questions: Questions
+        self,
+        source: RoutineSourcePort,
+        writer: RoutineWriterPort,
+        questions: Questions,
+        holidays: HolidayCalendar,
     ) -> None:
         self._source = source
         self._writer = writer
         self._questions = questions
+        self._holidays = holidays
         self._tasks: tuple[RoutineTask, ...] = ()
         self._read_at: datetime | None = None
         self._asking: dict[str, object] = {}
@@ -110,6 +115,8 @@ class BlockDone(Trigger):
         if not ended:
             return None
         task = max(ended, key=lambda pair: pair[0])[1]
+        if await self._holidays.on(task.day):
+            return None
         self._asking = {"task": task.id, "day": task.day.isoformat()}
         text = f"Terminou: {task.title.rstrip(' .?!')}?"
         occasion = f"{task.day.isoformat()}-{task.id}"

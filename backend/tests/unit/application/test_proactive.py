@@ -15,6 +15,7 @@ from app.adapters.memory.in_memory_routine import InMemoryRoutine
 from app.adapters.memory.in_memory_scenes import InMemoryScenes
 from app.adapters.memory.in_memory_state import InMemoryState
 from app.adapters.memory.in_memory_weather import GOIANIA, InMemoryWeather
+from app.adapters.memory.unavailable import UnavailableHolidays
 from app.application.holiday_calendar import HolidayCalendar
 from app.application.notice_desk import NoticeDesk
 from app.application.proactive import Trigger, run_proactive
@@ -187,8 +188,10 @@ class CountingRoutine(InMemoryRoutine):
         return await super().tasks(start, end)
 
 
-def block_done(rig: Rig, routine: InMemoryRoutine) -> BlockDone:
-    trigger = BlockDone(routine, routine, rig.questions)
+def block_done(
+    rig: Rig, routine: InMemoryRoutine, holidays: HolidayCalendar | None = None
+) -> BlockDone:
+    trigger = BlockDone(routine, routine, rig.questions, holidays or calendar_for(rig))
     rig.questions.register("estudo", trigger.answer)
     return trigger
 
@@ -205,6 +208,22 @@ async def test_study_block_asks_five_minutes_after_its_end() -> None:
     assert reminder.text == "Terminou: Go, dia 12?"
     assert reminder.ask
     assert reminder.expires_at == rig.now + timedelta(hours=2)
+
+
+async def test_study_block_is_silent_on_the_holiday_of_the_task() -> None:
+    rig = Rig(at(TUESDAY, 0, 10))
+    holidays = calendar_for(rig)
+    await holidays.teach(MONDAY, "Padroeira", yearly=False)
+    late = task(day=MONDAY, start="23:00")  # ended at 00:00, on a day that is no holiday
+    await rig.tick(block_done(rig, study(late), holidays))
+    assert rig.said == []
+
+
+async def test_study_block_asks_when_the_holiday_source_is_down() -> None:
+    rig = Rig(at(TUESDAY, 20, 9))
+    holidays = HolidayCalendar(UnavailableHolidays(), rig.state, rig.clock, rig.log)
+    await rig.tick(block_done(rig, study(task()), holidays))
+    assert len(rig.said) == 1
 
 
 @pytest.mark.parametrize(
