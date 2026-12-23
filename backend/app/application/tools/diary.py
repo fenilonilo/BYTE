@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 from typing import TYPE_CHECKING, cast
 
@@ -25,6 +26,7 @@ if TYPE_CHECKING:
     from app.application.questions import Questions
     from app.ports.diary import DiaryPort
     from app.ports.lists import TaskListsPort
+    from app.ports.logger import LoggerPort
 
 _KIND = "diary"
 _TODO = "tarefas"  # also matches Google's "Minhas tarefas"
@@ -81,6 +83,7 @@ class WriteDiary(Tool):
         self,
         diary: DiaryPort,
         clock: Callable[[], datetime],
+        log: LoggerPort,
         *,
         questions: Questions | None = None,
         lists: TaskListsPort | None = None,
@@ -88,6 +91,7 @@ class WriteDiary(Tool):
         """Without `questions` and `lists` the tasks heard are not offered."""
         self._diary = diary
         self._clock = clock
+        self._log = log
         self._questions = questions
         self._lists = lists
         if questions is not None and lists is not None:
@@ -109,7 +113,8 @@ class WriteDiary(Tool):
         question = _question(digest, tasks)
         try:
             await self._questions.ask_now(_KIND, question, {"tasks": tasks})
-        except Exception:  # the entry is kept: an error would make the model write it again
+        except Exception as exc:  # the entry is kept: an error would make the model write it again
+            self._log.warning("diary.question_failed", error=type(exc).__name__)
             return f"{_SAVED} Não consegui anotar a pergunta das tarefas."
         return f"{_SAVED} {question.text}"
 
@@ -120,20 +125,25 @@ class WriteDiary(Tool):
         try:
             title = await resolve_list(self._lists, _TODO)
             known = [i.title for i in await self._lists.items(title)]
-        except Exception:
+        except Exception as exc:
+            self._log.warning("diary.list_failed", error=type(exc).__name__)
             return "Não consegui abrir a lista de tarefas; nada foi colocado."
-        added, skipped, failed = 0, 0, list[str]()
-        for task in cast("list[str]", data["tasks"]):
-            if any(same(task, t) for t in known):
-                skipped += 1
-                continue
-            try:
-                await self._lists.add(title, task)
-            except Exception:
-                failed.append(task)
-                continue
-            known.append(task)
-            added += 1
+        tasks = cast("list[str]", data["tasks"])
+        new = list[str]()
+        for task in tasks:
+            if not any(same(task, t) for t in (*known, *new)):
+                new.append(task)
+        # at once: one by one, ten of them would outlive the tool timeout and report nothing
+        results = await asyncio.gather(
+            *(self._lists.add(title, t) for t in new), return_exceptions=True
+        )
+        errors = [r for r in results if isinstance(r, BaseException)]
+        failed = [t for t, r in zip(new, results, strict=True) if isinstance(r, BaseException)]
+        if errors:
+            self._log.warning(
+                "diary.tasks_failed", error=type(errors[0]).__name__, count=len(errors)
+            )
+        added, skipped = len(new) - len(failed), len(tasks) - len(new)
         parts = [f"Coloquei {_count(added)} na lista."]
         if skipped:
             parts.append(f"{skipped} já estava{'' if skipped == 1 else 'm'}.")

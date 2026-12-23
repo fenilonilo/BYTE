@@ -1215,6 +1215,7 @@ def get_tools() -> Registry[Tool]:
         diary=(
             get_diary(),
             get_wall_clock(),
+            get_logger(),
             # the in-memory stand-in forgets on restart: a task must not be left there
             None if isinstance(lists := get_lists(), InMemoryLists) else lists,
         ),

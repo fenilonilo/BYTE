@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
@@ -11,6 +12,7 @@ from app.adapters.memory.in_memory_state import InMemoryState
 from app.application.questions import NO_QUESTION, Question, Questions
 from app.application.tools.diary import WriteDiary
 from app.domain.exceptions import DiaryError, ListError, StateError, ToolArgumentError
+from tests.fakes.logger import RecordingLogger
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -28,12 +30,14 @@ class World:
     def __init__(
         self, lists: InMemoryLists | None = None, *, configured: bool = True, state: object = None
     ) -> None:
+        self.log = RecordingLogger()
         self.diary = InMemoryDiary()
         self.lists = lists or InMemoryLists(("compras", "Minhas tarefas"))
         self.questions = Questions(state or InMemoryState(), lambda: NOW)  # pyright: ignore[reportArgumentType]
         self.tool = WriteDiary(
             self.diary,
             lambda: NOW,
+            self.log,
             questions=self.questions,
             lists=self.lists if configured else None,
         )
@@ -128,6 +132,8 @@ async def test_reports_what_failed_and_skips_what_is_already_there() -> None:
     )
     assert await w.titles() == ["Ligar", "estudar"]
     assert await w.questions.pending() is None
+    assert ("warning", "diary.tasks_failed", {"error": "ListError", "count": 1}) in w.log.events
+    assert "pagar" not in str(w.log.events)
 
 
 @pytest.mark.parametrize("titles", [(), ("compras",)], ids=["none", "no-tasks-list"])
@@ -137,6 +143,7 @@ async def test_no_to_do_list_is_said_and_closes_the_question(titles: tuple[str, 
     assert await w.questions.answer("sim") == (
         "Não consegui abrir a lista de tarefas; nada foi colocado."
     )
+    assert ("warning", "diary.list_failed", {"error": "ToolArgumentError"}) in w.log.events
     assert await w.questions.pending() is None
 
 
@@ -154,6 +161,25 @@ async def test_a_question_that_cannot_be_kept_does_not_lose_the_entry() -> None:
     w = World(state=Broken())
     assert await w.write(tasks=["ligar"]) == f"{SAVED} Não consegui anotar a pergunta das tarefas."
     assert len(await w.entries()) == 1
+    assert ("warning", "diary.question_failed", {"error": "StateError"}) in w.log.events
+
+
+async def test_the_tasks_are_added_at_once_and_a_repeated_one_once() -> None:
+    class Gate(InMemoryLists):
+        waiting = asyncio.Event()
+        started = 0
+
+        async def add(self, list_title: str, title: str) -> ListItem:
+            self.started += 1
+            if self.started == 3:
+                self.waiting.set()
+            await self.waiting.wait()  # one at a time would never get here three times
+            return await super().add(list_title, title)
+
+    w = World(Gate(("tarefas",)))
+    await w.write(tasks=["a", "b", "A", "c"])
+    reply = await asyncio.wait_for(w.questions.answer("sim"), 1)
+    assert reply == "Coloquei 3 tarefas na lista. 1 já estava."
 
 
 async def test_a_diary_that_cannot_write_asks_nothing() -> None:
@@ -162,7 +188,7 @@ async def test_a_diary_that_cannot_write_asks_nothing() -> None:
             raise DiaryError("não consegui gravar o diário")
 
     w = World()
-    w.tool = WriteDiary(Full(), lambda: NOW, questions=w.questions, lists=w.lists)
+    w.tool = WriteDiary(Full(), lambda: NOW, w.log, questions=w.questions, lists=w.lists)
     with pytest.raises(DiaryError):
         await w.write(tasks=["ligar"])
     assert await w.questions.pending() is None
