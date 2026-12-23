@@ -8,7 +8,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends
@@ -60,6 +60,7 @@ from app.application.claude_bridge import ClaudeBridge
 from app.application.device_auth import DeviceAuth
 from app.application.diagnostics import CheckSpec, Diagnostics
 from app.application.document_hub import DocumentHub
+from app.application.habits import HabitLog
 from app.application.holiday_calendar import HolidayCalendar
 from app.application.knowledge_indexer import KnowledgeIndexer
 from app.application.lynus import Lynus, LynusLimits
@@ -85,6 +86,7 @@ from app.application.tools.music import KnownUris
 from app.application.triggers import (
     BillDue,
     BlockDone,
+    HabitOffer,
     HolidayEve,
     PresenceActions,
     RunWeather,
@@ -110,6 +112,7 @@ if TYPE_CHECKING:
     from app.application.proactive import Trigger
     from app.application.registry import Registry
     from app.application.tool import Tool
+    from app.application.tools.actions import ScheduleAction
     from app.ports.actions import ActionStorePort
     from app.ports.calendar import CalendarPort
     from app.ports.camera import CameraPort
@@ -449,6 +452,11 @@ def get_notice_desk() -> NoticeDesk:
         talking=lambda: get_live_slot().busy,
         away=get_presence().away,
     )
+
+
+@lru_cache
+def get_habit_log() -> HabitLog:
+    return HabitLog(get_state(), get_wall_clock(), get_logger())
 
 
 @lru_cache
@@ -1139,6 +1147,7 @@ def get_runner() -> ToolRunner:
         get_pending(),
         get_logger(),
         tool_timeout=get_settings().tool_timeout_seconds,
+        on_success=get_habit_log().note,
     )
 
 
@@ -1165,7 +1174,17 @@ def get_triggers() -> tuple[Trigger, ...]:
     questions, holidays = get_questions(), get_holiday_calendar()
     eve = HolidayEve(holidays, get_action_store(), questions)
     questions.register(eve.kind, eve.answer)
-    triggers: list[Trigger] = [eve]
+    offer = HabitOffer(
+        get_habit_log(),
+        get_action_store(),
+        cast("ScheduleAction", get_tools().get("schedule_action")),
+        questions,
+        devices={"set_light": get_light().devices, "set_climate": get_climate().devices},
+        clock=get_wall_clock(),
+        log=get_logger(),
+    )
+    questions.register(offer.kind, offer.answer)
+    triggers: list[Trigger] = [eve, offer]
     if (notion := get_notion()) is not None:
         study = BlockDone(notion, notion, questions, holidays)
         questions.register(study.kind, study.answer)

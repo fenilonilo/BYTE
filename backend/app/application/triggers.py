@@ -16,17 +16,21 @@ from app.application.tools.args import same
 from app.domain.actions import Repeat
 from app.domain.briefing import RAIN_WARNING, cap
 from app.domain.climate import ClimateState
+from app.domain.exceptions import DomainError, ToolArgumentError
+from app.domain.habits import Entry, Habit, apart, find_habits, reduce_call
 from app.domain.plans import run_session
-from app.domain.reminders import AUTO_PREFIX, Reminder, ReminderKind
+from app.domain.reminders import AUTO_PREFIX, Reminder, ReminderKind, spoken_time
 from app.domain.tools import ToolCall
 from app.domain.weather import fold
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping
 
+    from app.application.habits import HabitLog
     from app.application.holiday_calendar import HolidayCalendar
     from app.application.questions import Questions
     from app.application.tool_runner import ToolRunner
+    from app.application.tools.actions import ScheduleAction
     from app.domain.plans import BlockAlert
     from app.domain.routine import RoutineTask
     from app.domain.weather import Place
@@ -55,6 +59,17 @@ BILLS_FROM, BILLS_UNTIL = time(18), time(21)
 BILLS_NAMED = 3
 EVE_FROM, EVE_UNTIL = time(20), time(21, 30)
 FRIDAY = 4
+HABIT_FROM, HABIT_UNTIL = time(19), time(20)  # before the holiday question replaces it
+HABIT_NEAR = 30  # minutes from a schedule that already does it
+DEVICES_TIMEOUT = 3.0
+HABIT_WORDS = {
+    ("set_light", True): "ligar a luz",
+    ("set_light", False): "apagar a luz",
+    ("set_climate", True): "ligar o ar",
+    ("set_climate", False): "desligar o ar",
+    ("music", True): "tocar música",
+    ("music", False): "pausar a música",
+}
 SCENE = "chegada"
 SCENE_USER = "presence"
 OUT_AT_LEAST = timedelta(minutes=10)  # a geofence flaps
@@ -298,6 +313,143 @@ class HolidayEve(Trigger):
             return "Certo, elas rodam normalmente."
         await self._holidays.skip(day)
         return "Certo, no feriado as ações de dias úteis não rodam."
+
+
+def _habit_call(habit: Habit) -> tuple[str, dict[str, object]]:
+    """The scheduled action that does what the habit is."""
+    if habit.action == "music":
+        return ("play_music", {}) if habit.on else ("control_music", {"paused": True})
+    named: dict[str, object] = {"name": habit.device} if habit.device else {}
+    return habit.action, {**named, "power": habit.on}
+
+
+def _habit_words(habit: Habit) -> str:
+    return f"{HABIT_WORDS[habit.action, habit.on]} {habit.device}".rstrip()
+
+
+class HabitOffer(DailyReading):
+    """In the evening: offers to do by itself what the owner repeats."""
+
+    kind = "habit"
+
+    def __init__(
+        self,
+        habits: HabitLog,
+        actions: ActionStorePort,
+        schedule: ScheduleAction,
+        questions: Questions,
+        *,
+        devices: Mapping[str, Callable[[], Awaitable[tuple[str, ...]]]],
+        clock: Callable[[], datetime],
+        log: LoggerPort,
+    ) -> None:
+        super().__init__()
+        self._habits = habits
+        self._actions = actions
+        self._schedule = schedule
+        self._questions = questions
+        self._devices = devices
+        self._clock = clock
+        self._log = log
+        self._asking: dict[str, object] = {}
+
+    def _open(self, now: datetime) -> bool:
+        return HABIT_FROM <= now.time() < HABIT_UNTIL
+
+    async def _read(self, now: datetime) -> Reminder | None:
+        names = await self._names()
+        entries = [
+            Entry(e.action, _device(names, e.action, e.device), e.on, e.at)
+            for e in await self._habits.entries()
+        ]
+        for habit in find_habits(entries, now):
+            if await self._habits.refused(habit) or await self._scheduled(habit, names, now):
+                continue
+            try:
+                self._schedule.check(*_habit_call(habit))
+            except ToolArgumentError:
+                continue
+            self._asking = {
+                "action": habit.action,
+                "device": habit.device,
+                "on": habit.on,
+                "at": habit.at.isoformat("minutes"),
+            }
+            usual = f"{_habit_words(habit)} {spoken_time(datetime.combine(now.date(), habit.at))}"
+            text = f"Notei que você costuma {usual}. Quer que eu faça isso sozinho?"
+            day = now.date().isoformat()
+            return _auto(self.kind, day, text, now, now + EXPIRES, ask=True)
+        return None
+
+    async def ask(self, reminder: Reminder) -> None:
+        question = Question(reminder.id, reminder.text, ("sim", "nao"))
+        await self._questions.ask(self.kind, question, self._asking)
+
+    async def answer(self, data: Mapping[str, object], option: str) -> str:
+        at = time.fromisoformat(str(data["at"]))
+        habit = Habit(str(data["action"]), str(data["device"]), bool(data["on"]), at, 0)
+        if option != "sim":
+            await self._habits.refuse(habit)
+            return "Certo, não pergunto isso de novo por um mês."
+        now = self._clock()
+        first = datetime.combine(now.date(), at, now.tzinfo)
+        if first <= now:
+            first += timedelta(days=1)
+        words = _habit_words(habit)
+        tool, args = _habit_call(habit)
+        try:
+            if await self._scheduled(habit, await self._names(), now):
+                return "Isso já está agendado."
+            await self._schedule.execute(
+                {
+                    "tool": tool,
+                    "args": json.dumps(args),
+                    "at": first.isoformat(),
+                    "repeat": Repeat.DAILY.value,
+                    "label": words,
+                },
+                f"habit:{habit.action}:{habit.device}:{habit.on}:{data['at']}",
+            )
+        except (DomainError, OSError) as exc:
+            self._log.warning("habits.schedule_failed", error=type(exc).__name__)
+            return "Não consegui agendar isso."
+        return f"Certo, vou {words} todo dia {spoken_time(first)}."
+
+    async def _names(self) -> dict[str, tuple[str, ...]]:
+        """The configured devices of each tool; one that does not answer in time is left out."""
+        found = await asyncio.gather(
+            *(asyncio.wait_for(read(), DEVICES_TIMEOUT) for read in self._devices.values()),
+            return_exceptions=True,
+        )
+        return {
+            tool: names
+            for tool, names in zip(self._devices, found, strict=True)
+            if isinstance(names, tuple)
+        }
+
+    async def _scheduled(
+        self, habit: Habit, names: Mapping[str, tuple[str, ...]], now: datetime
+    ) -> bool:
+        for action in await self._actions.all():
+            # a light or air action that does not say power turns it on
+            said = {k: v for k, v in action.args.items() if v is not None}
+            key = reduce_call(action.tool, {"power": True, **said})
+            if (
+                key is not None
+                and (key[0], key[2]) == (habit.action, habit.on)
+                and same(_device(names, key[0], key[1]), habit.device)
+                and apart(action.at.astimezone(now.tzinfo).time(), habit.at) <= HABIT_NEAR
+            ):
+                return True
+        return False
+
+
+def _device(names: Mapping[str, tuple[str, ...]], tool: str, said: str) -> str:
+    """With a single device every name means it; else the configured spelling."""
+    known = names.get(tool, ())
+    if len(known) == 1:
+        return ""
+    return next((name for name in known if same(name, said)), said)
 
 
 class PresenceActions:

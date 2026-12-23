@@ -81,7 +81,7 @@ class ScheduleAction(Tool):
         now = self._clock()
         name = str_arg(args, "tool")
         inner = _parse_args(str_arg(args, "args"))
-        self._check(name, inner)
+        self.check(name, inner)
         at = self._when(args, now)
         label = opt_str(args, "label") or self._label(name, inner)
         repeat = opt_enum(args, "repeat", Repeat) or Repeat.NONE
@@ -91,7 +91,8 @@ class ScheduleAction(Tool):
         await self._store.put(action)
         return f"agendado: {label} {at.astimezone(now.tzinfo):%d/%m %H:%M}"
 
-    def _check(self, name: str, inner: Mapping[str, object]) -> None:
+    def check(self, name: str, inner: Mapping[str, object]) -> None:
+        """Raises ToolArgumentError for what cannot be scheduled."""
         try:
             tool = self._lookup(name)
             forbidden = name not in ACTION_TOOLS or tool.needs_confirmation(inner)

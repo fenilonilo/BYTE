@@ -16,7 +16,7 @@ from app.domain.exceptions import (
 from app.domain.tools import ToolResult, ToolSpec
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
     from app.application.pending_actions import PendingActionStore
     from app.application.registry import Registry
@@ -66,12 +66,14 @@ class ToolRunner:
         *,
         tool_timeout: float = 10.0,
         max_output_chars: int = 2000,
+        on_success: Callable[[str, Mapping[str, object], str], None] | None = None,
     ) -> None:
         self._tools = tools
         self._pending = pending
         self._log = log
         self._timeout = tool_timeout
         self._max_chars = max_output_chars
+        self._on_success = on_success
         self._tasks: set[asyncio.Task[str]] = set()
 
     def segments(self) -> frozenset[str]:
@@ -109,7 +111,7 @@ class ToolRunner:
         try:
             args = _parse(call.arguments)
             if not tool.needs_confirmation(args):
-                return await self._execute(tool, args, key=call.id)
+                return await self._execute(tool, args, call.id, conversation_id)
             summary = tool.summarize(args)
         except DomainError as exc:
             return f"erro: {exc}"
@@ -128,20 +130,33 @@ class ToolRunner:
             args = _parse(action.arguments)
         except DomainError as exc:
             return f"erro: {exc}"
-        return await self._execute(tool, args, key=action.key)
+        return await self._execute(tool, args, action.key, conversation_id)
 
-    async def _execute(self, tool: Tool, args: Mapping[str, object], key: str) -> str:
+    async def _execute(
+        self, tool: Tool, args: Mapping[str, object], key: str, conversation_id: str
+    ) -> str:
         task = asyncio.create_task(tool.execute(args, key))
         self._tasks.add(task)
         task.add_done_callback(partial(self._finished, tool.spec.name))
         try:
-            return await asyncio.wait_for(asyncio.shield(task), timeout=self._timeout)
+            output = await asyncio.wait_for(asyncio.shield(task), timeout=self._timeout)
         except TimeoutError:
             return UNKNOWN_STATE
         except DomainError as exc:
             return f"erro: {exc}"
         except Exception:
             return "erro: falha interna na ferramenta"
+        if not output.startswith("erro"):
+            self._succeeded(tool.spec.name, args, conversation_id)
+        return output
+
+    def _succeeded(self, name: str, args: Mapping[str, object], conversation_id: str) -> None:
+        if self._on_success is None:
+            return
+        try:
+            self._on_success(name, args, conversation_id)
+        except Exception as exc:  # an observer must not turn a done action into an error
+            self._log.warning("tool.hook_failed", tool=name, error=type(exc).__name__)
 
     def _finished(self, name: str, task: asyncio.Task[str]) -> None:
         self._tasks.discard(task)

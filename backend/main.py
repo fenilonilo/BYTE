@@ -26,6 +26,7 @@ from app.api.deps import (
     get_climate,
     get_diagnostics,
     get_document_hub,
+    get_habit_log,
     get_host_status,
     get_indexer,
     get_knowledge,
@@ -69,6 +70,7 @@ from app.application.block_alerts import run_block_alerts
 from app.application.briefing import run_briefing
 from app.application.diagnostics import run_diagnostic_alerts
 from app.application.document_hub import run_document_hub
+from app.application.habits import run_habits
 from app.application.knowledge_indexer import run_indexer
 from app.application.muse_hub import run_muse_hub
 from app.application.proactive import run_proactive
@@ -226,6 +228,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     _start(background, "routine_nudge", _nudge_loop)
     _start(background, "block_alerts", _blocks_loop)
     _start(background, "proactive", _proactive_loop)
+    _start(background, "habits", lambda: run_habits(get_habit_log()))
     _start(background, "server_alerts", _server_alerts)
     _start(background, "diagnostic_alerts", _diagnostic_alerts)
     _start(background, "documents", _documents_loop)

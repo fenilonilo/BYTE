@@ -75,6 +75,13 @@ pergunta nova substitui a anterior.
   - *Conta do dia:* às 18h, se algo vence hoje e não foi pago (FinFlow).
   - *Véspera de feriado:* às 20h, se há ação de "dias úteis" para o feriado, pergunta se pula.
     Sem resposta, ela roda.
+  - *Hábitos:* se você liga ou desliga luz ou ar, ou toca ou pausa música, a até 20 min do mesmo
+    horário em 4 dos últimos 7 dias, e nada agendado já faz isso, às 19h ele pergunta se faz
+    sozinho (no máximo uma oferta por dia). "Sim" cria uma ação diária agendada (cancele como
+    qualquer outra); "não" cala aquele hábito por 30 dias; "menos disso" cala os hábitos todos.
+    Sem resposta, ele pode perguntar de novo no dia seguinte. O que fica guardado: só a ação, o
+    aparelho ou ligado/desligado e o horário, por 14 dias, em arquivo privado no servidor. Só
+    conta o que você pediu (chat, voz, painel), não o que o agendador, uma cena ou um aviso fez.
   - *Saiu com o ar ligado:* só notificação no celular, na hora, mesmo no silêncio; não desliga
     nada. "Menos disso" não vale para este aviso.
   - *Chegou em casa:* roda a cena `chegada`, se existir, quando você ficou 10 min ou mais fora.

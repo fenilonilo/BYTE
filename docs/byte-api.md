@@ -100,6 +100,11 @@ kind for 30 days. One whose integration is not configured never happens.
 | `tempo` | from 60 min before the running block alert until the run, on a run day that is no holiday | only for rain >= 50% or UV >= 8 |
 | `conta` | 18:00 to 21:00, a bill due today and unpaid | names up to three |
 | `feriado` | 20:00 to 21:30 before a weekday holiday, with a "dias úteis" action due | asks to skip them (`sim`, `nao`) |
+| `habit` | 19:00 to 20:00, the same light, air or music action within 20 min of the same time on 4 of the last 7 days, not already scheduled within 30 min | asks to do it alone (`sim` creates a daily scheduled action, `nao` silences that habit for 30 days); one a day at most |
+
+For `habit` the server notes what the owner asked for (chat, voice, panel): only the action, the
+device or on/off and the time, for 14 days, in a private state file that no route returns. What
+the scheduler, a scene, a block alert or an arrival runs is not noted, nor is a failed action.
 
 When `/presence` goes from `home` to `away` with the air conditioner on, the phone gets one
 message at once (no daily limit, no quiet hold, nothing is turned off). From `away` to `home`
@@ -207,6 +212,8 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 
 Newest first. One line per change that a client can notice.
 
+- **2026-12-23** — New question `auto-habit-<day>` on `/ws/notifications`: Byte offers to schedule
+  what the owner repeats; "sim" shows up in the scheduled actions.
 - **2026-12-23** — No "Terminou: ...?" question for a study task whose day is a holiday.
 - **2026-12-23** — Byte speaks first: `auto-` reminders on `/ws/notifications` for an ended study
   block, rain or sun before a run, a bill due today and the eve of a holiday; leaving with the air
