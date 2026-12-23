@@ -131,3 +131,4 @@ async def test_the_phone_row_is_off_until_a_first_notice(
     row = next(c for c in (await deps.get_diagnostics().run()).checks if c.key == "parcels.phone")
     assert row.status == "ok"
     assert row.reason.endswith("1 não reconhecidos")
+    assert row.hint == "app: ligar Repassar avisos de lojas; docs/jarvis/FEATURES.md"

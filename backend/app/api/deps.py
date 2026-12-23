@@ -1263,7 +1263,7 @@ def get_diagnostics() -> Diagnostics:
             "parcels.phone",
             "Avisos das lojas (celular)",
             info,
-            "nenhum aviso recebido ainda",
+            "app: ligar Repassar avisos de lojas; docs/jarvis/FEATURES.md",
             probes.parcel_phone(get_phone_notices().status, clock),
         ),
         CheckSpec(
