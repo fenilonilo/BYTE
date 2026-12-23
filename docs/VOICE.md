@@ -28,7 +28,8 @@ A local speech detector (Silero VAD, bundled with openWakeWord) decides what cou
 three 80 ms frames in a row at or above `BYTE_VOICE_SPEECH_THRESHOLD`. While you talk the idle clock
 does not run, for at most 90 s without any message from the server, and the client sends
 `{"type":"speaking"}` at most every 2 s. A wake with no speech, no transcript and no answer closes
-after `BYTE_VOICE_NO_SPEECH_SECONDS`, counted from the first short word (below) if there was one. If the detector cannot load (`voice.vad_unavailable`) or fails
+after `BYTE_VOICE_NO_SPEECH_SECONDS`, counted from the session going live or from the first short word
+(below), whichever is later. If the detector cannot load (`voice.vad_unavailable`) or fails
 (`voice.vad_failed`), the client keeps working without it: nothing closes for no speech, and an
 utterance longer than the idle timeout after a turn can be cut.
 

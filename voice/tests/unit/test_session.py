@@ -971,7 +971,7 @@ async def test_an_answer_to_a_short_word_keeps_the_session(
     assert rig.session.state == "live"
 
 
-async def test_a_short_word_before_ready_is_sent_and_starts_the_no_speech_count() -> None:
+async def test_a_slow_connect_does_not_eat_into_the_no_speech_count() -> None:
     rig = Rig(WAITING, gauge=FakeGauge())
     await rig.wake()
     await mic(rig, 0.0, 100, 200, 300, 400, 500, 600)
@@ -980,7 +980,7 @@ async def test_a_short_word_before_ready_is_sent_and_starts_the_no_speech_count(
     rig.socket.push({"type": "ready"})
     await settle()
     assert heard(rig) == [500, 600, 700, 800]
-    rig.clock.advance(1.9)
+    rig.clock.advance(5.9)  # 9.9 s after the word, 5.9 s after live
     await mic(rig, 0.0, 900)
     await settle()
     assert rig.session.state == "live"

@@ -503,7 +503,8 @@ class VoiceSession:
 
     def _nobody_spoke(self, now: float) -> bool:
         """A wake followed by silence: the wake word was a false alarm."""
-        since = self._stats.live_at if self._stats.soft_at is None else self._stats.soft_at
+        # never before live: connecting must not eat the time the server has to answer
+        since = max(self._stats.live_at, self._stats.soft_at or 0.0)
         return (
             self._gauge is not None  # deaf to speech, silence cannot be told from a long request
             and self._cfg.no_speech_seconds > 0
