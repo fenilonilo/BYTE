@@ -205,7 +205,7 @@ Este pacote tem gravações de dentro de casa. Não envie para ninguém e apague
 |---|---|
 | `positivos/` | você chamando (os últimos 2,2 s) e as gravações de outubro |
 | `negativos/` | o que não era você (os últimos 4 s) e as de outubro |
-| `sinteticos/` | vozes sintéticas de outubro (vazia se o pacote saiu sem elas) |
+| `sinteticos/` | vozes sintéticas de outubro (não existe se o pacote saiu sem outubro) |
 | `teste/` | os dias mais recentes, inteiros. Nunca treine com eles |
 
 ## 0. Preparar (PowerShell)
@@ -253,8 +253,8 @@ copy $HOME\byte-treino\sinteticos\positivos\* data\synth_positive
 copy $HOME\byte-treino\sinteticos\negativos\* data\synth_negative
 ```
 
-Se `sinteticos/` estiver vazia, gere as vozes com `python wakeword_clips.py`. O plano B gera só o
-`.onnx`, sem `.tflite`.
+Se a pasta `sinteticos/` não existir, pule as duas últimas linhas `copy` e gere as vozes com
+`python wakeword_clips.py`. O plano B gera só o `.onnx`, sem `.tflite`.
 
 ## 3. Provar que o novo é melhor
 
@@ -287,7 +287,10 @@ Fique com o novo **só se** ele não perder mais chamadas suas e abrir menos con
 2. Copie para `voice/models/ei_byte.onnx` e para `frontend/models/ei_byte.onnx`, e faça o commit
    e o push pelo notebook.
 3. Guarde o `.tflite`: é para o firmware do ESP32, que é alterado numa sessão do servidor.
-4. Apague `$HOME\byte-treino`, o zip e as cópias dentro do treinador e de `voice/training/data/`.
+4. Apague `$HOME\byte-treino`, o zip e as cópias dentro do treinador.
+5. Em `voice/training/data/`, apague **somente** o que veio deste pacote: os arquivos que começam
+   com `outubro_`, `near_` ou uma data (como `20261119T180005Z_`). Todos os outros são gravações
+   originais suas, talvez a única cópia: **não apague**.
 """
 
 

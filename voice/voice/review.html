@@ -61,7 +61,7 @@
       : "Tudo marcado.";
     byId("when").textContent = name ? describe(name) : "";
     if (name) player.src = `/clips/${name}`;
-    else player.removeAttribute("src");
+    else { player.pause(); player.removeAttribute("src"); }
     for (const id of ["play", "eu", "nao", "descartar"]) byId(id).disabled = !name;
     byId("undo").disabled = !done.length;
     // space must never press the label button that was just used

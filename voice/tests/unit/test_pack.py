@@ -102,6 +102,7 @@ def test_the_pack_trims_training_clips_and_keeps_test_clips_whole(tmp_path: Path
         "/data/negative_samples/",
         "voice/training/wakeword_train.py",
         "python -m voice.replay",
+        "**não apague**",
         "voice/models/ei_byte.onnx",
         "frontend/models/ei_byte.onnx",
         ".tflite",
