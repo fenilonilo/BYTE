@@ -45,8 +45,9 @@ frames are both speech. Without the detector, audio is sent from the start and t
 When Byte asks something (a reminder with `ask`), the client listens for 6 s after playing it,
 0.3 s after the speaker stops, without the wake word. Two frames in a row at 0.5 open a
 conversation with what was heard and its lead-in: no chime and no wake clip. Silence returns to
-waiting (`voice.question_unanswered`); "Ei Byte" works as always meanwhile, and other notices
-wait. There is no window without the speech detector, with "only my voice" on, or when the
+waiting (`voice.question_unanswered`), and other notices wait meanwhile. Saying "Ei Byte" in the
+window also opens the conversation and is sent with the rest, usually without the chime or a wake
+clip, since its first syllables already count as speech. There is no window without the speech detector, with "only my voice" on, or when the
 question was silenced: it is only spoken, and "Ei Byte, sim" still answers it for 15 minutes.
 
 A wake opens a conversation only if, besides the usual consecutive frames over the threshold, one of
