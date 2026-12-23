@@ -339,7 +339,8 @@ class VoiceSession:
 
     def _hold_tail(self, frame: bytes) -> None:
         """Keep and score what follows Byte's voice: the owner may already be answering."""
-        if self._gauge is None or not self._spoken or self._speaker.busy():
+        deaf = self._gauge is None and not self._tail  # once held, a failure keeps it whole
+        if deaf or not self._spoken or self._speaker.busy():
             return
         self._hear(frame)
         self._tail.append(frame)

@@ -884,6 +884,17 @@ async def test_a_gauge_that_fails_in_the_echo_tail_sends_it() -> None:
     assert heard(rig) == [300, 400]
 
 
+async def test_a_gauge_that_fails_inside_the_tail_leaves_no_hole() -> None:
+    rig = await spoke_then_byte_answered()
+    await mic(rig, 0.9, 300)
+    assert rig.gauge is not None
+    rig.gauge.error = RuntimeError("onnx")
+    await mic(rig, 0.9, 400, 500)
+    rig.clock.advance(0.31)
+    await mic(rig, 0.9, 600)
+    assert heard(rig) == [300, 400, 500, 600]
+
+
 # ---------------------------------------------------------------- minimum wake peak
 
 PEAKY = SessionConfig(threshold=0.5, patience=2, min_peak=0.87)
