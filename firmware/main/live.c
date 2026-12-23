@@ -21,7 +21,7 @@
 
 #define S(x) ((int64_t)(x) * 1000000)
 #define PRE_BYTES (MIC_RATE * 2 * 5)   /* speech kept while connecting, like the panel's 5 s */
-/* 1.5 s kept until someone speaks: the wake chime (not judged) and what was said over it */
+/* 1.5 s kept until someone speaks: the wake chime (never speech) and what was said over it */
 #define LEAD_BYTES (MIC_RATE * 2 * 3 / 2)
 #define DRAIN_FRAMES 4                 /* per mic frame: a long send would overrun the I2S DMA */
 #define CONNECT_TIMEOUT S(15)
@@ -283,12 +283,13 @@ void live_on_mic(const int16_t *pcm, size_t n)
     int64_t now = esp_timer_get_time();
     xSemaphoreTake(s_mx, portMAX_DELAY);
     bool deaf = mic_deaf(now);
-    bool speaking = false;
+    /* before Byte's first audio the speaker only plays the wake chime: held, and it sets the
+     * noise floor (the owner may be talking right after it), but never counts as speech */
+    bool chime = deaf && !s_heard && s_agent_bytes == 0;
+    bool speaking = (!deaf || chime) && dsp_speech(&s_speech, pcm, n) && !deaf;
     if (deaf) s_speech.run = 0;
-    else speaking = dsp_speech(&s_speech, pcm, n);
     if (speaking) s_heard = true;
-    /* before Byte's first audio the speaker only plays the wake chime: held, never judged */
-    bool keep = !deaf || (!s_heard && s_agent_bytes == 0);
+    bool keep = !deaf || chime;
     if (s_state == LIVE_CONNECTING) {
         if (now - s_started > CONNECT_TIMEOUT) post(CMD_CLOSE);
         else if (keep) hold(pcm, n);

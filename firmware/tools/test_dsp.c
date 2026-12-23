@@ -132,8 +132,20 @@ static void test_speech_from_the_first_frame(void)
     assert(heard);
 }
 
+/* live.c scores the chime for the floor only, so talk that follows it needs no dip. */
+static void test_speech_right_after_the_chime(void)
+{
+    speech_t s = {0};
+    hear_n(&s, 8000, 5);
+    s.run = 0;
+    hear_n(&s, 500, 3);
+    s.run = 0;
+    assert(hear_n(&s, 2000, 3));
+}
+
 int main(void)
 {
+    test_speech_right_after_the_chime();
     test_speech_ignores_steady_noise();
     test_speech_over_the_floor();
     test_speech_needs_three_frames_in_a_row();
