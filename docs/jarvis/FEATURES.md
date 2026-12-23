@@ -75,11 +75,35 @@ guarda a mensagem como qualquer outra. O relatório semanal fala os três últim
 - Painel: seção "Memória" com botão de apagar.
 - Conversas do chat sobrevivem a restart (`data/conversations.json`, 0600).
 
+## Voz dos lembretes (uma voz só, desligada por padrão)
+
+Os lembretes saem na voz do Piper (local). Com `BYTE_SPEECH_PROVIDER=gemini` eles saem na mesma
+voz da conversa ao vivo (`BYTE_GEMINI_VOICE`).
+
+1. **Ouça antes.** No servidor, na pasta `backend/` (o script não vai na imagem Docker):
+   `.venv/bin/python scripts/voice_samples.py`. Ele grava as mesmas três frases com o Piper e com o
+   Gemini e mostra o caminho dos WAV. É a primeira chamada real a esse modelo: os testes não chamam
+   o Google, então é aqui que se prova que funciona.
+2. **Ligue.** No arquivo de configuração: `BYTE_SPEECH_PROVIDER=gemini` (precisa de
+   `BYTE_GEMINI_API_KEY`); depois `docker compose up --build -d`. Modelo em
+   `BYTE_GEMINI_TTS_MODEL` (`gemini-3.8-flash-lite-tts`; o `gemini-3.8-flash-tts` é o mais fino).
+- **O que sai de casa:** o texto de cada lembrete falado vai para o Google (pedimos para não
+  guardar a interação).
+- **Preço** (até 31/12/2026, existe faixa grátis): US$ 0,50 por milhão de tokens de texto e
+  US$ 6,00 por milhão de tokens de áudio, cerca de US$ 0,0015 a cada 10 s de fala; dobra em
+  01/01/2027.
+- O áudio fica em `data/speech` (`BYTE_SPEECH_CACHE_DIR`) por no máximo 7 dias, até 300 arquivos;
+  frase repetida não paga de novo.
+- O Piper fala quando o Gemini falha ou passa de 4 s (depois disso o Gemini descansa 1 minuto, ou
+  10 minutos após 3 falhas seguidas). Alarme nunca espera a rede: cache ou Piper. Texto longo
+  (briefing, relatório) pode passar dos 4 s e sair no Piper.
+- Sem a chave, fica o Piper e o `/diagnostics` avisa.
+
 ## Proatividade
 
 - **Briefing do dia** — `BYTE_BRIEFING_TIME=07:00` (e `BYTE_BRIEFING_DAYS`, `BYTE_OWNER_NAME`):
 no horário o Byte fala saudação, data, clima (avisa chuva ≥ 50%), agenda, lembretes, tasks do
-Notion e listas. Sem modelo: texto montado por código e falado pelo Piper. "Bom dia" no chat ou
+Notion e listas. Sem modelo: texto montado por código e falado pela voz dos lembretes. "Bom dia" no chat ou
 voz também traz o briefing. Painel: botão "Briefing".
 - **Relatório da semana** — `BYTE_WEEKLY_REPORT=6@15:45` (dia@HH:MM, domingo = 6): uma vez por
 semana o Byte fala tarefas do Notion por Tipo (feitas, mínimas, furou, ainda planejadas),

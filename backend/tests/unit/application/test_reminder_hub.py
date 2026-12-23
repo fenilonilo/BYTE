@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
@@ -303,3 +304,37 @@ async def test_reminder_without_phone_fallback_waits_for_the_device(tmp_path: Pa
     h.hub.attach(device)
     await h.hub.tick(NOW + DELAY * 3)
     assert [g[0] for g in device.got] == ["d1"]
+
+
+class HangingSpeech(SpeechPort):
+    async def synthesize(self, text: str) -> bytes:
+        await asyncio.Event().wait()
+        return b""
+
+
+class Heard(Device):
+    def __init__(self) -> None:
+        super().__init__()
+        self.first = asyncio.Event()
+
+    async def push(self, reminder: Reminder, audio: bytes) -> None:
+        await super().push(reminder, audio)
+        self.first.set()
+
+
+@pytest.mark.unit
+async def test_an_alarm_goes_out_before_a_slow_reminder_with_its_own_voice(tmp_path: Path) -> None:
+    store = JsonReminderStore(tmp_path / "r.json")
+    hub = ReminderHub(
+        store, HangingSpeech(), InMemoryCalendar(), RecordingLogger(), alarm_speech=EchoSpeech()
+    )
+    device = Heard()
+    hub.attach(device)
+    await store.put(due("first", NOW - MINUTE))
+    await store.put(Reminder("wake", "acorda", NOW, ReminderKind.ALARM, None))
+    tick = asyncio.create_task(hub.tick(NOW))
+    try:
+        await asyncio.wait_for(device.first.wait(), 2)
+    finally:
+        tick.cancel()
+    assert device.got == [("wake", ReminderKind.ALARM, b"acorda")]

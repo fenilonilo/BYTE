@@ -278,6 +278,9 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 
 Newest first. One line per change that a client can notice.
 
+- **2026-12-23** — Optional single voice: with `BYTE_SPEECH_PROVIDER=gemini` the reminder audio on
+  `/ws/notifications` uses the live voice (same PCM format); due alarms are now sent before other
+  reminders. `GET /diagnostics` item `speech` is labelled "Voz dos lembretes".
 - **2026-12-23** — New diary: tool `write_diary`, `GET /diary` and `DELETE /diary/{id}`. The
   weekly report may add "No diário: ...". A diary task question replaces any open question and
   its reminder.

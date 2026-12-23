@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 from fastapi import Depends
 from openai import AsyncOpenAI
 
+from app.adapters.files.cached_speech import CachedSpeech
 from app.adapters.files.documents_dir import FileDocuments
 from app.adapters.files.file_plans import FILES as PLAN_FILES, FilePlans
 from app.adapters.files.json_actions import JsonActionStore
@@ -380,7 +381,7 @@ def get_device_auth() -> DeviceAuth:
 
 
 @lru_cache
-def get_speech() -> SpeechPort:
+def get_local_speech() -> SpeechPort:
     model = get_settings().piper_model
     if model is None:
         return SilentSpeech()
@@ -392,6 +393,57 @@ def get_speech() -> SpeechPort:
 
     # a voice file left behind must not stop the boot: reminders still arrive as a beep
     return _degrade("speech", build, SilentSpeech)
+
+
+def _cached_speech(primary: SpeechPort | None) -> CachedSpeech:
+    s = get_settings()
+    return CachedSpeech(
+        primary,
+        get_local_speech(),
+        Path(s.speech_cache_dir),
+        voice=s.gemini_voice,
+        model=s.gemini_tts_model,
+        log=get_logger(),
+        clock=get_wall_clock(),
+    )
+
+
+def _gemini_voice_on() -> bool:
+    s = get_settings()
+    return s.speech_provider == "gemini" and provider_problem(s, "gemini") is None
+
+
+@lru_cache
+def get_speech() -> SpeechPort:
+    """What says a reminder: the local voice, or Gemini's in front of it when the owner asks."""
+    if not _gemini_voice_on():
+        return get_local_speech()
+
+    def build() -> SpeechPort:
+        from app.adapters.gemini.speech import GeminiSpeech  # noqa: PLC0415 - optional extra
+
+        s = get_settings()
+        return _cached_speech(GeminiSpeech(get_gemini(), s.gemini_tts_model, s.gemini_voice))
+
+    return _degrade("speech.gemini", build, get_local_speech)
+
+
+@lru_cache
+def get_alarm_speech() -> SpeechPort:
+    """An alarm rings at once: what is already cached or the local voice, never the network."""
+    return _cached_speech(None) if _gemini_voice_on() else get_local_speech()
+
+
+def _speech_check(s: Settings) -> Callable[[], Awaitable[ProbeResult]] | None:
+    """Probes the local voice only: asking Gemini would be billed on every report."""
+    gemini = s.speech_provider == "gemini"
+    if gemini and (problem := provider_problem(s, "gemini")) is not None:
+        return probes.fixed(("degraded", problem.removeprefix("modelo indisponível: ")))
+    if s.piper_model:
+        return probes.speech(get_local_speech())
+    if gemini:
+        return probes.fixed(("degraded", "sem BYTE_PIPER_MODEL: alarmes e falhas só com bipe"))
+    return None
 
 
 @lru_cache
@@ -549,6 +601,7 @@ def get_reminder_hub() -> ReminderHub:
         desk=get_notice_desk(),
         asked=get_questions().delivered,
         phrases=get_phrases(),
+        alarm_speech=get_alarm_speech(),
     )
 
 
@@ -1079,10 +1132,10 @@ def get_diagnostics() -> Diagnostics:
         ),
         CheckSpec(
             "speech",
-            "Voz dos lembretes (Piper)",
+            "Voz dos lembretes",
             core,
-            "BYTE_PIPER_MODEL",
-            probes.speech(get_speech()) if s.piper_model else None,
+            "BYTE_PIPER_MODEL, BYTE_SPEECH_PROVIDER",
+            _speech_check(s),
             "sem voz: lembretes tocam só o bipe",
         ),
         CheckSpec(

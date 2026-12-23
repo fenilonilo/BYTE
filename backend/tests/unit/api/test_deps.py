@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from app.adapters.files.cached_speech import CachedSpeech
 from app.adapters.finflow.finflow_finance import FinFlowFinance
 from app.adapters.gemini.chat_model import GeminiChatModel
 from app.adapters.gemini.live_session import GeminiLiveSessionAdapter
@@ -325,3 +326,61 @@ def test_live_needs_cameras_and_go2rtc(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_no_cameras_means_no_hub_and_no_snapshot_tool() -> None:
     assert deps.get_camera_hub() is None
     assert "camera_snapshot" not in {t.spec.name for t in deps.get_tools().values()}
+
+
+def clear_voices() -> None:
+    for cached in (
+        deps.get_settings,
+        deps.get_local_speech,
+        deps.get_speech,
+        deps.get_alarm_speech,
+        deps.get_gemini,
+        deps.get_diagnostics,
+        deps.get_runtime_issues,
+    ):
+        cached.cache_clear()
+
+
+@pytest.mark.unit
+def test_reminders_keep_the_local_voice_by_default() -> None:
+    clear_voices()
+    assert deps.get_settings().speech_provider == "piper"
+    assert deps.get_speech() is deps.get_local_speech() is deps.get_alarm_speech()
+
+
+@pytest.mark.unit
+def test_the_gemini_voice_wraps_the_local_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BYTE_SPEECH_PROVIDER", "gemini")
+    monkeypatch.setenv("BYTE_GEMINI_API_KEY", "test")
+    clear_voices()
+    assert isinstance(deps.get_speech(), CachedSpeech)
+    assert isinstance(deps.get_alarm_speech(), CachedSpeech)
+
+
+@pytest.mark.unit
+async def test_the_gemini_voice_without_a_key_is_the_local_one_and_says_so(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("BYTE_SPEECH_PROVIDER", "gemini")
+    monkeypatch.delenv("BYTE_GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr(deps, "get_weather", UnavailableWeather)
+    clear_voices()
+    assert deps.get_speech() is deps.get_local_speech()
+    report = await deps.get_diagnostics().run()
+    check = next(c for c in report.checks if c.key == "speech")
+    assert (check.status, check.reason) == ("degraded", "falta BYTE_GEMINI_API_KEY")
+
+
+@pytest.mark.unit
+async def test_the_diagnostic_of_the_voice_never_calls_google(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("BYTE_SPEECH_PROVIDER", "gemini")
+    monkeypatch.setenv("BYTE_GEMINI_API_KEY", "test")
+    clear_voices()
+    monkeypatch.setattr(deps, "get_weather", UnavailableWeather)
+    monkeypatch.setattr(deps, "get_speech", lambda: pytest.fail("the network voice was probed"))
+    report = await deps.get_diagnostics().run()
+    check = next(c for c in report.checks if c.key == "speech")
+    assert check.status == "degraded"
+    assert "BYTE_PIPER_MODEL" in check.reason

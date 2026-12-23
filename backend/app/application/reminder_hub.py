@@ -61,9 +61,11 @@ class ReminderHub:
         desk: NoticeDesk | None = None,
         asked: Callable[[str], Awaitable[None]] | None = None,
         phrases: Phrases | None = None,
+        alarm_speech: SpeechPort | None = None,
     ) -> None:
         self._store = store
         self._speech = speech
+        self._alarm_speech = alarm_speech or speech  # an alarm must not wait for a network
         self._calendar = calendar
         self._log = log
         self._phone = phone
@@ -100,20 +102,28 @@ class ReminderHub:
             ctx = _OPEN
             if self._desk is not None:
                 ctx = await self._ask(self._desk.context(), _OPEN)
+            # alarms before anything that can be slow
+            await self._fire_due(ctx, now, alarms=True)
+            if self._desk is not None:
                 await self._sweep(self._desk, now)
                 await self._merge(self._desk, ctx, now)
             for reminder in tuple(self._uncopied.values()):
                 await self._copy(reminder, now)
-            # questions last: the answer window opens on the last thing said. The owner's go
-            # first, so the end of a focus is said before what it held
-            for reminder in sorted(
-                await self._store.all(),
-                key=lambda r: (r.ask, notice_class(r) is not NoticeClass.OWNER),
-            ):
-                if reminder.is_expired(now):
-                    await self.forget(reminder.id)
-                elif reminder.is_due(now) and await self._stored(reminder):
-                    await self._fire(reminder, ctx, now)
+            await self._fire_due(ctx, now, alarms=False)
+
+    async def _fire_due(self, ctx: NoticeContext, now: datetime, *, alarms: bool) -> None:
+        # questions last: the answer window opens on the last thing said. The owner's go
+        # first, so the end of a focus is said before what it held
+        for reminder in sorted(
+            await self._store.all(),
+            key=lambda r: (r.ask, notice_class(r) is not NoticeClass.OWNER),
+        ):
+            if (reminder.kind is ReminderKind.ALARM) is not alarms:
+                continue
+            if reminder.is_expired(now):
+                await self.forget(reminder.id)
+            elif reminder.is_due(now) and await self._stored(reminder):
+                await self._fire(reminder, ctx, now)
 
     async def _stored(self, reminder: Reminder) -> bool:
         """An ack can land at any await: what it removed must not be said again."""
@@ -324,8 +334,9 @@ class ReminderHub:
             await self._store.put(fresh[wid])
 
     async def _voice(self, reminder: Reminder) -> bytes:
+        speech = self._alarm_speech if reminder.kind is ReminderKind.ALARM else self._speech
         try:
-            return await self._speech.synthesize(reminder.text)
+            return await speech.synthesize(reminder.text)
         except SpeechError as exc:
             # a beep without words beats a silent reminder
             self._log.warning("reminders.speech_failed", error=type(exc.__cause__).__name__)

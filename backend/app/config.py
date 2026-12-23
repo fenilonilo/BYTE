@@ -132,6 +132,11 @@ class Settings(BaseSettings):
     # Spoken weekly report: weekday@HH:MM (Sunday = 6, "6@15:45"); empty: off.
     weekly_report: str = ""
     piper_model: str | None = None
+    # "gemini": reminders in the live conversation's voice (gemini_voice), paid per use and kept
+    # on disk for 7 days; Piper speaks whenever it is slow or fails, and always for alarms.
+    speech_provider: Literal["piper", "gemini"] = "piper"
+    gemini_tts_model: str = "gemini-3.8-flash-lite-tts"
+    speech_cache_dir: str = "data/speech"
     # Phone notifications through a self-hosted ntfy (docs/jarvis/ntfy.md); unset URL: off.
     ntfy_url: str | None = None
     ntfy_token: SecretStr | None = None
