@@ -27,6 +27,10 @@ FRAME_SECONDS = 0.08  # 1280 samples of PCM16 mono at 16 kHz
 AGENT_BYTES_PER_SECOND = 24_000 * 2
 SPEAKING_EVERY_SECONDS = 2.0
 PRE_SPEECH_EXTRA_FRAMES = 2  # kept before the first speech, on top of the run that detects it
+# A one-word command rarely passes the strict speech rule. This softer one only opens the tap: it
+# takes more room noise for speech, so it must not hold a session open.
+SOFT_SPEECH_THRESHOLD = 0.5
+SOFT_SPEECH_FRAMES = 2
 TAIL_CHECK_FRAMES = 2  # after the echo tail: both speech means the owner was talking through it
 MAX_COMMAND_FRAMES = round(30 / FRAME_SECONDS)  # a recorded command keeps its first 30 s
 
@@ -109,6 +113,7 @@ class _Stats:
     user_turns: int = 0
     agent_bytes: int = 0
     heard_speech: bool = False
+    soft_at: float | None = None  # first soft detection
     peak_rms: int = 0
 
 
@@ -137,6 +142,7 @@ class VoiceSession:
         self._owner_failed = False
         self._gauge = speech  # this session's; None once it fails
         self._speech_run = 0
+        self._soft_run = 0
         self._talk_since: float | None = None
         self._reported_at = float("-inf")
         self._was_muted = False
@@ -206,12 +212,13 @@ class VoiceSession:
     def _hold(self, frame: bytes, speaking: bool) -> None:
         self._buffer.append(frame)
         self._spoken = self._spoken or self._gauge is None  # it failed: never lose words
-        self._command_heard = self._command_heard or speaking
+        heard = speaking or self._heard_word()
+        self._command_heard = self._command_heard or heard
         if self._spoken:
             return
         while len(self._buffer) > self._lead_frames():
             self._buffer.popleft()
-        self._spoken = speaking
+        self._spoken = heard
 
     def _heard_wake(self, score: float, min_peak: float = 0.0) -> bool:
         """True once `patience` frames in a row score over the threshold, outside the cooldown,
@@ -373,7 +380,8 @@ class VoiceSession:
             self._log.info("voice.idle_close")
             return await self._close("idle_close")
         frames = self._outgoing(frame, speaking)
-        self._record(frames, speaking)  # before any await: Byte's audio ends the turn
+        # before any await: Byte's audio ends the turn
+        self._record(frames, speaking or self._heard_word())
         with contextlib.suppress(Exception):  # the receive loop sees a dead socket and ends us
             for held in frames:
                 await self._send(upsample_16k_to_24k(held))
@@ -431,7 +439,7 @@ class VoiceSession:
             self._log.warning("voice.clip_failed", error=type(exc).__name__)
 
     def _lead_frames(self) -> int:
-        return self._cfg.speech_frames + PRE_SPEECH_EXTRA_FRAMES
+        return SOFT_SPEECH_FRAMES + PRE_SPEECH_EXTRA_FRAMES
 
     def _drain(self) -> list[bytes]:
         frames = list(self._buffer)
@@ -465,13 +473,22 @@ class VoiceSession:
             self._drop_gauge(exc)
             return False
         self._speech_run = self._speech_run + 1 if score >= self._cfg.speech_threshold else 0
+        soft = min(SOFT_SPEECH_THRESHOLD, self._cfg.speech_threshold)
+        self._soft_run = self._soft_run + 1 if score >= soft else 0
+        if self._heard_word() and self._stats.soft_at is None:
+            self._stats.soft_at = self._clock()
         if self._speech_run < self._cfg.speech_frames:
             return False
         self._stats.heard_speech = True
         return True
 
+    def _heard_word(self) -> bool:
+        """The soft rule, on the frame just heard."""
+        return self._soft_run >= SOFT_SPEECH_FRAMES
+
     def _reset_gauge(self) -> None:
         self._speech_run = 0
+        self._soft_run = 0
         if self._gauge is None:
             return
         try:
@@ -481,16 +498,19 @@ class VoiceSession:
 
     def _drop_gauge(self, exc: Exception) -> None:
         self._gauge = None
+        self._soft_run = 0
         self._log.warning("voice.vad_failed", error=type(exc).__name__)
 
     def _nobody_spoke(self, now: float) -> bool:
         """A wake followed by silence: the wake word was a false alarm."""
+        # never before live: connecting must not eat the time the server has to answer
+        since = max(self._stats.live_at, self._stats.soft_at or 0.0)
         return (
             self._gauge is not None  # deaf to speech, silence cannot be told from a long request
             and self._cfg.no_speech_seconds > 0
             and not self._stats.heard_speech
             and self._stats.agent_bytes == 0
-            and now - self._stats.live_at > self._cfg.no_speech_seconds
+            and now - since > self._cfg.no_speech_seconds
         )
 
     async def _close(self, reason: str) -> None:

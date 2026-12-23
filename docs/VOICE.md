@@ -27,14 +27,18 @@ ws:// because the audio never leaves the machine), `BYTE_VOICE_THRESHOLD` (0.5),
 A local speech detector (Silero VAD, bundled with openWakeWord) decides what counts as speech:
 three 80 ms frames in a row at or above `BYTE_VOICE_SPEECH_THRESHOLD`. While you talk the idle clock
 does not run, for at most 90 s without any message from the server, and the client sends
-`{"type":"speaking"}` at most every 2 s. A wake with no speech closes after
-`BYTE_VOICE_NO_SPEECH_SECONDS`. If the detector cannot load (`voice.vad_unavailable`) or fails
+`{"type":"speaking"}` at most every 2 s. A wake with no speech, no transcript and no answer closes
+after `BYTE_VOICE_NO_SPEECH_SECONDS`, counted from the session going live or from the first short word
+(below), whichever is later. If the detector cannot load (`voice.vad_unavailable`) or fails
 (`voice.vad_failed`), the client keeps working without it: nothing closes for no speech, and an
 utterance longer than the idle timeout after a turn can be cut.
 
 Nothing is sent before someone speaks. After a wake the frames are held on the machine, the chime
 and what you say over it included; from the first speech on they are sent, with two frames of
-lead-in. Frames of the 0.3 s after Byte stops talking are held too, and sent only if the next two
+lead-in. A one-word command ("pausa", "sim") often fails the three-frame rule, so sending also
+starts on a softer one: two frames in a row at 0.5 (or at `BYTE_VOICE_SPEECH_THRESHOLD`, if lower).
+It does nothing else: no `speaking` message, no hold on the idle clock, and only its first hit moves
+the no-speech close, so a TV cannot keep a false wake open (about 12 s at most). Frames of the 0.3 s after Byte stops talking are held too, and sent only if the next two
 frames are both speech. Without the detector, audio is sent from the start and the chime and those
 0.3 s are dropped.
 
@@ -55,7 +59,7 @@ copy a training pack (both below).
 
 Each folder keeps the newest `BYTE_VOICE_CLIP_KEEP` (500) files. Folders are `0700` and files
 `0600`; older files are fixed at start. A command is not recorded if the local speech detector heard
-nothing or is unavailable. `BYTE_VOICE_CLIP_DIR` moves the folder.
+nothing, not even by the softer rule, or is unavailable. `BYTE_VOICE_CLIP_DIR` moves the folder.
 
 To turn all three off, set `BYTE_VOICE_CLIP_SECONDS=0` and restart the service. That stops new
 recordings but deletes nothing. To delete them, together with your labels (`labels.json` is in the
