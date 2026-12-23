@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -47,7 +48,8 @@ def test_a_new_parcel_takes_the_sighting_cleaned() -> None:
         (S.SAIU_PARA_ENTREGA, S.PROBLEMA, S.PROBLEMA),
         (S.PROBLEMA, S.SAIU_PARA_ENTREGA, S.SAIU_PARA_ENTREGA),
         (S.PROBLEMA, S.ENTREGUE, S.ENTREGUE),
-        (S.PROBLEMA, S.EM_TRANSITO, S.PROBLEMA),
+        (S.PROBLEMA, S.EM_TRANSITO, S.EM_TRANSITO),
+        (S.PROBLEMA, S.ENVIADO, S.PROBLEMA),
         (S.ENTREGUE, S.SAIU_PARA_ENTREGA, S.ENTREGUE),
         (S.ENTREGUE, S.PROBLEMA, S.PROBLEMA),
     ],
@@ -99,6 +101,15 @@ def test_two_codes_of_one_order_are_two_parcels() -> None:
     two = merge(None, other)
     # news that names only the order is about one of them: it must not fold one into the other
     assert matches([one, two], seen(code="", store="amazon", order="701-1")) == [one]
+
+
+def test_order_news_goes_to_the_package_still_on_its_way() -> None:
+    one = merge(None, seen(S.ENTREGUE, store="amazon", order="701-1"))
+    two = merge(None, seen(S.ENVIADO, code="ZZ999999999BR", store="amazon", order="701-1"))
+    news = seen(code="", store="amazon", order="701-1")
+    assert matches([one, two], news) == [two]
+    assert matches([replace(one, removed_at=NOW, status=S.ENVIADO), two], news) == [two]
+    assert matches([one, replace(two, removed_at=NOW)], news) == [one]  # none left: the first
 
 
 @pytest.mark.parametrize(

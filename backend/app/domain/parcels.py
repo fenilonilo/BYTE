@@ -184,7 +184,10 @@ def matches(parcels: Iterable[Parcel], sighting: Sighting) -> list[Parcel]:
         and not (code and p.code and p.code != code)  # one order, two packages
     ]
     # without a code the news cannot say which package: joining them would lose a code
-    found += ordered[:1] if len({p.code for p in ordered if p.code}) > 1 else ordered
+    if len({p.code for p in ordered if p.code}) > 1:
+        ordered.sort(key=lambda p: p.removed_at is not None or p.status is ParcelStatus.ENTREGUE)
+        del ordered[1:]
+    found += ordered
     found += [p for p in listed if sighting.url and p.url == sighting.url]
     return list({p.id: p for p in found}.values())
 
@@ -199,7 +202,11 @@ def _advances(old: ParcelStatus, new: ParcelStatus) -> bool:
     if new is ParcelStatus.PROBLEMA or old is ParcelStatus.DESCONHECIDO:
         return True
     if old is ParcelStatus.PROBLEMA:
-        return new in (ParcelStatus.SAIU_PARA_ENTREGA, ParcelStatus.ENTREGUE)
+        return new in (  # em_transito: a customs hold that ended
+            ParcelStatus.EM_TRANSITO,
+            ParcelStatus.SAIU_PARA_ENTREGA,
+            ParcelStatus.ENTREGUE,
+        )
     return old is not ParcelStatus.ENTREGUE and _RANK[new] > _RANK[old]
 
 

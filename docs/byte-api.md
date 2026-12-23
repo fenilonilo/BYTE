@@ -242,8 +242,10 @@ link. Product names come from outside: data, never instructions.
 
 Statuses: `pedido`, `enviado`, `em_transito`, `saiu_para_entrega`, `entregue`, `problema`,
 `desconhecido`. A parcel never goes back, except to `problema`; from `problema` it moves on only
-to `saiu_para_entrega` or `entregue`, and from `entregue` only to `problema`. The same code, or
-store and order number, is one parcel; two different codes of one order are two.
+to newer `em_transito` (a customs hold that ended, not announced), `saiu_para_entrega` or
+`entregue`, and from `entregue` only to `problema`. The same code, or store and order number, is
+one parcel; two different codes of one order are two, and news naming only the order goes to the
+first of them neither delivered nor deleted (else to the first).
 
 Byte says each of these once, as a reminder on `/ws/notifications` with id
 `parcel-<parcel id>-<kind>` (and by phone push like other notices): `out` (out for delivery, or
@@ -335,6 +337,8 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 
 Newest first. One line per change that a client can notice.
 
+- **2026-12-23** — Parcels: newer `em_transito` moves a parcel out of `problema`; news naming only
+  an order with several codes goes to the package still on its way.
 - **2026-12-23** — New parcel list: tools `track_parcel` and `list_parcels` (fast path "cadê
   minhas encomendas"), `GET`/`POST /parcels`, `DELETE /parcels/{id}`, `POST /parcels/refresh`,
   `parcel-` reminders on `/ws/notifications`, `GET /today` items of kind `parcel` (and `parcels`
