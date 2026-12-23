@@ -50,3 +50,9 @@ def test_user_reminders_are_not_calendar_warnings() -> None:
 def test_spoken_time_reads_minutes_as_words() -> None:
     assert spoken_time(NOON.replace(hour=15, minute=30)) == "às 15 e 30"
     assert spoken_time(NOON.replace(hour=9)) == "às 9 horas"
+
+
+def test_spoken_time_says_one_oclock_in_the_singular() -> None:
+    assert spoken_time(NOON.replace(hour=1)) == "à 1 hora"
+    assert spoken_time(NOON.replace(hour=1, minute=30)) == "à 1 e 30"
+    assert spoken_time(NOON.replace(hour=0)) == "às 0 horas"

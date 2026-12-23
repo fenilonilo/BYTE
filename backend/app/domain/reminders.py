@@ -70,7 +70,8 @@ class Reminder:
 
 def spoken_time(at: datetime) -> str:
     """Words Piper reads naturally ("às 15 e 30"), unlike "15:30"."""
-    return f"às {at.hour} horas" if at.minute == 0 else f"às {at.hour} e {at.minute}"
+    lead, unit = ("à", "hora") if at.hour == 1 else ("às", "horas")
+    return f"{lead} {at.hour} {unit}" if at.minute == 0 else f"{lead} {at.hour} e {at.minute}"
 
 
 def calendar_warnings(events: Iterable[CalendarEvent], lead: timedelta) -> tuple[Reminder, ...]:

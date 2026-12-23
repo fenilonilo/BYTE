@@ -213,6 +213,7 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 
 Newest first. One line per change that a client can notice.
 
+- **2026-12-23** — Spoken notices say "à 1 hora" and "à 1 e 30", no longer "às 1 horas".
 - **2026-12-23** — An unanswered `auto-habit-<day>` offer is not repeated for that habit for 7
   days.
 - **2026-12-23** — New question `auto-habit-<day>` on `/ws/notifications`: Byte offers to schedule
