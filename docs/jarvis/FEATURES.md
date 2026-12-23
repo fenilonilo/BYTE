@@ -63,8 +63,9 @@ guardado não é falado depois); "pode falar" volta; "menos disso" cala por 30 d
 assunto que o Byte puxou sozinho (tool `quiet`). Seus lembretes, alarmes, avisos da agenda e
 `say` passam sempre. Sem modelo.
 - **Perguntas** — o Byte pode perguntar algo por conta própria ("Terminou o bloco de estudo?").
-A resposta vale por 15 minutos (chat, app ou voz) e é aplicada pela tool `answer_question`; uma
-pergunta nova substitui a anterior.
+A resposta vale por 15 minutos (chat, app ou voz) e é aplicada pela tool `answer_question`. Uma
+pergunta de cada vez: a próxima espera a resposta ou os 15 minutos, e é descartada se a hora
+dela passar antes.
 - **O Byte puxa assunto** (código puro, sem modelo; no máximo 3 por dia). "Menos disso" logo
   depois cala aquele assunto por 30 dias; integração não configurada não avisa nada.
   - *Estudo:* 5 a 30 min depois do fim de uma task de estudo ou Go do Notion (com horário e

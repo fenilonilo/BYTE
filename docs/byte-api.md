@@ -95,8 +95,9 @@ phone is held), and the owner's reminders are spoken at home and also copied to 
 report, or one older than 24 h, counts as home: repeat the state every few hours while away.
 
 A notice may be a question (`"ask": true` on `/ws/notifications`, key absent otherwise). It can
-be answered for 15 minutes, counted from the ack or from the push to the phone; a newer one
-replaces it. Meanwhile chat (unless an action awaits confirmation) and new `/live` sessions are
+be answered for 15 minutes, counted from the ack or from the push to the phone. Byte asks one at
+a time: the next waits until that one is answered or its 15 minutes end, and is dropped if its
+own time passes first. Meanwhile chat (unless an action awaits confirmation) and new `/live` sessions are
 told what was asked, and the tool `answer_question` applies the answer. A question never goes
 inside a `held-` notice.
 
@@ -223,6 +224,8 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 
 Newest first. One line per change that a client can notice.
 
+- **2026-12-23** — Byte asks one question at a time: no new `"ask": true` reminder while another
+  is waiting to be heard or answered.
 - **2026-12-23** — "Algo que eu deva saber?" reads a missed notice longer than 300 characters cut
   on a word and clears it. A `shift_today` that stops half way asks to move the rest by name.
 - **2026-12-23** — New tools `anything_to_know` (fast path "algo que eu deva saber", "alguma

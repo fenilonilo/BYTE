@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -27,7 +28,7 @@ from app.domain.climate import ClimateChange, ClimateState
 from app.domain.exceptions import ReminderNotFoundError
 from app.domain.finance import Bill
 from app.domain.plans import BlockAlert
-from app.domain.reminders import Reminder
+from app.domain.reminders import Reminder, ReminderKind
 from app.domain.routine import RoutineTask
 from app.domain.scenes import Scene, SceneStep
 from app.domain.tools import ToolCall, ToolResult
@@ -36,6 +37,9 @@ from app.ports.reminders import ReminderStorePort
 from tests.fakes.logger import RecordingLogger
 from tests.fakes.plans import RUN
 from tests.fakes.push import RecordingPush
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 pytestmark = pytest.mark.unit
 
@@ -91,7 +95,13 @@ class Rig:
 
         with pytest.raises(asyncio.CancelledError):
             await run_proactive(
-                triggers, self.store, self.desk, self.log, clock=self.clock, sleep=stop
+                triggers,
+                self.store,
+                self.desk,
+                self.log,
+                questions=self.questions,
+                clock=self.clock,
+                sleep=stop,
             )
 
     @property
@@ -122,8 +132,6 @@ class Fixed(Trigger):
 
 
 def bill_reminder(rid: str = "auto-conta-x") -> Reminder:
-    from app.domain.reminders import ReminderKind  # noqa: PLC0415
-
     return Reminder(rid, "Conta.", at(TUESDAY, 18), ReminderKind.REMINDER)
 
 
@@ -732,3 +740,84 @@ async def test_a_muted_study_block_reads_nothing() -> None:
     await rig.desk.mute("estudo", 30)
     await rig.tick(block_done(rig, routine))
     assert (rig.said, routine.reads) == ([], 0)
+
+
+# --- one question at a time
+
+
+class Asking(Trigger):
+    def __init__(self, rig: Rig, kind: str) -> None:
+        self.kind = kind
+        self.rig = rig
+        rig.questions.register(kind, self.answer)
+
+    async def check(self, now: datetime) -> Reminder | None:
+        rid = f"auto-{self.kind}-x"
+        return Reminder(rid, f"{self.kind}?", now, ReminderKind.REMINDER, ask=True)
+
+    async def ask(self, reminder: Reminder) -> None:
+        await self.rig.questions.ask(self.kind, Question(reminder.id, reminder.text, ("sim",)), {})
+
+    async def answer(self, data: Mapping[str, object], option: str) -> str:
+        return "certo"
+
+
+class SlowStore(Store):
+    """Yields while storing, as a file does: the other trigger runs in between."""
+
+    async def put(self, reminder: Reminder) -> None:
+        await asyncio.sleep(0)
+        await super().put(reminder)
+
+
+async def hear(rig: Rig) -> None:
+    """The speaker says what is stored and acks it."""
+    for reminder in rig.said:
+        await rig.questions.delivered(reminder.id)
+    rig.store.items.clear()
+
+
+async def test_two_questions_due_at_once_go_out_one_after_the_other() -> None:
+    rig = Rig(at(TUESDAY, 20))
+    rig.store = SlowStore()
+    both = (Asking(rig, "estudo"), Asking(rig, "feriado"), Fixed("conta", bill_reminder()))
+    await rig.tick(*both)
+    assert sorted(r.id for r in rig.said) == ["auto-conta-x", "auto-estudo-x"]
+    assert not await rig.desk.fired("auto-feriado-x")
+    await rig.tick(*both)  # still waiting to be heard
+    assert len(rig.said) == 2
+    await hear(rig)
+    await rig.tick(*both)  # heard, not answered
+    assert rig.said == []
+    assert await rig.questions.answer("sim") == "certo"
+    await rig.tick(*both)
+    assert [r.id for r in rig.said] == ["auto-feriado-x"]
+
+
+async def test_a_second_question_waits_out_the_fifteen_minutes_of_the_first() -> None:
+    rig = Rig(at(TUESDAY, 20))
+    await rig.tick(Asking(rig, "feriado"))
+    await hear(rig)
+    second = Asking(rig, "estudo")
+    rig.now += 14 * MINUTE
+    await rig.tick(second)
+    assert rig.said == []
+    rig.now += MINUTE
+    await rig.tick(second)
+    assert [r.id for r in rig.said] == ["auto-estudo-x"]
+
+
+async def test_no_question_goes_out_while_the_questions_cannot_be_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rig = Rig(at(TUESDAY, 20))
+    read = rig.state.read
+
+    async def broken(key: str) -> dict[str, object]:
+        if key == "questions":
+            raise OSError("disk")
+        return await read(key)
+
+    monkeypatch.setattr(rig.state, "read", broken)
+    await rig.tick(Asking(rig, "estudo"), Asking(rig, "feriado"), Fixed("conta", bill_reminder()))
+    assert [r.id for r in rig.said] == ["auto-conta-x"]

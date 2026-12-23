@@ -40,6 +40,7 @@ from app.api.deps import (
     get_notion,
     get_project_session,
     get_push,
+    get_questions,
     get_reminder_hub,
     get_reminder_store,
     get_routine_nudge_time,
@@ -174,6 +175,7 @@ def _proactive_loop() -> Coroutine[None, None, None]:
         get_reminder_store(),
         get_notice_desk(),
         get_logger(),
+        questions=get_questions(),
         clock=get_wall_clock(),
     )
 
