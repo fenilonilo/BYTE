@@ -125,6 +125,7 @@ if TYPE_CHECKING:
 
     from google import genai
 
+    from app.adapters.google.gmail_orders import GmailOrders
     from app.adapters.pacotevicio.tracker import PacoteVicioTracker
     from app.adapters.web.link_source import LinkSource
     from app.application.diagnostics import ProbeResult
@@ -421,9 +422,26 @@ def get_link_source() -> LinkSource | None:
 
 
 @lru_cache
+def get_gmail_orders() -> GmailOrders | None:
+    """Store order e-mails; off without BYTE_GMAIL_REFRESH_TOKEN and the Google client."""
+    s = get_settings()
+    cid, secret, token = s.google_client_id, s.google_client_secret, s.gmail_refresh_token
+    if cid is None or secret is None or token is None:
+        return None
+
+    def build() -> GmailOrders | None:
+        from app.adapters.google.gmail_orders import GmailOrders  # noqa: PLC0415 - optional extra
+
+        return GmailOrders(cid, secret, token, get_state(), get_logger())
+
+    return _degrade("parcels.gmail", build, lambda: None)
+
+
+@lru_cache
 def get_parcel_sources() -> tuple[ParcelSourcePort, ...]:
     """Only the configured ones."""
-    return tuple(s for s in (get_pacotevicio(), get_link_source()) if s is not None)
+    sources = (get_pacotevicio(), get_gmail_orders(), get_link_source())
+    return tuple(s for s in sources if s is not None)
 
 
 @lru_cache
@@ -1218,6 +1236,20 @@ def get_diagnostics() -> Diagnostics:
             probes.parcel_tracker(tracker.status, clock)
             if (tracker := get_pacotevicio())
             else None,
+        ),
+        CheckSpec(
+            "parcels.gmail",
+            "E-mails de loja (Gmail)",
+            info,
+            "scripts/gmail_login.py; BYTE_GMAIL_REFRESH_TOKEN",
+            _gate(
+                {
+                    "BYTE_GOOGLE_CLIENT_ID": s.google_client_id is not None,
+                    "BYTE_GOOGLE_CLIENT_SECRET": s.google_client_secret is not None,
+                    "BYTE_GMAIL_REFRESH_TOKEN": s.gmail_refresh_token is not None,
+                },
+                lambda: probes.parcel_mail(_present(get_gmail_orders()).status, clock),
+            ),
         ),
         CheckSpec(
             "parcels.links",

@@ -90,6 +90,9 @@ class Settings(BaseSettings):
     google_client_secret: SecretStr | None = None
     google_refresh_token: SecretStr | None = None
     google_calendar_id: str = "primary"
+    # A second, mail-read-only login with the same client (scripts/gmail_login.py): the store
+    # order e-mails of the parcels list. Unset: no mail is read.
+    gmail_refresh_token: SecretStr | None = None
     # Money through FinFlow's MCP server (docs/jarvis/finflow.md). Unset: in-memory.
     finflow_mcp_url: str | None = None
     finflow_mcp_token: SecretStr | None = None

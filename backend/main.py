@@ -26,6 +26,7 @@ from app.api.deps import (
     get_climate,
     get_diagnostics,
     get_document_hub,
+    get_gmail_orders,
     get_habit_log,
     get_host_status,
     get_indexer,
@@ -264,6 +265,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         await notion.aclose()
     if (tracker := get_pacotevicio()) is not None:
         await tracker.aclose()
+    if (mail := get_gmail_orders()) is not None:
+        await mail.aclose()
     if (phone := get_push()) is not None:
         await phone.aclose()
 

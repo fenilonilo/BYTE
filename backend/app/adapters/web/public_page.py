@@ -148,11 +148,21 @@ def _excerpt(text: str) -> str:
     return text[start : start + MAX_TEXT]
 
 
+def _parsed(body: str) -> _Text:
+    parser = _Text()
+    parser.feed(body)
+    parser.close()
+    return parser
+
+
+def html_text(body: str) -> str:
+    """The visible text of an HTML document, one piece of markup per line."""
+    return "\n".join(_parsed(body).words)
+
+
 def _readable(body: str, *, html: bool) -> str:
     if html:
-        parser = _Text()
-        parser.feed(body)
-        parser.close()
+        parser = _parsed(body)
         if parser.password:
             raise ParcelLoginError("page asks to sign in")
         body = " ".join(parser.words)

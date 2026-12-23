@@ -530,3 +530,60 @@ async def test_a_page_changes_only_its_own_parcel(kit: Kit) -> None:
     by_id = {p.id: p for p in await kit.store.all()}
     assert by_id[mine.id].status is S.ENTREGUE
     assert [p.status for i, p in by_id.items() if i != mine.id] == [S.EM_TRANSITO]
+
+
+# ── old mail read for the first time ──
+
+
+async def test_silent_news_marks_what_is_already_true_without_a_word(kit: Kit) -> None:
+    await kit.see(S.ENTREGUE, silent=True)
+    assert await kit.kinds() == []
+    assert "delivered" in (await kit.only()).announced
+
+
+@pytest.mark.parametrize("status", [S.PROBLEMA, S.ENVIADO])
+async def test_silent_news_hushes_problem_and_late(kit: Kit, status: S) -> None:
+    await kit.see(status, silent=True, eta=NOW.date() - 3 * DAY)
+    await kit.service.refresh()
+    assert await kit.kinds() == []
+
+
+async def test_silent_news_still_says_it_left_for_delivery_today(kit: Kit) -> None:
+    await kit.see(S.SAIU_PARA_ENTREGA, at=NOW - HOUR, silent=True)
+    assert await kit.kinds() == ["out"]
+
+
+async def test_news_after_silent_news_is_spoken(kit: Kit) -> None:
+    await kit.see(S.ENVIADO, at=NOW - 3 * DAY, silent=True)
+    await kit.see(S.ENTREGUE)
+    assert await kit.kinds() == ["delivered"]
+
+
+async def test_loud_news_in_the_same_batch_wins_over_silent(kit: Kit) -> None:
+    await kit.service.track(CODE)
+    await kit.service.record(
+        [
+            Sighting("gmail", S.ENVIADO, NOW - 2 * HOUR, code=CODE, silent=True),
+            Sighting("tracker", S.ENTREGUE, NOW - HOUR, code=CODE),
+        ]
+    )
+    assert await kit.kinds() == ["delivered"]
+
+
+async def test_silent_news_that_moves_nothing_does_not_hush_loud_status(kit: Kit) -> None:
+    await kit.service.track(CODE)
+    await kit.service.record(
+        [
+            Sighting("tracker", S.ENTREGUE, NOW - 2 * HOUR, code=CODE),
+            Sighting("gmail", S.ENVIADO, NOW - HOUR, code=CODE, silent=True),
+        ]
+    )
+    assert await kit.kinds() == ["delivered"]
+
+
+async def test_a_source_that_follows_no_code_is_not_followed(tmp_path: Path) -> None:
+    class Mail(Source):
+        follows_codes = False
+
+    assert not Kit(tmp_path, Mail("gmail")).service.followed
+    assert Kit(tmp_path, Mail("gmail"), Source()).service.followed

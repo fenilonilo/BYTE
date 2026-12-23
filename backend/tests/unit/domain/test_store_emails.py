@@ -1,0 +1,134 @@
+"""Every subject and body here is INVENTED: no real store e-mail was available."""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime
+
+import pytest
+
+from app.domain.parcels import ParcelStatus as S
+from app.domain.store_emails import parse_store_email
+
+pytestmark = pytest.mark.unit
+
+AT = datetime(2026, 12, 23, 9, 0, tzinfo=UTC)
+AMAZON = "701-1234567-7654321"
+ML = "2000001234567890"
+MAGALU = "1234567890123456"
+CODE = "AB123456789BR"
+_BODIES = {
+    "amazon": f"Texto inventado. Pedido {AMAZON}.",
+    "mercadolivre": f"Texto inventado. Compra #{ML}.",
+    "magalu": f"Texto inventado. Número do pedido: pedido nº {MAGALU}.",
+}
+
+
+@pytest.mark.parametrize(
+    ("store", "order"), [("amazon", AMAZON), ("mercadolivre", ML), ("magalu", MAGALU)]
+)
+@pytest.mark.parametrize(
+    ("subject", "status"),
+    [
+        ("Pedido confirmado", S.PEDIDO),
+        ("Seu pedido foi enviado", S.ENVIADO),
+        ("Seu pacote está a caminho", S.EM_TRANSITO),
+        ("Saiu para entrega: sua compra", S.SAIU_PARA_ENTREGA),
+        ("Seu pedido foi entregue", S.ENTREGUE),
+        ("Entregue: sua compra", S.ENTREGUE),
+        ("Não foi possível entregar o seu pedido", S.PROBLEMA),
+        ("Seu pedido não foi entregue", S.PROBLEMA),
+        ("Seu pedido foi entregue à transportadora", None),
+        ("Seu pedido foi enviado e será entregue amanhã", S.ENVIADO),
+    ],
+)
+def test_status_and_order(store: str, order: str, subject: str, status: S | None) -> None:
+    found = parse_store_email(store, subject, _BODIES[store], at=AT, source="gmail")
+    if status is None:
+        assert found is None
+        return
+    assert found is not None
+    assert (found.store, found.order, found.status) == (store, order, status)
+    assert (found.source, found.at, found.code, found.product, found.eta) == (
+        "gmail",
+        AT,
+        "",
+        "",
+        None,
+    )
+
+
+@pytest.mark.parametrize(
+    "subject",
+    [
+        "Seu pedido foi cancelado",
+        "Reembolso do seu pedido entregue",
+        "Avalie: seu pedido foi entregue",
+        "Seu pedido foi entregue?",
+        "Nota fiscal do pedido enviado",
+        "Ofertas a caminho para você",
+        "Seu pedido será entregue amanhã",
+        "Seu pedido ainda não foi enviado",
+        "Atualização sobre a sua compra",
+        "Pedido enviado. Saiu para entrega",
+    ],
+)
+def test_anything_else_is_not_guessed(subject: str) -> None:
+    assert parse_store_email("amazon", subject, _BODIES["amazon"], at=AT, source="gmail") is None
+
+
+def test_the_status_is_never_taken_from_the_body() -> None:
+    body = f"Pedido {AMAZON}. Enviado > Saiu para entrega > Entregue. Foi entregue."
+    assert parse_store_email("amazon", "Atualização", body, at=AT, source="gmail") is None
+
+
+@pytest.mark.parametrize(
+    ("store", "body"),
+    [
+        ("amazon", "sem número"),
+        ("amazon", f"{AMAZON} e 701-7654321-1234567"),
+        ("mercadolivre", ML),  # a long number with no "pedido" or "compra" before it
+        ("magalu", f"protocolo {MAGALU}"),
+        ("outra", f"pedido {AMAZON}"),
+    ],
+)
+def test_without_one_order_number_there_is_nothing(store: str, body: str) -> None:
+    assert parse_store_email(store, "Pedido enviado", body, at=AT, source="gmail") is None
+
+
+def test_code_product_and_date_only_when_named() -> None:
+    body = (
+        f"Pedido {AMAZON}\nProduto:\nFone de ouvido\n"
+        f"Código de rastreio: {CODE}\nPrevisão de entrega: 28/12"
+    )
+    found = parse_store_email("amazon", "Pedido enviado", body, at=AT, source="gmail")
+    assert found is not None
+    assert (found.code, found.product, found.eta) == (CODE, "Fone de ouvido", date(2026, 12, 28))
+    loose = f"Pedido {AMAZON}. {CODE}. Produtos que você pode gostar. 28/12"
+    found = parse_store_email("amazon", 'Enviado: "Fone"', loose, at=AT, source="gmail")
+    assert found is not None
+    assert (found.code, found.product, found.eta) == ("", "Fone", None)
+
+
+def test_two_products_name_none() -> None:
+    body = f"Pedido {AMAZON}\nProduto: Fone\nProduto: Capa"
+    found = parse_store_email("amazon", "Pedido enviado", body, at=AT, source="gmail")
+    assert found is not None
+    assert found.product == ""
+
+
+@pytest.mark.parametrize(
+    ("at", "written", "eta"),
+    [
+        (AT, "chega até 3 de janeiro", date(2027, 1, 3)),
+        (datetime(2027, 1, 2, tzinfo=UTC), "entrega prevista para 30/12", date(2026, 12, 30)),
+        (AT, "previsto para o dia 24/12/2026", date(2026, 12, 24)),
+        (AT, "previsão de entrega: 31/02", None),
+        (AT, "chega entre 24/12 e 26/12", None),
+        (AT, "chega dia 24", None),
+    ],
+)
+def test_the_year_comes_from_the_message(at: datetime, written: str, eta: date | None) -> None:
+    body = f"Pedido {AMAZON}. {written}."
+    found = parse_store_email("amazon", "Pedido enviado", body, at=at, source="gmail")
+    assert found is not None
+    assert found.eta == eta

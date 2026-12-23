@@ -15,6 +15,7 @@ class ParcelSourcePort(ABC):
 
     name: str
     attribution: ClassVar[Attribution | None] = None
+    follows_codes: ClassVar[bool] = True  # brings news of a tracking code by itself
 
     @abstractmethod
     async def fetch(self, parcels: Sequence[Parcel], now: datetime) -> Sequence[Sighting]:
@@ -23,6 +24,8 @@ class ParcelSourcePort(ABC):
 
 class ParcelLinkPort(ParcelSourcePort):
     """A source that reads the pages the owner links to."""
+
+    follows_codes: ClassVar[bool] = False
 
     @abstractmethod
     async def probe(self, url: str) -> str:

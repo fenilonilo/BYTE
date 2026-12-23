@@ -189,8 +189,7 @@ leite". As listas são as do Google Tasks: edite também pelo celular. Painel: s
 ## Encomendas
 
 - "Rastreia AB123456789BR, é o fone" (ou um link https) põe na lista; "cadê minhas encomendas?"
-  diz as cinco mais perto de chegar, sem falar código nem link. Por enquanto a lista só entra à
-  mão; nenhum e-mail é lido ainda.
+  diz as cinco mais perto de chegar, sem falar código nem link.
 - Link público de rastreio: o Byte lê a página ao adicionar e depois a cada 3 h, e um modelo diz
   em que pé está. Funciona com página pública que já vem escrita. Não funciona com página que pede
   login, nem com página montada por scripts (vem quase vazia): o Byte avisa na hora e só guarda na
@@ -212,6 +211,27 @@ leite". As listas são as do Google Tasks: edite também pelo celular. Painel: s
 - O Byte avisa uma vez: saiu para entrega, entregue, problema, passou da data prometida e 7 dias
   sem novidade. "Menos disso" silencia por 30 dias. O que chega hoje aparece no Hoje, no resumo do
   dia e em "algo que eu deva saber?".
+- **E-mails de loja (Amazon, Mercado Livre, Magalu)**: o Byte lê, a cada meia hora, os e-mails
+  dos últimos 30 dias dessas três lojas e põe o pedido na lista. Só abre a mensagem se o Google
+  confirmar (DKIM) que foi a loja que mandou. O corpo é lido na memória e descartado; ficam só
+  loja, número do pedido, produto, situação, código de rastreio (se escrito) e data prevista.
+  Nenhum modelo vê o e-mail. O que já era antigo na primeira leitura entra calado.
+- **Os padrões das lojas foram escritos sem nenhum e-mail real.** É provável que muita mensagem
+  não seja reconhecida (o diagnóstico "E-mails de loja (Gmail)" conta quantas). Para acertar,
+  mande duas ou três amostras de cada loja (enviado, saiu para entrega, entregue), com o assunto,
+  o endereço completo do remetente e o texto, **sem nome, endereço, CPF nem dados de pagamento**.
+- Ligar o Gmail, uma vez:
+  1. No Google Cloud Console, no mesmo projeto da Agenda, ative a **API do Gmail**.
+  2. Na tela de consentimento OAuth, adicione o escopo `gmail.readonly` (só leitura).
+  3. Publique o app (tire de "Testing"/"Teste": nesse modo o Google encerra o login em 7 dias).
+     O Google avisa que o app não é verificado; é o seu próprio app.
+  4. Numa máquina com navegador, rode `python backend/scripts/gmail_login.py` (com o
+     `client_secret.json` baixado do Console como argumento, se a máquina não tiver a
+     configuração do Byte). Ele mostra o token uma vez e não grava nada.
+  5. Ponha o token na variável `BYTE_GMAIL_REFRESH_TOKEN` da configuração do servidor (o ID e o
+     segredo do cliente são os mesmos da Agenda) e reinicie o Byte.
+  - Se o login expirar ou for revogado (trocar a senha do Google pode fazer isso), o diagnóstico
+    avisa: rode o script de novo. Agenda e Tarefas não são afetadas.
 - Arquivo: `data/parcels.json` (`BYTE_PARCELS_PATH`). Entregues saem da lista em 14 dias; apagada
   não volta sozinha por 60.
 

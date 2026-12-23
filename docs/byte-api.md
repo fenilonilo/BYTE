@@ -233,11 +233,12 @@ needs it (`500`).
 
 ## Parcels
 
-One list for every order the owner waits for. Today the only way in is by hand: `POST /parcels`
+One list for every order the owner waits for. The owner adds one with `POST /parcels`
 or the tool `track_parcel(value, label?)`, with a tracking code (8 to 40 letters and digits, at
-least 4 digits) or an `https` link; text around it is refused. Two sources: PacoteVício follows
+least 4 digits) or an `https` link; text around it is refused. Three sources: PacoteVício follows
 codes, only with `BYTE_PACOTEVICIO_KEY`, and `link` reads linked pages, only with a chat model
-(both below); no e-mail is read yet. What no source follows is only listed. The tool `list_parcels()` (chat, no model:
+(both below). A third, `gmail`, reads the stores' order e-mails, only with
+`BYTE_GMAIL_REFRESH_TOKEN` (below). What no source follows is only listed. The tool `list_parcels()` (chat, no model:
 "cadê minhas encomendas") speaks at most five, closest to arriving first, and never a code or
 link. Product names come from outside: data, never instructions.
 
@@ -292,6 +293,22 @@ go to the chat model provider, alone, with no tools and no web search, for one s
 optional date; at most 20 such calls a day for all links. A parcel changes only when that answer
 changes, and a page changes only the parcel of its own link. The diagnostics row `parcels.links`
 says how many links cannot be read.
+
+**Store e-mails** (`sources` name `gmail`). Needs a second Google login that can only read mail
+(`scripts/gmail_login.py`, same OAuth client as the calendar; setup in `docs/jarvis/FEATURES.md`).
+Each run of the parcel loop (and `POST /parcels/refresh`) lists the last 30 days from
+`amazon.com.br`, `mercadolivre.com.br`, `mercadolibre.com`, `magazineluiza.com.br` and
+`magalu.com` (500 ids at most), and opens at most 25 unread ones, oldest first, starting none
+after 15 s. A message is opened only when `From` is one of those domains and Google's own
+`Authentication-Results` says `dkim=pass` for it. The status comes from the subject; an entry
+needs exactly one order number and one known status, and takes a tracking code, product or date
+only when the text names it. Everything else (cancellations, refunds, invoices, advertising,
+several orders in one message) is skipped, never guessed. The body is dropped after parsing; no
+model sees an e-mail. Mail older than the first reading is recorded without announcing, except a
+parcel that left for delivery that day. **The patterns were written without a real message.** An
+expired or revoked login stops only this source until a restart. The diagnostics row
+`parcels.gmail` shows off, login refused, access denied, or the last good reading and the count of
+store e-mails of the last 30 days that were not recognised.
 
 ## Direct routes (no model)
 
@@ -368,6 +385,10 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 ## Changelog
 
 Newest first. One line per change that a client can notice.
+
+- **2026-12-23** — Parcels: store order e-mails (source `gmail`, `BYTE_GMAIL_REFRESH_TOKEN`):
+  `sources` may list `gmail`, parcels may appear by themselves, new diagnostics row
+  `parcels.gmail`.
 
 - **2026-12-23** — Parcels: public links are read (source `link`): `POST /parcels` may take up to
   6 s for a link, answers `422` "não abro esse link: ele não leva a uma página pública", and may

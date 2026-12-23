@@ -16,7 +16,7 @@ from app.adapters.memory.silent_speech import SilentSpeech
 from app.application import diagnostic_probes as probes
 from app.domain.exceptions import LightError, LiveVideoUnavailableError, MusicOfflineError
 from app.domain.host_status import HostStatus
-from app.domain.parcels import QuotaState
+from app.domain.parcels import MailboxState, QuotaState
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -172,3 +172,26 @@ async def test_parcel_links(count: int, expected: tuple[str, str]) -> None:
         return count
 
     assert await probes.parcel_links(unreadable)() == expected
+
+
+@pytest.mark.parametrize(
+    ("state", "status", "words"),
+    [
+        (MailboxState("token", False, None, 0), "error", "scripts/gmail_login.py"),
+        (MailboxState("api", True, None, 0), "error", "API do Gmail"),
+        (MailboxState("", True, None, 0), "degraded", "não consegui ler"),
+        (MailboxState("", False, None, 0), "ok", "ainda não li"),
+        (
+            MailboxState("", False, datetime(2026, 12, 23, 9, 5, tzinfo=UTC), 2),
+            "ok",
+            "última leitura 23/12 09:05; 2 e-mails de loja não reconhecidos",
+        ),
+    ],
+)
+async def test_parcel_mail(state: MailboxState, status: str, words: str) -> None:
+    async def read(now: datetime) -> MailboxState:
+        return state
+
+    got = await probes.parcel_mail(read, lambda: datetime(2026, 12, 23, tzinfo=UTC))()
+    assert got[0] == status
+    assert words in got[1]

@@ -91,7 +91,7 @@ class ParcelService:
     @property
     def followed(self) -> bool:
         """Whether anything would bring news of a tracking code by itself."""
-        return any(s is not self._links for s in self._sources)
+        return any(s.follows_codes for s in self._sources)
 
     @property
     def watches_links(self) -> bool:
@@ -207,11 +207,15 @@ class ParcelService:
             before = {p.id: p for p in await self._store.all()}
             parcels = dict(before)
             absorbed: dict[str, str] = {}
+            hushed: set[str] = set()  # changed by old mail
+            loud: set[str] = set()  # moved on by news that is news
             full = 0
             for sighting in sorted(sightings, key=lambda s: s.at):
                 # a date in the future would block all later news
                 seen = replace(sighting, at=min(sighting.at, now))
+                was = dict(parcels)
                 full += not self._place(seen, parcels, absorbed)
+                _mark(seen, was, parcels, absorbed, hushed=hushed, loud=loud)
             if full:
                 self._log.warning("parcels.full", count=full)
             for old, new in absorbed.items():
@@ -221,7 +225,8 @@ class ParcelService:
                 await self._move(old, stays, before)
             for parcel in parcels.values():
                 if parcel != before.get(parcel.id):
-                    await self._settle(before.get(parcel.id), parcel, now)
+                    old_mail = parcel.id in hushed - loud
+                    await self._settle(before.get(parcel.id), parcel, now, old_mail=old_mail)
             for old in absorbed:  # last: what stays is already saved with what they knew
                 if old in before:
                     await self._store.remove(old)
@@ -289,7 +294,9 @@ class ParcelService:
                 if said != parcel:
                     await self._store.put(said)
 
-    async def _settle(self, before: Parcel | None, parcel: Parcel, now: datetime) -> None:
+    async def _settle(
+        self, before: Parcel | None, parcel: Parcel, now: datetime, *, old_mail: bool
+    ) -> None:
         dropped = before.announced - parcel.announced if before else frozenset[str]()
         delivered = parcel.status is ParcelStatus.ENTREGUE
         if delivered and (before is None or before.status is not ParcelStatus.ENTREGUE):
@@ -297,6 +304,8 @@ class ParcelService:
         await self._cancel(parcel.id, dropped)
         first_and_over = before is None and (delivered or now - parcel.updated > STALE_NEWS)
         silent = ALL_KINDS if first_and_over else _stale_kinds(parcel, now)
+        if old_mail:  # "out" stays: one that left today is still to come
+            silent |= ALL_KINDS - {"out"}
         said = await self._announce(parcel, now, silent)
         await self._store.put(said)
         self._log.info(
@@ -349,6 +358,30 @@ class ParcelService:
         except Exception as exc:  # the gate only adds restraint
             self._log.warning("parcels.mute_unknown", error=type(exc).__name__)
             return False
+
+
+def _mark(
+    seen: Sighting,
+    was: dict[str, Parcel],
+    parcels: dict[str, Parcel],
+    absorbed: dict[str, str],
+    *,
+    hushed: set[str],
+    loud: set[str],
+) -> None:
+    """Which parcels this sighting changed as old mail, and which it moved on as news."""
+    for pid, parcel in parcels.items():
+        old = was.get(pid)
+        if parcel == old:
+            continue
+        if seen.silent:
+            hushed.add(pid)
+        elif parcel.status is not (old.status if old else ParcelStatus.DESCONHECIDO):
+            loud.add(pid)
+    for gone in was.keys() - parcels.keys():
+        for marked in (hushed, loud):
+            if gone in marked:
+                marked.add(absorbed[gone])
 
 
 def _stale_kinds(parcel: Parcel, now: datetime) -> frozenset[str]:

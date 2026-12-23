@@ -94,6 +94,7 @@ class Sighting:
     product: str = ""
     eta: date | None = None
     note: str = ""
+    silent: bool = False  # old mail read for the first time
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,6 +139,16 @@ class QuotaState:
     resting_until: datetime | None
     used: int  # requests in the last 30 days
     spent: bool  # no request left for now
+
+
+@dataclass(frozen=True, slots=True)
+class MailboxState:
+    """The store e-mails, as the diagnostics show them."""
+
+    refused: str  # "token": the login was not accepted; "api": access denied; "" is fine
+    failing: bool  # the last reading failed
+    read_at: datetime | None  # the last good one
+    unknown: int  # store e-mails of the last 30 days that told nothing
 
 
 @dataclass(frozen=True, slots=True)

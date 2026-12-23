@@ -40,6 +40,13 @@ def no_parcel_tracker(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def no_gmail(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A login of the developer's own must never reach the real mailbox."""
+    for name in ("API", "TOKEN_URL"):
+        monkeypatch.setattr(f"app.adapters.google.gmail_orders.{name}", "http://127.0.0.1:9/")
+
+
+@pytest.fixture(autouse=True)
 def clear_dependency_caches() -> Iterator[None]:
     """`lru_cache` singletons must not leak between tests."""
     for fn in _CACHED:
