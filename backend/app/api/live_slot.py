@@ -20,6 +20,10 @@ class LiveSlot:
     def __init__(self) -> None:
         self._current: WebSocket | None = None
 
+    @property
+    def busy(self) -> bool:
+        return self._current is not None
+
     async def claim(self, websocket: WebSocket) -> None:
         previous, self._current = self._current, websocket
         if previous is not None:

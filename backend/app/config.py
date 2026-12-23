@@ -11,6 +11,7 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.domain.diagnostics import ConfigIssue
 from app.domain.exceptions import ConfigError
+from app.domain.notices import parse_window
 from app.domain.plans import parse_block_alerts
 from app.domain.projects import PROJECT_NAME_PATTERN, Project, is_inside
 from app.domain.weekly import parse_weekly_report
@@ -105,6 +106,9 @@ class Settings(BaseSettings):
     memory_prompt_chars: int = Field(default=1500, gt=0)
     fast_path: bool = True  # short obvious commands skip the model
     scenes_path: str = "data/scenes.json"  # named device presets, read on every call
+    state_dir: str = "data/state"  # small values that survive a restart, one JSON file each
+    # Byte holds what it would say on its own in this local window ("22:00-07:00"); empty: never.
+    quiet_hours: str = ""
     routine_path: str = "data/rotina.md"  # the owner's routine, Markdown, in the vector index
     # Notion (the weekly planning), copied next to the routine as rotina-notion.md. Needs an
     # internal integration token shared with the Rotina page. Unset: no copy.
@@ -213,6 +217,18 @@ class Settings(BaseSettings):
         except ConfigError as exc:
             raise ValueError("expected weekday@HH:MM") from exc
         return value
+
+    @field_validator("quiet_hours")
+    @classmethod
+    def _quiet_hours_parse(cls, value: str) -> str:
+        try:
+            parse_window(value)
+        except ConfigError as exc:
+            raise ValueError("expected HH:MM-HH:MM") from exc
+        return value
+
+    def quiet_window(self) -> tuple[time, time] | None:
+        return parse_window(self.quiet_hours)
 
     def briefing_day_set(self) -> frozenset[int]:
         return frozenset(int(d) for d in self.briefing_days.split(","))

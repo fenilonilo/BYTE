@@ -69,6 +69,16 @@ offer the subprotocols `["bearer", <token>]`.
   Anything else drops it. An agent must not auto-confirm on the owner's behalf.
 - `client: "panel"` is reserved for the owner's panel (it unlocks the project terminal tools).
 
+### What Byte says on its own
+
+Code-made notices (briefing, nudge, block alerts, weekly report, action notices, Muse; not
+document-ready ones) wait while a `/live` session is open, during `BYTE_QUIET_HOURS`
+(`HH:MM-HH:MM`, off by default) and after "fica quieto hoje" (until 05:00). Those held by a
+conversation or the quiet hours are then spoken as one; those held by "fica quieto" are not
+spoken and are kept as missed. "Pode falar" ends it, "menos disso" mutes the last subject Byte
+raised by itself for 30 days (tool `quiet`; all three work in chat without the model). The
+owner's reminders, alarms, calendar warnings and `say` are never held.
+
 ### Segments and tools
 
 `segment` narrows the tools Byte may use. Omit it or send `auto` for all; an unknown segment is
@@ -78,7 +88,7 @@ offer the subprotocols `["bearer", <token>]`.
 |---|---|
 | `home` | `set_light`, `list_lights`, `set_climate`, `list_climates`, `home_status`, `run_scene`, `save_scene`, `delete_scene`, `list_scenes`, `schedule_action`, `list_scheduled_actions`, `cancel_scheduled_action`, `setup_routine`, `server_status`, `diagnostics`, `set_owner_filter` |
 | `music` | `play_music`, `queue_music`, `control_music`, `music_state`, `search_music`, `list_playlists`, `list_music_devices` |
-| `agenda` | `list_events`, `create_event`, `update_event`, `delete_event`, `create_reminder`, `list_reminders`, `cancel_reminder`, `daily_briefing`, `weekly_report`, `today_card`, `update_card`, `routine_tasks`, `checkin_task`, `create_task`, `edit_task`, `search_routine`, `remember`, `forget`, `list_memories`, `notify_phone`, `say` |
+| `agenda` | `list_events`, `create_event`, `update_event`, `delete_event`, `create_reminder`, `list_reminders`, `cancel_reminder`, `daily_briefing`, `weekly_report`, `today_card`, `update_card`, `routine_tasks`, `checkin_task`, `create_task`, `edit_task`, `search_routine`, `remember`, `forget`, `list_memories`, `notify_phone`, `say`, `quiet` |
 | `finance` | `finance_summary`, `month_total`, `add_expense`, `add_income`, `pending_bills`, `pay_bill`, `card_status` |
 | `weather` | `get_weather`, `show_weather`, `where_am_i` |
 | `cameras` | `camera_snapshot`, `open_camera_live`, `close_camera_live`, `move_camera` |
@@ -160,6 +170,10 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 
 Newest first. One line per change that a client can notice.
 
+- **2026-12-23** — Notices Byte raises on its own are now held during a `/live` session, quiet
+  hours (`BYTE_QUIET_HOURS`) and "fica quieto hoje"; several held ones arrive as one
+  `/ws/notifications` reminder with an id starting `held-`. Tool `quiet`, fast path "fica quieto
+  hoje" / "pode falar" / "menos disso".
 - **2026-12-22** — Owner-only wake, off by default: `GET`/`POST /voice/owner-only`, tool
   `set_owner_filter`, fast path "só me escuta" / "escuta todo mundo", and message
   `{"type":"owner_only"}` on `/ws/notifications`.

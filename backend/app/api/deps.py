@@ -23,6 +23,7 @@ from app.adapters.files.json_host_status import JsonHostStatus
 from app.adapters.files.json_memory_store import JsonMemoryStore
 from app.adapters.files.json_reminder_store import JsonReminderStore
 from app.adapters.files.json_scenes import JsonScenes
+from app.adapters.files.json_state import JsonState
 from app.adapters.files.local_documents import LocalDocuments
 from app.adapters.firebase.firebase_push import FirebasePush, read_key
 from app.adapters.go2rtc.go2rtc_video import Go2rtcVideo
@@ -62,6 +63,7 @@ from app.application.knowledge_indexer import KnowledgeIndexer
 from app.application.lynus import Lynus, LynusLimits
 from app.application.muse_hub import MuseHub
 from app.application.music_ducker import MusicDucker
+from app.application.notice_desk import NoticeDesk
 from app.application.owner_filter import OwnerFilter
 from app.application.pending_actions import PendingActionStore
 from app.application.phone_location import PhoneLocation
@@ -121,6 +123,7 @@ if TYPE_CHECKING:
     from app.ports.routine_writer import RoutineWriterPort
     from app.ports.scenes import ScenesPort
     from app.ports.speech import SpeechPort
+    from app.ports.state import StatePort
     from app.ports.weather import WeatherPort
 
 
@@ -412,6 +415,26 @@ def get_host_status() -> HostStatusPort | None:
 
 
 @lru_cache
+def get_state() -> StatePort:
+    return JsonState(Path(get_settings().state_dir))
+
+
+async def _nobody_away() -> bool:
+    return False  # until the phone reports presence
+
+
+@lru_cache
+def get_notice_desk() -> NoticeDesk:
+    return NoticeDesk(
+        get_state(),
+        get_wall_clock(),
+        get_settings().quiet_window(),
+        talking=lambda: get_live_slot().busy,
+        away=_nobody_away,
+    )
+
+
+@lru_cache
 def get_reminder_hub() -> ReminderHub:
     return ReminderHub(
         get_reminder_store(),
@@ -420,6 +443,7 @@ def get_reminder_hub() -> ReminderHub:
         get_logger(),
         phone=get_push(),
         push_after=timedelta(seconds=get_settings().push_after_seconds),
+        desk=get_notice_desk(),
     )
 
 
@@ -1046,6 +1070,7 @@ def get_tools() -> Registry[Tool]:
         host_status=get_host_status(),
         diagnostics=get_diagnostics(),
         owner_filter=get_owner_filter(),
+        notices=get_notice_desk(),
         documents=(store, get_week_data(), get_wall_clock())
         if (store := get_documents())
         else None,

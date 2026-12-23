@@ -61,6 +61,10 @@ class LiveSessionError(DomainError):
     """Raised when a live (voice) session cannot be opened or breaks."""
 
 
+class StateError(DomainError):
+    """A small persisted value could not be read or written."""
+
+
 class ConfigError(DomainError):
     """Raised at boot when settings are invalid."""
 

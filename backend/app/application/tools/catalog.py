@@ -53,6 +53,7 @@ from app.application.tools.music import (
     QueueMusic,
     SearchMusic,
 )
+from app.application.tools.notices import Quiet
 from app.application.tools.plans import TodayCard, UpdateCard
 from app.application.tools.projects import CloseProject, OpenProject, SearchProjects
 from app.application.tools.push import NotifyPhone
@@ -73,6 +74,7 @@ if TYPE_CHECKING:
     from app.application.camera_live import CameraLive
     from app.application.diagnostics import Diagnostics
     from app.application.lynus import Lynus
+    from app.application.notice_desk import NoticeDesk
     from app.application.owner_filter import OwnerFilter
     from app.application.phone_location import PhoneLocation
     from app.application.project_session import ProjectSession
@@ -138,6 +140,7 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
     camera_live: CameraLive | None = None,
     muse: MuseQueuePort | None = None,
     owner_filter: OwnerFilter | None = None,
+    notices: NoticeDesk | None = None,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     wall_clock: Callable[[], datetime] | None = None,
 ) -> Registry[Tool]:
@@ -166,6 +169,7 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
     `camera_live` is the live video view; without it, no `open_camera_live`/`close_camera_live`.
     `muse` is the task queue shared with the Muse bridge; without it, no Muse tools.
     `owner_filter` relays "only my voice" to the voice client; without it, no `set_owner_filter`.
+    `notices` is the gate of what Byte says on its own; without it, no `quiet`.
     `sleep` waits while a camera moves (tests pass a fake).
     `wall_clock` is the owner's clock for the money tools; defaults to the reminders' clock."""
     known = known or KnownUris()
@@ -249,6 +253,8 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
         tools += (OpenCameraLive(camera_live), CloseCameraLive(camera_live))
     if muse is not None:
         tools += (DelegateToMuse(muse), MuseTaskStatusTool(muse))
+    if notices is not None:
+        tools += (Quiet(notices),)
     if owner_filter is not None:
         tools += (SetOwnerFilter(owner_filter),)
     if weekly is not None:

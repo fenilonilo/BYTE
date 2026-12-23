@@ -56,6 +56,12 @@ semana o Byte fala tarefas do Notion por Tipo (feitas, mínimas, furou, ainda pl
 sequência de dias em dia, corridas, gastos dos últimos 7 dias (top 2 categorias, saldo do mês)
 e as 3 primeiras tarefas de segunda. Sem modelo. Chat/voz: `weekly_report`; HTTP:
 `GET /api/v1/weekly-report`.
+- **Hora de falar** — o que o Byte diz por conta própria (briefing, cobrança, blocos, relatório,
+ações, Muse) espera o fim da conversa e do horário de silêncio (`BYTE_QUIET_HOURS=22:00-07:00`,
+vazio = nunca) e sai junto, numa frase só. "Fica quieto hoje" silencia até as 5h (o que ficou
+guardado não é falado depois); "pode falar" volta; "menos disso" cala por 30 dias o último
+assunto que o Byte puxou sozinho (tool `quiet`). Seus lembretes, alarmes, avisos da agenda e
+`say` passam sempre. Sem modelo.
 - **Notificações no celular** — ver `docs/jarvis/ntfy.md` (plano 08).
 
 ## Listas (Google Tasks)

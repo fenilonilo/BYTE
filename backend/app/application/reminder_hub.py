@@ -1,16 +1,27 @@
 from __future__ import annotations
 
+import asyncio
 import contextlib
 from abc import ABC, abstractmethod
+from dataclasses import replace
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from app.domain.exceptions import ReminderNotFoundError, SpeechError
-from app.domain.reminders import CALENDAR_PREFIX, ReminderKind, calendar_warnings
+from app.domain.notices import NoticeClass, NoticeContext, Route, merged, notice_class, route
+from app.domain.reminders import (
+    AUTO_PREFIX,
+    CALENDAR_PREFIX,
+    HELD_PREFIX,
+    ReminderKind,
+    calendar_warnings,
+)
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable
     from datetime import datetime
 
+    from app.application.notice_desk import NoticeDesk
     from app.domain.reminders import Reminder
     from app.ports.calendar import CalendarPort
     from app.ports.logger import LoggerPort
@@ -19,6 +30,8 @@ if TYPE_CHECKING:
     from app.ports.speech import SpeechPort
 
 CALENDAR_LEAD = timedelta(minutes=10)
+DESK_TIMEOUT = 5.0
+_OPEN = NoticeContext(quiet=False, talking=False, away=False, spontaneous_today=0)
 
 
 class ReminderListener(ABC):
@@ -43,6 +56,7 @@ class ReminderHub:
         *,
         phone: PushPort | None = None,
         push_after: timedelta = timedelta(seconds=60),
+        desk: NoticeDesk | None = None,
     ) -> None:
         self._store = store
         self._speech = speech
@@ -55,6 +69,13 @@ class ReminderHub:
         self._sent: set[str] = set()
         # ponytail: in memory, so a restart inside the 10-minute window repeats a warning once
         self._warned: set[str] = set()
+        self._desk = desk
+        self._desk_errors: set[str] = set()
+        # ponytail: in memory, so a restart may text an away owner the same reminder twice
+        self._copied: set[str] = set()
+        self._released = 0  # spontaneous notices let out by this tick, not yet in the count
+        # a device connecting ticks too: two ticks at once would merge the same notices twice
+        self._ticking = asyncio.Lock()
 
     def attach(self, listener: ReminderListener) -> None:
         self._listener = listener
@@ -66,43 +87,205 @@ class ReminderHub:
             self._sent.clear()  # never acked by the link that left: the phone may take it
 
     async def tick(self, now: datetime) -> None:
-        for reminder in await self._store.all():
-            if reminder.is_expired(now):
-                await self._forget(reminder.id)
-            elif (
-                self._listener is not None
-                and reminder.is_due(now)
-                and reminder.id not in self._sent
-            ):
-                self._sent.add(reminder.id)
-                await self._listener.push(reminder, await self._voice(reminder))
-                self._log.info("reminders.sent", reminder_id=reminder.id)
-            elif (
-                self._phone is not None
-                and reminder.phone_fallback
-                # a device that got it is still playing it (an alarm rings until stopped)
-                and reminder.id not in self._sent
-                and reminder.at + self._push_after <= now
-            ):
-                await self._to_phone(self._phone, reminder, now)
+        async with self._ticking:
+            self._desk_errors.clear()
+            self._released = 0
+            ctx = _OPEN
+            reminders = await self._store.all()
+            if self._desk is not None:
+                ctx = await self._ask(self._desk.context(), _OPEN)
+                reminders = await self._sweep(self._desk, reminders, now)
+                reminders = await self._merge(self._desk, reminders, ctx, now)
+            for reminder in reminders:
+                if reminder.is_expired(now):
+                    await self._forget(reminder.id)
+                elif reminder.is_due(now):
+                    await self._fire(reminder, ctx, now)
 
     async def ack(self, reminder_id: str) -> None:
+        if self._desk is not None and reminder_id.startswith(AUTO_PREFIX):
+            for reminder in await self._store.all():
+                if reminder.id == reminder_id:
+                    await self._ask(self._desk.delivered(reminder), None)
         await self._delivered(reminder_id)
         self._log.info("reminders.acked", reminder_id=reminder_id)
+
+    async def _ask[T](self, call: Awaitable[T], default: T) -> T:
+        """The desk only ever adds restraint: when it fails, Byte speaks as it did without it."""
+        try:
+            return await asyncio.wait_for(call, DESK_TIMEOUT)
+        except Exception as exc:
+            error = type(exc).__name__
+            if error not in self._desk_errors:
+                self._desk_errors.add(error)
+                self._log.error("notices.desk_failed", error=error)
+            return default
+
+    async def _sweep(
+        self, desk: NoticeDesk, reminders: tuple[Reminder, ...], now: datetime
+    ) -> tuple[Reminder, ...]:
+        """Moves to the missed list what will never be spoken."""
+        kept: list[Reminder] = []
+        for reminder in reminders:
+            if notice_class(reminder) is NoticeClass.OWNER or reminder.id in self._sent:
+                kept.append(reminder)
+            elif reminder.is_expired(now):
+                await self._ask(desk.missed(reminder), None)
+                await self._forget(reminder.id)
+            elif (
+                reminder.is_due(now)
+                and await self._ask(desk.silenced(reminder), False)
+                and await self._miss(desk, reminder)
+            ):
+                await self._forget(reminder.id)
+            else:
+                kept.append(reminder)
+        return tuple(kept)
+
+    async def _miss(self, desk: NoticeDesk, reminder: Reminder) -> bool:
+        async def record() -> bool:
+            await desk.missed(reminder)
+            return True
+
+        done = await self._ask(record(), False)
+        if done:
+            self._log.info(
+                "notices.missed", reminder_id=reminder.id, notice=notice_class(reminder).value
+            )
+        return done
+
+    async def _merge(
+        self,
+        desk: NoticeDesk,
+        reminders: tuple[Reminder, ...],
+        ctx: NoticeContext,
+        now: datetime,
+    ) -> tuple[Reminder, ...]:
+        """Two or more notices held until now are said as one."""
+        held = await self._ask(desk.held(), frozenset[str]())
+        batch: list[Reminder] = []
+        spontaneous = 0
+        for reminder in reminders:
+            if (
+                reminder.id not in held
+                or reminder.id in self._sent
+                or reminder.id.startswith(HELD_PREFIX)  # already a merge: it waits as it is
+                or not reminder.is_due(now)
+                or self._route(reminder, ctx, spontaneous) is Route.HOLD
+            ):
+                continue
+            batch.append(reminder)
+            spontaneous += notice_class(reminder) is NoticeClass.SPONTANEOUS
+        if len(batch) < 2:  # noqa: PLR2004 - one alone goes out as it is
+            return reminders
+        one = merged(tuple(batch), now)
+        await self._store.put(one)  # before the originals go: a crash must not lose them
+        for reminder in batch:
+            if reminder.text.rstrip(" .") not in one.text:  # cut off by the spoken limit
+                await self._ask(desk.missed(reminder), None)
+            await self._ask(desk.delivered(reminder), None)
+            await self._forget(reminder.id)
+        self._released += spontaneous
+        self._log.info("notices.merged", reminder_id=one.id, count=len(batch))
+        return (*(r for r in reminders if r not in batch), one)
+
+    def _route(self, reminder: Reminder, ctx: NoticeContext, extra: int) -> Route:
+        used = (
+            ctx.spontaneous_today
+            + extra
+            + sum(i.startswith(AUTO_PREFIX) for i in self._sent)  # out, not yet acked
+        )
+        path = route(reminder, replace(ctx, spontaneous_today=used))
+        return Route.HOLD if path is Route.PHONE and self._phone is None else path
+
+    async def _fire(self, reminder: Reminder, ctx: NoticeContext, now: datetime) -> None:
+        cls = notice_class(reminder)
+        # nobody is home to hear it: the owner's own also go to the phone, once
+        copy = ctx.away and cls is NoticeClass.OWNER
+        if reminder.id in self._sent:  # a device that got it is still playing it
+            if copy:
+                await self._copy(reminder, now)
+            return
+        path = self._route(reminder, ctx, self._released)
+        if path is Route.HOLD:
+            if await self._hold(reminder):
+                return
+            path = Route.DELIVER
+        if self._phone is not None and path is Route.PHONE:
+            await self._to_phone(self._phone, reminder, now, path)
+        elif self._listener is not None:
+            self._sent.add(reminder.id)
+            await self._listener.push(reminder, await self._voice(reminder))
+            self._log.info(
+                "reminders.sent", reminder_id=reminder.id, notice=cls.value, route=path.value
+            )
+            if copy:
+                await self._copy(reminder, now)
+        elif (
+            self._phone is not None
+            and reminder.phone_fallback
+            and reminder.at + self._push_after <= now
+        ):
+            await self._to_phone(self._phone, reminder, now, path)
+
+    async def _hold(self, reminder: Reminder) -> bool:
+        """False when it cannot be recorded."""
+        if self._desk is None:
+            return False
+        new = await self._ask(self._desk.hold(reminder.id), None)
+        if new:
+            self._log.info(
+                "notices.held",
+                reminder_id=reminder.id,
+                notice=notice_class(reminder).value,
+                route=Route.HOLD.value,
+            )
+        return new is not None
+
+    async def _copy(self, reminder: Reminder, now: datetime) -> None:
+        if (
+            self._phone is None
+            or not reminder.phone_fallback
+            or reminder.id in self._copied
+            or self._phone_retry.get(reminder.id, now) > now
+        ):
+            return
+        urgent = reminder.kind is ReminderKind.ALARM
+        if await self._phone.send(
+            "Byte", reminder.text, "urgent" if urgent else "default", "agenda"
+        ):
+            self._copied.add(reminder.id)
+            self._log.info("reminders.copied", reminder_id=reminder.id)
+        else:
+            self._phone_retry[reminder.id] = now + self._push_after
+            self._log.warning("reminders.push_failed", reminder_id=reminder.id)
 
     async def _delivered(self, reminder_id: str) -> None:
         if reminder_id.startswith(CALENDAR_PREFIX):
             self._warned.add(reminder_id)
         await self._forget(reminder_id)
 
-    async def _to_phone(self, phone: PushPort, reminder: Reminder, now: datetime) -> None:
+    async def _to_phone(
+        self, phone: PushPort, reminder: Reminder, now: datetime, path: Route
+    ) -> None:
         """No device took it in time (away from home): tell the phone, once it gets through."""
+        if reminder.id in self._copied:  # the phone already has it
+            await self._delivered(reminder.id)
+            return
         if self._phone_retry.get(reminder.id, now) > now:
             return
         urgent = reminder.kind is ReminderKind.ALARM
         if await phone.send("Byte", reminder.text, "urgent" if urgent else "default", "agenda"):
+            if self._desk is not None and notice_class(reminder) is NoticeClass.SPONTANEOUS:
+                await self._ask(self._desk.delivered(reminder), None)
+                self._released += 1
             await self._delivered(reminder.id)
-            self._log.info("reminders.pushed", reminder_id=reminder.id)
+            self._log.info(
+                "reminders.pushed",
+                reminder_id=reminder.id,
+                notice=notice_class(reminder).value,
+                route=path.value,
+            )
         else:  # keep it: the device still says it on reconnect; the phone is retried later
             self._phone_retry[reminder.id] = now + self._push_after
             self._log.warning("reminders.push_failed", reminder_id=reminder.id)
@@ -133,5 +316,10 @@ class ReminderHub:
     async def _forget(self, reminder_id: str) -> None:
         self._sent.discard(reminder_id)
         self._phone_retry.pop(reminder_id, None)
+        self._copied.discard(reminder_id)
         with contextlib.suppress(ReminderNotFoundError):
             await self._store.remove(reminder_id)
+        if self._desk is not None and reminder_id in await self._ask(
+            self._desk.held(), frozenset[str]()
+        ):
+            await self._ask(self._desk.unhold(reminder_id), None)

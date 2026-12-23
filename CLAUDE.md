@@ -95,7 +95,7 @@ filter (`segment` omitted or `auto` = all tools; unknown segment = `404`).
 |---|---|---|
 | `home` | Lights (Tuya, local network) and the air conditioner (LG ThinQ); "only my voice wakes you" on the server's voice client (`set_owner_filter`) | `LightPort`, `ClimatePort`, `OwnerFilter` |
 | `music` | Spotify playback on a Spotify Connect device | `MusicPort` |
-| `agenda` | Events (Google Calendar), reminders and alarms, named by title (never by id), and the owner's routine (`BYTE_ROUTINE_PATH`, indexed with the project docs, searched by `search_routine`) | `CalendarPort`, `ReminderStorePort` |
+| `agenda` | Events (Google Calendar), reminders and alarms, named by title (never by id), and the owner's routine (`BYTE_ROUTINE_PATH`, indexed with the project docs, searched by `search_routine`), and what Byte says on its own (`quiet`: "fica quieto hoje", "pode falar", "menos disso") | `CalendarPort`, `ReminderStorePort`, `StatePort` |
 | `finance` | Expenses, income, bills and cards (FinFlow over MCP) | `ExpensesPort` |
 | `weather` | Current weather and forecast for the home city, any city or `"aqui"`; where the owner's phone is (`where_am_i`, reported by the Android app only while open, kept in memory) | `WeatherPort`, `PhoneLocation` |
 | `cameras` | Still JPEG from a named home camera (ONVIF snapshot over HTTP), shown in the panel; the model never sees the image (`camera_snapshot`, `BYTE_CAMERAS`). Live WebRTC view through the go2rtc sidecar (`open_camera_live`, `close_camera_live`, `BYTE_GO2RTC_URL`) and PTZ (`move_camera`, ONVIF) | `CameraPort`, `LiveVideoPort` |
