@@ -85,7 +85,7 @@ Code-made notices (briefing, nudge, block alerts, weekly report, action notices,
 document-ready ones) wait while a `/live` session is open, during `BYTE_QUIET_HOURS`
 (`HH:MM-HH:MM`, off by default) and after "fica quieto hoje" (until 05:00). Those held by a
 conversation or the quiet hours are then spoken as one; those held by "fica quieto" are not
-spoken and are kept as missed. "Pode falar" ends it, "menos disso" mutes the last subject Byte
+spoken and are kept as missed. "Pode falar" ends it and also ends a running focus; "menos disso" mutes the last subject Byte
 raised by itself for 30 days (tool `quiet`; all three work in chat without the model). The
 owner's reminders, alarms, calendar warnings and `say` are never held.
 
@@ -163,15 +163,15 @@ briefing says "Hoje é feriado: X." or, up to 7 days ahead, "Próximo feriado: X
 `GET /status` answers `{"mood": "normal", "focus_until": null, "attention": null}`. It never fails
 because a source is down: it then reads `normal`, no focus, no attention. The same object plus
 `"type": "status"` is pushed on `/ws/notifications` and `/ws/panel`, once on connect (after the
-reminder backlog) and then only when it changed (checked every 30 s). It never comes between a
+reminder backlog) and then only when it changed (checked every 5 s). It never comes between a
 reminder's header and its audio.
 
 - `mood`: `preocupado` (the server reports problems), else `orgulhoso` (study streak of 7 or
-  more, 9:00 to 22:00), else `sonolento` (23:00 to 6:00), else `animado` (9:00 to 12:00), else
+  more, today not counted against it while unfinished, 9:00 to 22:00), else `sonolento` (23:00 to 6:00), else `animado` (9:00 to 12:00), else
   `normal`. It is only shown; it changes nothing Byte does or says. Its sources are read every
   10 minutes.
 - `focus_until`: ISO 8601 with offset while a focus runs, else `null`. Count down on the client;
-  there is no push per minute, and a passed time may be followed by the `null` up to 30 s later.
+  there is no push per minute, and a passed time may be followed by the `null` up to 5 s later.
 - `attention`: always `null` for now.
 
 Focus: tool `focus(minutes)` (1 to 180; 0 ends it); "foco por 25 minutos", "foco por meia hora",
@@ -179,7 +179,8 @@ Focus: tool `focus(minutes)` (1 to 180; 0 ends it); "foco por 25 minutos", "foco
 runs the scene "foco" when there is one. While it runs, the notices Byte raises on its own are
 held; alarms, reminders and calendar warnings are not. At the end Byte says a short line
 (reminder id `focus-...`, not listed in `GET /reminders`) and then what it held. Ending it early
-skips that line, but what was held is spoken right after. A new start replaces the running one.
+skips that line, but what was held is spoken right after; "pode falar" ends it the same way ("fica quieto"
+and "menos disso" leave it running). A new start replaces the running one.
 
 ## Direct routes (no model)
 
@@ -255,6 +256,8 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 
 Newest first. One line per change that a client can notice.
 
+- **2026-12-23** — Status changes are pushed within 5 s (was 30 s). The `orgulhoso` mood shows
+  during the day, not only after the last task. "Pode falar" (`quiet` normal) also ends a focus.
 - **2026-12-23** — New `GET /status` (mood, focus, attention) and a `{"type":"status"}` push on
   `/ws/notifications` and `/ws/panel`. New focus mode: tool `focus`, fast path "foco por N
   minutos" and "para o foco"; its end is a `focus-` reminder on `/ws/notifications`.

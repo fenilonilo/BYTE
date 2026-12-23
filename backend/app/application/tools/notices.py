@@ -12,6 +12,7 @@ from app.domain.tools import ToolSpec
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from app.application.focus import Focus
     from app.application.notice_desk import NoticeDesk
 
 MUTE_DAYS = 30
@@ -36,8 +37,9 @@ class Quiet(Tool):
         segment="agenda",
     )
 
-    def __init__(self, desk: NoticeDesk) -> None:
+    def __init__(self, desk: NoticeDesk, focus: Focus | None = None) -> None:
         self._desk = desk
+        self._focus = focus
 
     async def execute(self, args: Mapping[str, object], key: str) -> str:
         mode = opt_enum(args, "mode", QuietMode)
@@ -47,13 +49,15 @@ class Quiet(Tool):
             await self._desk.quiet_today(True)
             return "Certo, fico quieto até as 5."
         if mode is QuietMode.NORMAL:
+            focused = self._focus is not None and await self._focus.stop()
             waiting = await self._desk.quiet_today(False)
             hint = " Segurei alguns avisos: pergunte se tem algo que você deva saber."
             end = self._desk.quiet_hours_end()
+            ended = "O foco acabou" if focused else "O dia quieto acabou"
             reply = (
                 "Pode deixar, voltei a falar."
                 if end is None
-                else f"O dia quieto acabou, mas o horário de silêncio segue até {spoken_time(end)}."
+                else f"{ended}, mas o horário de silêncio segue até {spoken_time(end)}."
             )
             return reply + (hint if waiting else "")
         kind = await self._desk.last_kind()

@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from app.ports.logger import LoggerPort
     from app.ports.routine_source import RoutineSourcePort
 
-PUSH_EVERY_SECONDS = 30.0
+PUSH_EVERY_SECONDS = 5.0  # one small state file per check
 INPUTS_EVERY_SECONDS = 600.0
 INPUT_TIMEOUT = 10.0
 SEND_TIMEOUT = 5.0  # a dead screen must not hold its socket against an alarm
@@ -130,7 +130,8 @@ def study_streak(
     async def read() -> int:
         today = clock().date()
         tasks = await notion.tasks(today - STREAK_WINDOW, today + timedelta(days=1))
-        return streak_days(tasks, today)
+        # today still unfinished must not hide yesterday's streak until the evening
+        return max(streak_days(tasks, today), streak_days(tasks, today - timedelta(days=1)))
 
     return read
 

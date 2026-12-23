@@ -5,10 +5,13 @@ from datetime import UTC, datetime, time, timedelta
 import pytest
 
 from app.adapters.memory.in_memory_state import InMemoryState
+from app.application.focus import Focus
 from app.application.notice_desk import NoticeDesk
 from app.application.tools.notices import Quiet
 from app.domain.exceptions import ToolArgumentError
 from app.domain.reminders import Reminder, ReminderKind
+from tests.fakes.logger import RecordingLogger
+from tests.unit.application.test_briefing import MemReminders
 
 NOW = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
 
@@ -23,7 +26,13 @@ class World:
         self.desk = NoticeDesk(
             InMemoryState(), lambda: self.now, window, talking=lambda: False, away=away
         )
-        self.tool = Quiet(self.desk)
+        self.focus = Focus(
+            InMemoryState(),
+            lambda: self.now,
+            reminders=MemReminders(),
+            log=RecordingLogger(),
+        )
+        self.tool = Quiet(self.desk, self.focus)
 
     async def say(self, mode: str) -> str:
         return await self.tool.execute({"mode": mode}, "k")
@@ -98,3 +107,29 @@ def test_spec_is_one_enum_in_the_agenda() -> None:
     spec = World().tool.spec
     assert (spec.name, spec.segment) == ("quiet", "agenda")
     assert spec.parameters["required"] == ["mode"]
+
+
+@pytest.mark.unit
+async def test_normal_ends_a_running_focus() -> None:
+    w = World()
+    await w.focus.start(25)
+    assert await w.say("normal") == "Pode deixar, voltei a falar."
+    assert await w.focus.until() is None
+
+
+@pytest.mark.unit
+async def test_normal_in_quiet_hours_does_not_claim_a_quiet_day_when_only_focus_ran() -> None:
+    w = World((time(11), time(13, 30)))
+    await w.focus.start(25)
+    assert await w.say("normal") == (
+        "O foco acabou, mas o horário de silêncio segue até às 13 e 30."
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("mode", ["quieto", "menos"])
+async def test_the_other_modes_leave_focus_alone(mode: str) -> None:
+    w = World()
+    until = await w.focus.start(25)
+    await w.say(mode)
+    assert await w.focus.until() == until

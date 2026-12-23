@@ -150,3 +150,21 @@ async def test_trouble_is_the_reports_problems_and_an_unreadable_server_is_not_o
     assert not await server_trouble(Host(10), lambda: NOW)()  # pyright: ignore[reportArgumentType]
     with pytest.raises(HostStatusUnavailableError):
         await server_trouble(Host(None), lambda: NOW)()  # pyright: ignore[reportArgumentType]
+
+
+@pytest.mark.parametrize(
+    ("today", "expected"), [("Planejada", 3), ("Feita", 4)], ids=["unfinished", "finished"]
+)
+async def test_an_unfinished_today_does_not_end_the_streak(today: str, expected: int) -> None:
+    class Notion:
+        async def tasks(self, start: date, end: date) -> tuple[RoutineTask, ...]:
+            return tuple(
+                RoutineTask(NOW.date() - timedelta(days=n), "", None, "x", "go", status, "", "")
+                for n, status in enumerate((today, "Feita", "Feita", "Feita"))
+            )
+
+    assert await study_streak(Notion(), lambda: NOW)() == expected  # pyright: ignore[reportArgumentType]
+
+
+def test_focus_shows_within_seconds() -> None:
+    assert status_module.PUSH_EVERY_SECONDS == 5.0

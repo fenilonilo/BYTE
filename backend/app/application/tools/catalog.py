@@ -280,7 +280,7 @@ def build_tool_registry(  # noqa: PLR0912, PLR0915 - one branch per optional fea
     if muse is not None:
         tools += (DelegateToMuse(muse), MuseTaskStatusTool(muse))
     if notices is not None:
-        tools += (Quiet(notices),)
+        tools += (Quiet(notices, focus),)
     if questions is not None:
         tools += (AnswerQuestion(questions),)
     if holidays is not None:
