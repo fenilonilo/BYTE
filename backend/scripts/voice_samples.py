@@ -15,8 +15,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from app.config import load_settings
+from app.domain.exceptions import SpeechError
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from app.config import Settings
     from app.ports.speech import SpeechPort
 
@@ -28,23 +31,44 @@ SENTENCES = (
 )
 
 
-def voices(settings: Settings) -> dict[str, SpeechPort]:
-    found: dict[str, SpeechPort] = {}
-    if settings.piper_model:
-        from app.adapters.piper.piper_speech import PiperSpeech  # noqa: PLC0415 - optional extra
+def piper(model: str) -> SpeechPort:
+    from app.adapters.piper.piper_speech import PiperSpeech  # noqa: PLC0415 - optional extra
 
-        found["piper"] = PiperSpeech(settings.piper_model)
+    return PiperSpeech(model)
+
+
+def gemini(key: str, settings: Settings) -> SpeechPort:
+    from google import genai  # noqa: PLC0415 - optional extra
+
+    from app.adapters.gemini.speech import GeminiSpeech  # noqa: PLC0415 - optional extra
+
+    client = genai.Client(api_key=key)
+    return GeminiSpeech(client, settings.gemini_tts_model, settings.gemini_voice)
+
+
+def failed(name: str, exc: BaseException) -> None:
+    """Only the type: a vendor message may echo the request."""
+    cause = exc.__cause__ if isinstance(exc, SpeechError) else None
+    print(f"{name}: falhou ({type(cause or exc).__name__})")
+
+
+def voices(settings: Settings) -> dict[str, SpeechPort]:
+    builders: dict[str, Callable[[], SpeechPort]] = {}
+    if model := settings.piper_model:
+        builders["piper"] = lambda: piper(model)
     else:
         print("Sem BYTE_PIPER_MODEL: não dá para gerar a voz do Piper.")
     if settings.gemini_api_key is not None:
-        from google import genai  # noqa: PLC0415 - optional extra
-
-        from app.adapters.gemini.speech import GeminiSpeech  # noqa: PLC0415 - optional extra
-
-        client = genai.Client(api_key=settings.gemini_api_key.get_secret_value())
-        found["gemini"] = GeminiSpeech(client, settings.gemini_tts_model, settings.gemini_voice)
+        key = settings.gemini_api_key.get_secret_value()
+        builders["gemini"] = lambda: gemini(key, settings)
     else:
         print("Sem BYTE_GEMINI_API_KEY: não dá para gerar a voz do Gemini.")
+    found: dict[str, SpeechPort] = {}
+    for name, build in builders.items():
+        try:
+            found[name] = build()
+        except Exception as exc:  # one voice that cannot load must not hide the other
+            failed(name, exc)
     return found
 
 
@@ -54,8 +78,8 @@ async def main() -> None:
         for number, sentence in enumerate(SENTENCES, start=1):
             try:
                 pcm = await asyncio.wait_for(speech.synthesize(sentence), 60)
-            except Exception as exc:  # only the type: a vendor message may echo the request
-                print(f"{name}: falhou ({type(exc.__cause__ or exc).__name__})")
+            except Exception as exc:
+                failed(name, exc)
                 break
             path = folder / f"{name}-{number}.wav"
             with wave.open(str(path), "wb") as wav:

@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from app.adapters.files.cached_speech import CachedSpeech
 from app.adapters.files.json_reminder_store import JsonReminderStore
 from app.adapters.memory.in_memory_calendar import InMemoryCalendar
 from app.application.reminder_hub import ReminderHub, ReminderListener
@@ -338,3 +339,35 @@ async def test_an_alarm_goes_out_before_a_slow_reminder_with_its_own_voice(tmp_p
     finally:
         tick.cancel()
     assert device.got == [("wake", ReminderKind.ALARM, b"acorda")]
+
+
+class CountedHang(HangingSpeech):
+    calls = 0
+
+    async def synthesize(self, text: str) -> bytes:
+        self.calls += 1
+        return await super().synthesize(text)
+
+
+@pytest.mark.unit
+async def test_one_slow_network_voice_costs_the_tick_a_single_timeout(tmp_path: Path) -> None:
+    primary, log = CountedHang(), RecordingLogger()
+    speech = CachedSpeech(
+        primary,
+        EchoSpeech(),
+        tmp_path / "speech",
+        voice="v",
+        model="m",
+        log=log,
+        clock=lambda: NOW,
+        timeout=0.05,
+    )
+    store = JsonReminderStore(tmp_path / "r.json")
+    hub = ReminderHub(store, speech, InMemoryCalendar(), log)
+    device = Device()
+    hub.attach(device)
+    for rid in ("a", "b", "c"):
+        await store.put(due(rid))
+    await asyncio.wait_for(hub.tick(NOW), 2)
+    assert [audio for _, _, audio in device.got] == [b"pagar a luz"] * 3
+    assert primary.calls == 1

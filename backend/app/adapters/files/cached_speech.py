@@ -10,6 +10,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from app.domain.exceptions import SpeechError
 from app.ports.speech import SpeechPort
 
 if TYPE_CHECKING:
@@ -83,8 +84,7 @@ class CachedSpeech(SpeechPort):
             self._failures += 1
             rest = REST_SECONDS if self._failures >= FAILURES_BEFORE_REST else PAUSE_SECONDS
             self._resting_until = self._monotonic() + rest
-            error = type(exc.__cause__ or exc).__name__
-            self._log.warning("speech.primary_failed", error=error)
+            self._log.warning("speech.primary_failed", error=_kind(exc))
             return None
         self._failures = 0
         return audio
@@ -139,6 +139,12 @@ class CachedSpeech(SpeechPort):
                     kept.append((modified, file))
         for _, file in sorted(kept)[: -self._max_files]:
             file.unlink(missing_ok=True)
+
+
+def _kind(exc: Exception) -> str:
+    # the adapter wraps the vendor's error; a timeout's own cause is only the cancellation
+    cause = exc.__cause__ if isinstance(exc, SpeechError) else None
+    return type(cause or exc).__name__
 
 
 def _usable(size: int) -> bool:

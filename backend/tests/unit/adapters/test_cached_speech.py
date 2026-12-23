@@ -130,7 +130,9 @@ async def test_a_bad_primary_falls_back_and_stores_nothing(h: Harness, broken: s
     assert await h.speech.synthesize(TEXT) == b"pp"
     assert h.files() == []
     assert h.voices() == ["fallback"]
-    assert "speech.primary_failed" in h.log.names()
+    ((_, _, failure),) = [e for e in h.log.events if e[1] == "speech.primary_failed"]
+    expected = {"slow": "TimeoutError", "failing": "SpeechError"}.get(broken, "ValueError")
+    assert failure == {"error": expected}
 
 
 async def test_after_a_failure_the_primary_rests_a_minute(h: Harness) -> None:
