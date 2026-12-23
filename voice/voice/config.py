@@ -28,8 +28,7 @@ class VoiceSettings(BaseSettings):
     cooldown_seconds: float = Field(default=2.0, ge=0.0)
     vad_threshold: float = Field(default=0.5, ge=0.0, lt=1.0)  # 0 = no VAD gate
     no_speech_seconds: float = Field(default=6.0, ge=0.0)  # 0 = never close for silence
-    # ponytail: fixed RMS for this mic; voice.session_end logs peak_rms to recalibrate it
-    speech_rms: int = Field(default=300, gt=0)
+    speech_threshold: float = Field(default=0.5, gt=0.0, lt=1.0)  # local VAD score
     # audio before each wake, kept to train and check the wake word; 0 = off
     clip_seconds: float = Field(default=10.0, ge=0.0, le=30.0)
     clip_keep: int = Field(default=500, ge=1)

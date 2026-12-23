@@ -113,7 +113,7 @@ routes return; raw vendor ids are never accepted (`422`).
 
 | Socket | Use |
 |---|---|
-| `WS /live` | Spoken conversation: PCM16 mono 24 kHz binary frames both ways. Protocol in `web-api-contract.md` → Voice. One session at a time. |
+| `WS /live` | Spoken conversation: PCM16 mono 24 kHz binary frames both ways. Protocol in `web-api-contract.md` → Voice. A client may send `{"type":"speaking"}` while its user talks (at most every 2 s); optional. One session at a time. |
 | `WS /ws/notifications` | Proactive pushes (reminders, alarms, Muse results): `{"type":"reminder","id","kind"}` + one PCM frame; reply `{"type":"ack","id"}`. One listener. |
 | `WS /ws/panel` | Change pings for the panel (`weather`, `documents`, `camera`, `camera_live`, `lynus`). One panel. |
 | `WS /ws/terminal` | The open project's `claude` terminal. Panel only. |
@@ -159,6 +159,8 @@ tickets) to Meta's Muse. There is no direct route: ask Byte.
 
 Newest first. One line per change that a client can notice.
 
+- **2026-12-22** — `WS /live`: the server's voice client sends `{"type":"speaking"}` while the
+  owner talks (at most every 2 s). Optional; unknown client messages are ignored.
 - **2026-12-08** — Segment `muse`: `delegate_to_muse`, `muse_task_status`; Muse results
   announced on `/ws/notifications` and phone push; `GET /diagnostics` gains item `muse`
   (Spec 12).

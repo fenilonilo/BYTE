@@ -9,7 +9,7 @@ import pytest
 
 from tests.fakes.clock import FakeClock
 from tests.fakes.logger import RecordingLogger
-from tests.fakes.voice import FakeDetector, FakeSocket, FakeSpeaker
+from tests.fakes.voice import FakeDetector, FakeGauge, FakeSocket, FakeSpeaker
 from voice.notifications import WAKE_CHIME
 from voice.session import SessionConfig, VoiceSession, upsample_16k_to_24k
 
@@ -34,8 +34,12 @@ async def settle() -> None:
 
 class Rig:
     def __init__(
-        self, config: SessionConfig | None = None, connect_error: Exception | None = None
+        self,
+        config: SessionConfig | None = None,
+        connect_error: Exception | None = None,
+        gauge: FakeGauge | None = None,
     ) -> None:
+        self.gauge = gauge
         self.clips: list[tuple[bytes, float]] = []
         self.sockets: list[FakeSocket] = []
         self.connect_error = connect_error
@@ -53,6 +57,7 @@ class Rig:
             ringing=lambda: self.ringing,
             interrupt=lambda: self.ringing,
             save_clip=self._save_clip,
+            speech=gauge,
         )
         self.ringing = False
 
@@ -499,7 +504,7 @@ async def test_the_detector_keeps_hearing_during_the_cooldown() -> None:
 
 
 async def test_silence_after_the_wake_closes_the_session_as_no_speech() -> None:
-    rig = Rig(SessionConfig(no_speech_seconds=6.0, speech_rms=300))
+    rig = Rig(SessionConfig(no_speech_seconds=6.0), gauge=FakeGauge())
     await rig.go_live()
     rig.clock.advance(5)
     await rig.session.on_frame(tone(100))
@@ -515,9 +520,10 @@ async def test_silence_after_the_wake_closes_the_session_as_no_speech() -> None:
 
 
 async def test_speech_on_the_mic_keeps_the_session_open() -> None:
-    rig = Rig(SessionConfig(no_speech_seconds=6.0, speech_rms=300))
+    rig = Rig(SessionConfig(no_speech_seconds=6.0), gauge=FakeGauge([1.0, 1.0, 1.0]))
     await rig.go_live()
-    await rig.session.on_frame(tone(900))
+    for _ in range(3):
+        await rig.session.on_frame(FRAME)
     rig.clock.advance(10)
     await rig.session.on_frame(FRAME)
     await settle()
@@ -525,7 +531,7 @@ async def test_speech_on_the_mic_keeps_the_session_open() -> None:
 
 
 async def test_a_user_transcript_counts_as_speech() -> None:
-    rig = Rig(SessionConfig(no_speech_seconds=6.0, speech_rms=300))
+    rig = Rig(SessionConfig(no_speech_seconds=6.0), gauge=FakeGauge())
     await rig.go_live()
     rig.socket.push({"type": "transcript", "role": "user", "text": "x", "final": True})
     await settle()
@@ -568,3 +574,168 @@ async def test_session_end_summarises_the_session() -> None:
         "heard_speech": True,
         "peak_rms": 0,
     }
+
+
+# ---------------------------------------------------------------- local speech gauge
+
+
+async def stream(rig: Rig, seconds: float, score: float, frame: bytes = FRAME) -> None:
+    """Feed live frames in real time while the gauge gives `score`."""
+    assert rig.gauge is not None
+    rig.gauge.default = score
+    for _ in range(round(seconds / 0.08)):
+        rig.clock.advance(0.08)
+        await rig.session.on_frame(frame)
+    await settle()
+
+
+def speaking(rig: Rig) -> int:
+    return rig.socket.events().count({"type": "speaking"})
+
+
+async def answered(config: SessionConfig | None = None) -> Rig:
+    """A live session past its first answer, so the idle clock is running."""
+    rig = Rig(config, gauge=FakeGauge())
+    await rig.go_live()
+    await arm(rig)
+    return rig
+
+
+async def test_talking_past_the_idle_time_keeps_the_session_open() -> None:
+    rig = await answered()
+    await stream(rig, 12, 0.9)
+    assert rig.session.state == "live"
+    await stream(rig, 8.1, 0.0)
+    assert rig.session.state == "idle"
+    assert event(rig, "voice.session_end")["reason"] == "idle_close"
+
+
+async def test_a_pause_shorter_than_the_idle_time_keeps_streaming() -> None:
+    rig = await answered()
+    await stream(rig, 4, 0.9)
+    await stream(rig, 3, 0.0)
+    await stream(rig, 4, 0.9)
+    assert rig.session.state == "live"
+    assert len(rig.socket.audio()) == 50 + 38 + 50
+
+
+async def test_room_noise_closes_an_unanswered_wake() -> None:
+    rig = Rig(SessionConfig(no_speech_seconds=6.0), gauge=FakeGauge())
+    await rig.go_live()
+    await stream(rig, 5.9, 0.1, frame=tone(900))
+    assert rig.session.state == "live"
+    await stream(rig, 0.4, 0.1, frame=tone(900))
+    end = event(rig, "voice.session_end")
+    assert end["reason"] == "no_speech"
+    assert end["peak_rms"] == 900
+
+
+async def test_two_speech_frames_are_a_click_not_speech() -> None:
+    rig = Rig(gauge=FakeGauge([0.9, 0.9, 0.0, 0.9, 0.9]))
+    await rig.go_live()
+    await stream(rig, 0.4, 0.0)
+    rig.socket.end()
+    await settle()
+    assert event(rig, "voice.session_end")["heard_speech"] is False
+
+
+async def test_speech_while_connecting_counts_as_heard() -> None:
+    rig = Rig(SessionConfig(no_speech_seconds=6.0), gauge=FakeGauge(default=0.9))
+    await rig.wake()
+    for _ in range(3):
+        await rig.session.on_frame(FRAME)
+    rig.socket.push({"type": "ready"})
+    await settle()
+    await stream(rig, 7, 0.0)
+    assert rig.session.state == "live"
+
+
+async def test_endless_speech_without_an_answer_stops_extending() -> None:
+    rig = await answered()
+    await stream(rig, 90 + 8.1 + 0.4, 0.9)
+    assert event(rig, "voice.session_end")["reason"] == "idle_close"
+
+
+async def test_a_server_message_restarts_the_talk_limit() -> None:
+    rig = await answered()
+    await stream(rig, 60, 0.9)
+    await arm(rig)
+    await stream(rig, 60, 0.9)
+    assert rig.session.state == "live"
+
+
+async def test_speaking_is_reported_at_most_every_two_seconds() -> None:
+    rig = Rig(gauge=FakeGauge())
+    await rig.go_live()
+    await stream(rig, 5, 0.9)
+    assert speaking(rig) == 3
+
+
+async def test_silence_is_not_reported_as_speaking() -> None:
+    rig = Rig(gauge=FakeGauge())
+    await rig.go_live()
+    await stream(rig, 5, 0.1)
+    assert speaking(rig) == 0
+
+
+async def test_the_gauge_resets_at_the_wake_and_after_playback_and_skips_muted_audio() -> None:
+    rig = Rig(gauge=FakeGauge())
+    await rig.go_live()
+    assert rig.gauge is not None
+    assert rig.gauge.resets == 1
+    await stream(rig, 0.16, 0.9)
+    rig.speaker.is_busy = True
+    await stream(rig, 0.8, 0.9)
+    assert rig.gauge.calls == 2
+    rig.speaker.is_busy = False
+    rig.clock.advance(0.31)
+    await stream(rig, 0.08, 0.9)
+    assert rig.gauge.resets == 2
+    assert speaking(rig) == 0  # the two frames before the answer do not count towards three
+
+
+async def test_without_a_gauge_everything_works_as_before() -> None:
+    rig = Rig(SessionConfig(no_speech_seconds=6.0))
+    await rig.go_live()
+    for _ in range(100):  # 8 s: with nothing to judge speech, silence is not assumed
+        rig.clock.advance(0.08)
+        await rig.session.on_frame(tone(900))
+    await settle()
+    assert rig.session.state == "live"
+    assert len(rig.socket.audio()) == 100
+    assert speaking(rig) == 0
+    await arm(rig)
+    rig.clock.advance(8.1)
+    await rig.session.on_frame(tone(900))  # loud audio no longer holds the session
+    await settle()
+    assert rig.session.state == "idle"
+
+
+async def test_a_gauge_that_fails_is_dropped_for_the_session_only() -> None:
+    rig = Rig(SessionConfig(no_speech_seconds=6.0), gauge=FakeGauge())
+    await rig.go_live()
+    assert rig.gauge is not None
+    rig.gauge.error = RuntimeError("onnx")
+    await stream(rig, 8, 0.0)
+    assert rig.session.state == "live"
+    assert len(rig.socket.audio()) == 100
+    assert rig.gauge.calls == 1
+    assert ("warning", "voice.vad_failed", {"error": "RuntimeError"}) in rig.log.events
+    rig.gauge.error = None
+    rig.socket.end()
+    await settle()
+    await rig.go_live()
+    await stream(rig, 0.08, 0.0)
+    assert rig.gauge.calls == 2
+
+
+async def test_a_gauge_that_fails_while_connecting_does_not_end_the_session() -> None:
+    rig = Rig(gauge=FakeGauge())
+    assert rig.gauge is not None
+    rig.gauge.error = RuntimeError("onnx")
+    await rig.wake()
+    await rig.session.on_frame(FRAME)
+    rig.socket.push({"type": "ready"})
+    await settle()
+    assert rig.session.state == "live"
+    assert len(rig.socket.audio()) == 1

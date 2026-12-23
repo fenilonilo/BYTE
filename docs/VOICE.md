@@ -18,11 +18,17 @@ Settings (env, `BYTE_` prefix): `BYTE_API_TOKEN` (same token as the server, at l
 `BYTE_VOICE_WAKE_MODEL` (openWakeWord model name such as `hey_jarvis`, or a path to an `.onnx`),
 `BYTE_VOICE_URL` (default `ws://127.0.0.1:8000/api/v1/live`: the compose API on host loopback, plain
 ws:// because the audio never leaves the machine), `BYTE_VOICE_THRESHOLD` (0.5),
-`BYTE_VOICE_IDLE_SECONDS` (8), `BYTE_VOICE_SEGMENT` (`auto`), `BYTE_VOICE_INPUT_DEVICE`,
+`BYTE_VOICE_IDLE_SECONDS` (8), `BYTE_VOICE_NO_SPEECH_SECONDS` (6, `0` = never),
+`BYTE_VOICE_SPEECH_THRESHOLD` (0.5), `BYTE_VOICE_SEGMENT` (`auto`), `BYTE_VOICE_INPUT_DEVICE`,
 `BYTE_VOICE_OUTPUT_DEVICE`, `BYTE_VOICE_LOG_LEVEL`.
 
-Known limitation: an utterance that starts after a turn and runs longer than the idle timeout is
-cut. Raise `BYTE_VOICE_IDLE_SECONDS` if that happens.
+A local speech detector (Silero VAD, bundled with openWakeWord) decides what counts as speech:
+three 80 ms frames in a row at or above `BYTE_VOICE_SPEECH_THRESHOLD`. While you talk the idle clock
+does not run, for at most 90 s without any message from the server, and the client sends
+`{"type":"speaking"}` at most every 2 s. A wake with no speech closes after
+`BYTE_VOICE_NO_SPEECH_SECONDS`. If the detector cannot load (`voice.vad_unavailable`) or fails
+(`voice.vad_failed`), the client keeps working without it: nothing closes for no speech, and an
+utterance longer than the idle timeout after a turn can be cut.
 
 ## Install on Ubuntu Server
 

@@ -23,6 +23,7 @@ from voice.config import load_voice_settings
 from voice.mixer import mixer_volume
 from voice.notifications import Notifier
 from voice.session import SessionConfig, VoiceSession
+from voice.speech import load_gauge
 from voice.wake import WakeWord
 
 if TYPE_CHECKING:
@@ -70,12 +71,13 @@ async def run() -> None:
                 patience=settings.patience,
                 cooldown_seconds=settings.cooldown_seconds,
                 no_speech_seconds=settings.no_speech_seconds,
-                speech_rms=settings.speech_rms,
+                speech_threshold=settings.speech_threshold,
                 preroll_seconds=settings.clip_seconds,
             ),
             ringing=lambda: notifier.ringing,
             interrupt=notifier.stop,
             save_clip=clips.save,
+            speech=load_gauge(log),
         )
         log.info(
             "voice.ready",
@@ -84,7 +86,7 @@ async def run() -> None:
             vad_threshold=settings.vad_threshold,
             cooldown_seconds=settings.cooldown_seconds,
             no_speech_seconds=settings.no_speech_seconds,
-            speech_rms=settings.speech_rms,
+            speech_threshold=settings.speech_threshold,
             clip_seconds=settings.clip_seconds,
         )
         notify = asyncio.create_task(notifier.run())

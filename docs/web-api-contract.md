@@ -159,7 +159,8 @@ new WebSocket('wss://<host>/api/v1/live', ['bearer', token]);  // Sec-WebSocket-
   chat and voice share one conversation); mic audio is buffered (5 s cap) until `ready`; then
   PCM16 mono 24 kHz little-endian binary frames both ways (40 ms frames up). Events used:
   `ready`, `transcript {role, text}` (shown in the chat box), `interrupt` (flush playback, reply
-  `{"type":"played","audio_end_ms"}`), `turn_done`, `error {code}`, `closed`. Close 4000 means
+  `{"type":"played","audio_end_ms"}`), `turn_done`, `error {code}`, `closed`. Optional client message: `{"type":"speaking"}` while the
+  user talks, at most every 2 s (`voice/` sends it; unknown types are ignored). Close 4000 means
   another client took over: the panel says so and does not reconnect.
 - Half-duplex by default like `voice/` (mic ignored while Byte talks; `BARGE_IN` in `frontend/live.js`).
   The panel closes the session 12 s (counted after Byte finishes speaking) after `ready` or `turn_done` with no speech; the server's own

@@ -78,3 +78,23 @@ class FakeDetector:
 
     def reset(self) -> None:
         self.resets += 1
+
+
+class FakeGauge:
+    """Speech scores: the queued `scores`, then `default`. Raises `error` when set."""
+
+    def __init__(self, scores: list[float] | None = None, default: float = 0.0) -> None:
+        self.scores = scores or []
+        self.default = default
+        self.error: Exception | None = None
+        self.calls = 0
+        self.resets = 0
+
+    def __call__(self, frame: bytes) -> float:
+        self.calls += 1
+        if self.error is not None:
+            raise self.error
+        return self.scores.pop(0) if self.scores else self.default
+
+    def reset(self) -> None:
+        self.resets += 1
