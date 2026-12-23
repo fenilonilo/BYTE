@@ -10,6 +10,7 @@ from app.domain.parcels import (
     day_line,
     due_notices,
     match,
+    matches,
     merge,
     parse_value,
 )
@@ -95,6 +96,9 @@ def test_two_codes_of_one_order_are_two_parcels() -> None:
     one = merge(None, seen(store="amazon", order="701-1"))
     other = seen(code="ZZ999999999BR", store="amazon", order="701-1")
     assert match([one], other) is None
+    two = merge(None, other)
+    # news that names only the order is about one of them: it must not fold one into the other
+    assert matches([one, two], seen(code="", store="amazon", order="701-1")) == [one]
 
 
 @pytest.mark.parametrize(
@@ -120,6 +124,9 @@ def test_a_code_or_an_https_link(text: str, expected: tuple[str, str]) -> None:
         "meu pedido AB123456789BR",
         "AB123456789BR.",
         "١٢٣٤٥٦٧٨",
+        "o AB123456789BR",
+        "AB123456789BR CD987654321BR",
+        "1234 5678",
         "http://loja.test/r",
         "https://",
         "https://[oops",

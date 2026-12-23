@@ -10,6 +10,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
+from app.domain.briefing import MONTHS
 from app.domain.diary import tidy
 
 if TYPE_CHECKING:
@@ -35,7 +36,7 @@ ALL_KINDS = STATUS_KINDS | {"late", "quiet"}
 _LINK = re.compile(r"https?://\S+", re.IGNORECASE)
 _CODE = re.compile(r"[A-Z0-9]{8,40}")
 _CODE_DIGITS = 4
-_CODE_END = 2  # the "AB" and "BR" of a postal code written with spaces
+_POSTAL = re.compile(r"[A-Z]{2}(\s*[0-9]{3}){3}\s*[A-Z]{2}")  # "AB 123 456 789 BR"
 _STORES = {"amazon": "da Amazon", "mercadolivre": "do Mercado Livre", "magalu": "do Magalu"}
 
 
@@ -159,10 +160,8 @@ def parse_value(text: str) -> tuple[str, str] | None:
     text = text.strip()
     if text.lower().startswith("https://"):
         return ("url", text) if _is_link(text) else None
-    words = text.split()
-    # "AB 123 456 789 BR" is one code; "meu pedido 123..." is a sentence
-    split_code = all(len(w) <= _CODE_END or any(c.isdigit() for c in w) for w in words)
-    if len(words) > 1 and not split_code:
+    # only the postal shape may come with spaces: anything else spaced is a sentence
+    if len(text.split()) > 1 and not _POSTAL.fullmatch(text.upper()):
         return None
     code = _code(text)
     enough = sum(c.isdigit() for c in code) >= _CODE_DIGITS
@@ -176,7 +175,7 @@ def matches(parcels: Iterable[Parcel], sighting: Sighting) -> list[Parcel]:
     code, order = _code(sighting.code), clean(sighting.order, MAX_ORDER).upper()
     store = clean(sighting.store, MAX_STORE).casefold()
     found = [p for p in listed if code and p.code == code]
-    found += [
+    ordered = [
         p
         for p in listed
         if store
@@ -184,6 +183,8 @@ def matches(parcels: Iterable[Parcel], sighting: Sighting) -> list[Parcel]:
         and (p.store.casefold(), p.order.upper()) == (store, order)
         and not (code and p.code and p.code != code)  # one order, two packages
     ]
+    # without a code the news cannot say which package: joining them would lose a code
+    found += ordered[:1] if len({p.code for p in ordered if p.code}) > 1 else ordered
     found += [p for p in listed if sighting.url and p.url == sighting.url]
     return list({p.id: p for p in found}.values())
 
@@ -326,12 +327,16 @@ def name(parcel: Parcel) -> str:
     return "encomenda"
 
 
+def _day_words(day: date) -> str:
+    return f"{day.day} de {MONTHS[day.month - 1]}"
+
+
 def status_words(parcel: Parcel) -> str:
     words = _WORDS[parcel.status]
     if parcel.note:
         words += f", {parcel.note}"
     if parcel.eta and parcel.status is not ParcelStatus.ENTREGUE:
-        words += f", previsto para {parcel.eta:%d/%m}"
+        words += f", previsto para {_day_words(parcel.eta)}"
     return words
 
 
@@ -352,7 +357,7 @@ def day_line(parcels: Iterable[Parcel], today: date) -> str | None:
     due = [p for p in parcels if arrives_today(p, today)]
     if not due:
         return None
-    dated, spoken = f"previsto para {today:%d/%m}", "previsto para hoje"
+    dated, spoken = f"previsto para {_day_words(today)}", "previsto para hoje"
     said = "; ".join(
         f"{name(p)}, {status_words(p).replace(dated, spoken)}" for p in due[:MAX_SPOKEN]
     )

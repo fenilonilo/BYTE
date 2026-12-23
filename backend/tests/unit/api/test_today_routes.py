@@ -279,7 +279,7 @@ async def test_parcels_due_today_are_on_the_timeline(tmp_path: Path) -> None:
     items = env.client.get(f"{P}/today", headers=AUTH).json()["items"]
     assert [(i["kind"], i["title"], i["detail"], i["id"]) for i in items] == [
         ("parcel", "Fone", "saiu para entrega", "p1"),
-        ("parcel", "Encomenda da Amazon", f"enviada, previsto para {DAY:%d/%m}", "p2"),
+        ("parcel", "Encomenda da Amazon", "enviada, previsto para 8 de dezembro", "p2"),
     ]
 
 

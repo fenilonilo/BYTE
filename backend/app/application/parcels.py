@@ -128,11 +128,18 @@ class ParcelService:
                 if renamed != live:
                     await self._store.put(renamed)
                 return renamed
-            for forgotten in found:
-                await self._store.remove(forgotten.id)
             if sum(p.removed_at is None for p in listed) >= MAX_PARCELS:
                 raise ToolArgumentError(_FULL)
-            parcel = replace(merge(None, typed), label=label)
+            if found:  # forgotten: it comes back with the order number it had
+                parcel = replace(
+                    found[0],
+                    removed_at=None,
+                    label=label,
+                    updated=typed.at,
+                    sources=frozenset({MANUAL}),
+                )
+            else:
+                parcel = replace(merge(None, typed), label=label)
             await self._store.put(parcel)
             self._log.info("parcels.tracked", parcel_id=parcel.id)
             return parcel

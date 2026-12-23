@@ -67,7 +67,8 @@ async def test_list_speaks_five_closest_and_counts_the_rest(service: ParcelServi
     )
     said = await ListParcels(service).execute({}, "k")
     assert said.startswith(
-        'encomenda da Amazon: saiu para entrega, previsto para 24/12; "Item 0": pedido feito;'
+        "encomenda da Amazon: saiu para entrega, previsto para 24 de dezembro; "
+        '"Item 0": pedido feito;'
     )
     assert said.endswith('"Item 3": pedido feito. E mais 2.')
     assert not any(secret in said for secret in ("AB0", "701-1", "http"))

@@ -263,6 +263,28 @@ async def test_forgotten_stays_forgotten_until_typed_again_or_60_days(kit: Kit) 
     assert await kit.store.all() == ()
 
 
+async def test_retyping_a_forgotten_code_keeps_its_order(kit: Kit) -> None:
+    await kit.see(S.ENVIADO, store="amazon", order="701-1")
+    p = await kit.only()
+    await kit.service.forget(p.id)
+    assert (await kit.service.track(CODE, "fone")).id == p.id
+    await kit.see(S.SAIU_PARA_ENTREGA, code="", store="amazon", order="701-1")
+    again = await kit.only()
+    assert (again.status, again.label) == (S.SAIU_PARA_ENTREGA, "fone")
+
+
+async def test_a_full_list_does_not_forget_what_was_deleted(kit: Kit) -> None:
+    await kit.see(S.ENVIADO)
+    p = await kit.only()
+    await kit.service.forget(p.id)
+    await kit.service.record(
+        [Sighting("gmail", S.ENVIADO, NOW, code=f"CD{i:09d}BR") for i in range(200)]
+    )
+    with pytest.raises(ToolArgumentError, match="cheia"):
+        await kit.service.track(CODE)
+    assert [q.removed_at for q in await kit.store.all() if q.id == p.id] == [NOW]
+
+
 async def test_a_forgotten_link_is_just_removed(kit: Kit) -> None:
     p = await kit.service.track("https://loja.test/r")
     await kit.service.forget(p.id)
