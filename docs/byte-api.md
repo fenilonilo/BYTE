@@ -105,6 +105,7 @@ kind for 30 days. One whose integration is not configured never happens.
 For `habit` the server notes what the owner asked for (chat, voice, panel): only the action, the
 device or on/off and the time, for 14 days, in a private state file that no route returns. What
 the scheduler, a scene, a block alert or an arrival runs is not noted, nor is a failed action.
+A "nao" keeps the action, the device and the hour for 30 days, so as not to ask again.
 
 When `/presence` goes from `home` to `away` with the air conditioner on, the phone gets one
 message at once (no daily limit, no quiet hold, nothing is turned off). From `away` to `home`

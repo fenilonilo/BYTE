@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from app.application.proactive import Trigger
 from app.application.questions import Question
-from app.application.tools.args import same
+from app.application.tools.args import plain, same
 from app.domain.actions import Repeat
 from app.domain.briefing import RAIN_WARNING, cap
 from app.domain.climate import ClimateState
@@ -70,6 +70,7 @@ HABIT_WORDS = {
     ("music", True): "tocar música",
     ("music", False): "pausar a música",
 }
+NAMES_ITSELF = frozenset({"luz", "lampada", "ar"})
 SCENE = "chegada"
 SCENE_USER = "presence"
 OUT_AT_LEAST = timedelta(minutes=10)  # a geofence flaps
@@ -324,7 +325,13 @@ def _habit_call(habit: Habit) -> tuple[str, dict[str, object]]:
 
 
 def _habit_words(habit: Habit) -> str:
-    return f"{HABIT_WORDS[habit.action, habit.on]} {habit.device}".rstrip()
+    words = HABIT_WORDS[habit.action, habit.on]
+    if not habit.device:
+        return words
+    # "a luz da sala" already says what it is: not "a luz luz da sala"
+    if NAMES_ITSELF & set(plain(habit.device).replace("-", " ").split()):
+        words = words.rsplit(" ", 1)[0]
+    return f"{words} {habit.device}"
 
 
 class HabitOffer(DailyReading):
@@ -363,6 +370,9 @@ class HabitOffer(DailyReading):
             for e in await self._habits.entries()
         ]
         for habit in find_habits(entries, now):
+            # without the list, spellings split and a "não" or a schedule would be missed
+            if habit.action in self._devices and habit.action not in names:
+                continue
             if await self._habits.refused(habit) or await self._scheduled(habit, names, now):
                 continue
             try:

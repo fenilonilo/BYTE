@@ -52,8 +52,11 @@ class HabitLog:
                 new = list(self._new)
                 data = await self._state.read(_STATE)
                 kept = [_row(e) for e in self._kept(_decode(data) + new)]
-                if kept != data.get("entries", []):
-                    await self._state.write(_STATE, {**data, "entries": kept})
+                updated = {**data, "entries": kept}
+                if "refused" in data:
+                    updated["refused"] = self._alive(data)
+                if updated != {"entries": [], **data}:
+                    await self._state.write(_STATE, updated)
                 self._new = [e for e in self._new if all(e is not n for n in new)]
         except Exception as exc:
             self._log.warning("habits.write_failed", error=type(exc).__name__)
@@ -64,8 +67,7 @@ class HabitLog:
         row = [habit.action, habit.device, habit.on, habit.at.isoformat("minutes"), until]
         async with self._lock:
             data = await self._state.read(_STATE)
-            alive = [r for r in _refused(data) if now < datetime.fromisoformat(r[4])]
-            await self._state.write(_STATE, {**data, "refused": [*alive, row]})
+            await self._state.write(_STATE, {**data, "refused": [*self._alive(data), row]})
 
     async def refused(self, habit: Habit) -> bool:
         now = self._clock()
@@ -76,6 +78,10 @@ class HabitLog:
             and now < datetime.fromisoformat(until)
             for action, device, on, at, until in _refused(await self._state.read(_STATE))
         )
+
+    def _alive(self, data: Mapping[str, object]) -> list[tuple[str, str, bool, str, str]]:
+        now = self._clock()
+        return [r for r in _refused(data) if now < datetime.fromisoformat(r[4])]
 
     def _kept(self, entries: list[Entry]) -> list[Entry]:
         now = self._clock()

@@ -82,6 +82,7 @@ pergunta nova substitui a anterior.
     Sem resposta, ele pode perguntar de novo no dia seguinte. O que fica guardado: só a ação, o
     aparelho ou ligado/desligado e o horário, por 14 dias, em arquivo privado no servidor. Só
     conta o que você pediu (chat, voz, painel), não o que o agendador, uma cena ou um aviso fez.
+    Um "não" guarda a ação, o aparelho e a hora por 30 dias, para não perguntar de novo.
   - *Saiu com o ar ligado:* só notificação no celular, na hora, mesmo no silêncio; não desliga
     nada. "Menos disso" não vale para este aviso.
   - *Chegou em casa:* roda a cena `chegada`, se existir, quando você ficou 10 min ou mais fora.

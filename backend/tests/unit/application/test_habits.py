@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from app.adapters.memory.in_memory_actions import InMemoryActions
+from app.adapters.memory.in_memory_climate import InMemoryClimate
 from app.adapters.memory.in_memory_light import InMemoryLight
 from app.adapters.memory.in_memory_state import InMemoryState
 from app.application.habits import HabitLog, run_habits
@@ -16,7 +17,7 @@ from app.application.tools.lights import SetLight
 from app.application.triggers import HabitOffer
 from app.domain.actions import Repeat, ScheduledAction
 from app.domain.exceptions import StateError
-from app.domain.habits import Entry, find_habit
+from app.domain.habits import Entry, Habit, find_habit
 from tests.fakes.logger import RecordingLogger
 from tests.unit.application.test_proactive import TUESDAY, Rig, at
 
@@ -194,6 +195,7 @@ class Home:
         *,
         lamps: tuple[str, ...] = ("lampada",),
         actions: InMemoryActions | None = None,
+        airs: tuple[str, ...] = ("ar",),
     ) -> None:
         self.rig = rig
         self.habits = HabitLog(rig.state, rig.clock, rig.log)
@@ -202,12 +204,13 @@ class Home:
         light_port = InMemoryLight(lamps)
         tool = SetLight(light_port)
         self.schedule = ScheduleAction(self.actions, lambda _: tool, rig.clock)
+        self.climate = InMemoryClimate(airs)
         self.offer = HabitOffer(
             self.habits,
             self.actions,
             self.schedule,
             rig.questions,
-            devices={"set_light": light_port.devices},
+            devices={"set_light": light_port.devices, "set_climate": self.climate.devices},
             clock=rig.clock,
             log=rig.log,
         )
@@ -348,3 +351,54 @@ async def test_the_day_is_the_reminder_id() -> None:
     home = await home_with(nightly(30, 30, 30, 30))
     await home.offered()
     assert home.rig.said[0].id == f"auto-habit-{date(2026, 12, 8)}"
+
+
+@pytest.mark.parametrize(
+    ("action", "device", "on", "said"),
+    [
+        ("set_light", "luz da sala", True, "ligar a luz da sala"),
+        ("set_light", "abajur", False, "apagar a luz abajur"),
+        ("set_climate", "ar do quarto", True, "ligar o ar do quarto"),
+        ("set_climate", "ar-condicionado sala", False, "desligar o ar-condicionado sala"),
+        ("music", "", True, "tocar música"),
+        ("music", "", False, "pausar a música"),
+    ],
+)
+async def test_the_sentence_names_the_action_once(
+    action: str, device: str, on: bool, said: str
+) -> None:
+    entries = [Entry(action, device, on, on_day(i, 22)) for i in (1, 2, 3, 4)]
+    home = await home_with(
+        entries,
+        lamps=("luz da sala", "abajur"),
+        airs=("ar do quarto", "ar-condicionado sala"),
+    )
+    assert await home.offered() == (
+        f"Notei que você costuma {said} às 22 horas. Quer que eu faça isso sozinho?"
+    )
+
+
+async def test_a_tool_whose_devices_cannot_be_listed_waits_for_another_day(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    air = [Entry("set_climate", "ar", True, on_day(i, 22)) for i in range(1, 6)]
+    home = await home_with(air + [light(i, 7) for i in (1, 2, 3, 4)])
+
+    async def down() -> tuple[str, ...]:
+        raise StateError("down")
+
+    monkeypatch.setitem(home.offer._devices, "set_climate", down)  # pyright: ignore
+    text = await home.offered()
+    assert text is not None
+    assert "ligar a luz às 7 horas" in text
+
+
+async def test_expired_refusals_are_dropped_on_the_next_write() -> None:
+    kit = Kit()
+    await kit.habits.refuse(Habit("set_light", "", True, time(22, 30), 4))
+    kit.now += timedelta(days=29)
+    await kit.habits.flush()
+    assert (await kit.state.read("habits"))["refused"]
+    kit.now += timedelta(days=1)
+    await kit.habits.flush()
+    assert (await kit.state.read("habits"))["refused"] == []
