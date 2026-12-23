@@ -74,6 +74,10 @@ class GeminiLiveSession(LiveSession):
                 audio=types.Blob(data=data, mime_type=AUDIO_IN_MIME)
             )
 
+    async def pause_audio(self) -> None:
+        with _provider_errors():
+            await self._session.send_realtime_input(audio_stream_end=True)
+
     async def events(self) -> AsyncIterator[LiveEvent]:
         with _provider_errors():
             while True:  # receive() stops after every turn_complete

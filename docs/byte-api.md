@@ -113,7 +113,7 @@ routes return; raw vendor ids are never accepted (`422`).
 
 | Socket | Use |
 |---|---|
-| `WS /live` | Spoken conversation: PCM16 mono 24 kHz binary frames both ways. Protocol in `web-api-contract.md` → Voice. A client may send `{"type":"speaking"}` while its user talks (at most every 2 s); optional. One session at a time. |
+| `WS /live` | Spoken conversation: PCM16 mono 24 kHz binary frames both ways. Protocol in `web-api-contract.md` → Voice. A client may send `{"type":"speaking"}` while its user talks (at most every 2 s); optional. It holds the server's idle clock (30 s by default), for up to 120 s per user turn. One session at a time. |
 | `WS /ws/notifications` | Proactive pushes (reminders, alarms, Muse results): `{"type":"reminder","id","kind"}` + one PCM frame; reply `{"type":"ack","id"}`. One listener. |
 | `WS /ws/panel` | Change pings for the panel (`weather`, `documents`, `camera`, `camera_live`, `lynus`). One panel. |
 | `WS /ws/terminal` | The open project's `claude` terminal. Panel only. |
@@ -163,6 +163,8 @@ Newest first. One line per change that a client can notice.
   so a session may get no binary frame at all. The protocol is unchanged.
 - **2026-12-22** — `WS /live`: the server's voice client sends `{"type":"speaking"}` while the
   owner talks (at most every 2 s). Optional; unknown client messages are ignored.
+  The server now counts it, and the later pieces of a transcript, as activity for up to 120 s
+  per user turn, so a long utterance is no longer closed as idle.
 - **2026-12-08** — Segment `muse`: `delegate_to_muse`, `muse_task_status`; Muse results
   announced on `/ws/notifications` and phone push; `GET /diagnostics` gains item `muse`
   (Spec 12).

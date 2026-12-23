@@ -9,6 +9,7 @@ from app.domain.live import (
     LiveError,
     ResponseDone,
     ResponseStarted,
+    UserActivity,
     UserSpeechStarted,
     UserTranscript,
 )
@@ -61,6 +62,7 @@ class GeminiEventMapper:
         if content.input_transcription and content.input_transcription.text:
             if not self._in_response and not self._awaiting_tool:
                 events += self._user_started()
+            events.append(UserActivity())
             self._user_text.append(content.input_transcription.text)
             if self._awaiting_tool:  # a confirmation may be waiting on these words
                 events += self._flush_user()

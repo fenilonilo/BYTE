@@ -50,6 +50,8 @@ class ScriptedLiveSession(LiveSession):
         self.tool_results: list[list[ToolResult]] = []
         self.response_requests = 0
         self.truncations: list[tuple[str, int]] = []
+        self.pauses = 0
+        self.pause_error: Exception | None = None
         self.closed = False
 
     def push(self, *events: LiveEvent) -> None:
@@ -76,6 +78,11 @@ class ScriptedLiveSession(LiveSession):
 
     async def send_audio(self, data: bytes) -> None:
         self.audio_in.append(data)
+
+    async def pause_audio(self) -> None:
+        if self.pause_error is not None:
+            raise self.pause_error
+        self.pauses += 1
 
     async def send_tool_results(self, results: Sequence[ToolResult]) -> None:
         self.tool_results.append(list(results))
@@ -154,6 +161,7 @@ class LiveWorld:
         projects: Sequence[str] = (),
         memory: MemoryStorePort | None = None,
         memory_chars: int = 1500,
+        now: Callable[[], float] = time.monotonic,
     ) -> None:
         self.light = InMemoryLight()
         self.calendar = InMemoryCalendar()
@@ -182,7 +190,7 @@ class LiveWorld:
             self.runner,
             self.pending,
             self.log,
-            now=time.monotonic,
+            now=now,
             clock=wall,
             limits=limits or LiveLimits(),
             ducker=self.ducker,

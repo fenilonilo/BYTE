@@ -17,6 +17,10 @@ class LiveSession(ABC):
     async def send_audio(self, data: bytes) -> None: ...
 
     @abstractmethod
+    async def pause_audio(self) -> None:
+        """The client stopped sending audio for now. Sending again resumes."""
+
+    @abstractmethod
     def events(self) -> AsyncIterator[LiveEvent]: ...
 
     @abstractmethod

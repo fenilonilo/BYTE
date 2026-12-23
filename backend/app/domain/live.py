@@ -19,6 +19,11 @@ class UserSpeechStarted:
 
 
 @dataclass(frozen=True, slots=True)
+class UserActivity:
+    """The user is still talking: a later piece of a transcript."""
+
+
+@dataclass(frozen=True, slots=True)
 class UserTranscript:
     item_id: str
     text: str
@@ -49,6 +54,7 @@ class LiveError:
 type LiveEvent = (
     AssistantAudio
     | UserSpeechStarted
+    | UserActivity
     | UserTranscript
     | AssistantTranscript
     | ResponseStarted

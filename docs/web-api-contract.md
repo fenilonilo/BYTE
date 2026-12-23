@@ -160,11 +160,12 @@ new WebSocket('wss://<host>/api/v1/live', ['bearer', token]);  // Sec-WebSocket-
   PCM16 mono 24 kHz little-endian binary frames both ways (40 ms frames up). Events used:
   `ready`, `transcript {role, text}` (shown in the chat box), `interrupt` (flush playback, reply
   `{"type":"played","audio_end_ms"}`), `turn_done`, `error {code}`, `closed`. Optional client message: `{"type":"speaking"}` while the
-  user talks, at most every 2 s (`voice/` sends it; unknown types are ignored). Close 4000 means
+  user talks, at most every 2 s (`voice/` sends it; unknown types are ignored); it holds the
+  server's idle clock for up to 120 s per user turn. Close 4000 means
   another client took over: the panel says so and does not reconnect.
 - Half-duplex by default like `voice/` (mic ignored while Byte talks; `BARGE_IN` in `frontend/live.js`).
   The panel closes the session 12 s (counted after Byte finishes speaking) after `ready` or `turn_done` with no speech; the server's own
-  60 s idle and 10 min cap still apply.
+  30 s idle and 10 min cap still apply.
 - Wake word "Ei Byte" runs in the browser: `frontend/models/{melspectrogram,embedding_model}.onnx`
   (from the openwakeword package) + `ei_byte.onnx` (copy of `models/ei_byte.onnx`, retrain means
   re-copy), threshold 0.5, onnxruntime-web loaded from jsDelivr when "escuta ativa" is turned on.
