@@ -8,9 +8,9 @@ Runs on the **server** and is changed only there, except `voice/training/` and
 `voice/` is a small daemon that runs on the machine with the microphone and speaker (an Ubuntu
 Server laptop). It listens for the wake word "Ei Byte" locally with openWakeWord; nothing leaves the
 machine while idle. After the wake word it opens `WS /live` on the Byte API, streams microphone
-audio, and plays the agent's reply. The microphone is muted while the agent speaks (half-duplex,
-no barge-in). Once the agent finishes a turn, the client closes the session after
-`BYTE_VOICE_IDLE_SECONDS` of silence (before the first finished turn, the server's own 60 s idle
+audio, and plays the agent's reply. The microphone is not sent while the agent speaks
+(half-duplex); saying "Ei Byte" over it cuts it off. Once the agent finishes a turn, the client closes the session after
+`BYTE_VOICE_IDLE_SECONDS` of silence (before the first finished turn, the server's own 30 s idle
 limit applies). A new wake word opens a new session. Design:
 `docs/superpowers/specs/2026-10-05-voice-client-wake-word-design.md`.
 
@@ -18,6 +18,8 @@ Settings (env, `BYTE_` prefix): `BYTE_API_TOKEN` (same token as the server, at l
 `BYTE_VOICE_WAKE_MODEL` (openWakeWord model name such as `hey_jarvis`, or a path to an `.onnx`),
 `BYTE_VOICE_URL` (default `ws://127.0.0.1:8000/api/v1/live`: the compose API on host loopback, plain
 ws:// because the audio never leaves the machine), `BYTE_VOICE_THRESHOLD` (0.5),
+`BYTE_VOICE_PATIENCE` (3 frames in a row), `BYTE_VOICE_COOLDOWN_SECONDS` (2),
+`BYTE_VOICE_VAD_THRESHOLD` (0.5, openWakeWord's own voice gate),
 `BYTE_VOICE_IDLE_SECONDS` (8), `BYTE_VOICE_NO_SPEECH_SECONDS` (6, `0` = never),
 `BYTE_VOICE_SPEECH_THRESHOLD` (0.7), `BYTE_VOICE_MIN_PEAK` (0.87, `0` = off), `BYTE_VOICE_SEGMENT` (`auto`), `BYTE_VOICE_INPUT_DEVICE`,
 `BYTE_VOICE_OUTPUT_DEVICE`, `BYTE_VOICE_LOG_LEVEL`.
@@ -193,8 +195,8 @@ Set `BYTE_VOICE_INPUT_DEVICE` and `BYTE_VOICE_OUTPUT_DEVICE` to an index or a na
 codecs often cannot capture at 16 kHz on raw `hw:` devices. Use a `plughw:CARD=...,DEV=0` name
 (or `default`) so ALSA converts the rate.
 
-With the built-in mic and speaker, half-duplex means you cannot interrupt the agent while it
-talks. A USB speakerphone or headset with hardware echo cancellation is the planned upgrade.
+With the built-in mic and speaker, half-duplex means you interrupt the agent only with the wake
+word, not by talking over it. A USB speakerphone or headset with hardware echo cancellation is the planned upgrade.
 
 ## Training the "Ei Byte" wake word (local)
 
@@ -322,7 +324,7 @@ client as done:
 
 1. Idle: with the service running and nobody speaking, it stays silent and opens no `/live`
    connection.
-2. Wake and answer: say "Byte", ask something; the agent's spoken answer plays.
+2. Wake and answer: say "Ei Byte", ask something; the agent's spoken answer plays.
 3. Mute while speaking: the microphone is not picked up while the agent talks (no self-trigger,
    no feedback loop).
 4. Idle close: after the agent finishes and you stay silent, the session closes after about

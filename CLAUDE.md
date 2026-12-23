@@ -93,7 +93,7 @@ filter (`segment` omitted or `auto` = all tools; unknown segment = `404`).
 
 | Segment | Tools talk to | Via port |
 |---|---|---|
-| `home` | Lights (Tuya, local network) and the air conditioner (LG ThinQ) | `LightPort`, `ClimatePort` |
+| `home` | Lights (Tuya, local network) and the air conditioner (LG ThinQ); "only my voice wakes you" on the server's voice client (`set_owner_filter`) | `LightPort`, `ClimatePort`, `OwnerFilter` |
 | `music` | Spotify playback on a Spotify Connect device | `MusicPort` |
 | `agenda` | Events (Google Calendar), reminders and alarms, named by title (never by id), and the owner's routine (`BYTE_ROUTINE_PATH`, indexed with the project docs, searched by `search_routine`) | `CalendarPort`, `ReminderStorePort` |
 | `finance` | Expenses, income, bills and cards (FinFlow over MCP) | `ExpensesPort` |
@@ -439,6 +439,7 @@ expense adapters. What is left is replacing those adapters with real ones.
 | Camera snapshot (Spec 10, segment `cameras`, ONVIF) | backend done; panel/app view pending (PC) |
 | Camera live view + PTZ (Spec 11, go2rtc + WebRTC) | backend + go2rtc deployed, both cameras streaming (H.265 re-encoded to H.264 by go2rtc's ffmpeg); panel/app viewer pending (PC) |
 | Muse bridge: Byte delegates tasks to Meta's Muse (Spec 12, `docs/superpowers/specs/2026-12-08-muse-bridge-design.md`) | done (bridge live via Funnel and checked with Muse; Byte side not yet checked by hand) |
+| Voice fixes (Spec 13): local speech VAD, wake peak 0.87, recordings + labelling page + training pack, optional owner filter, firmware clock | server side done, not deployed; real Gemini conversation and board not checked by hand, owner filter not trained on the service, new wake model not trained; panel/app share pending (PC, `docs/handoff-notebook.md`) |
 
 ## Before you finish
 
