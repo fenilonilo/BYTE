@@ -95,7 +95,7 @@ filter (`segment` omitted or `auto` = all tools; unknown segment = `404`).
 |---|---|---|
 | `home` | Lights (Tuya, local network) and the air conditioner (LG ThinQ); "only my voice wakes you" on the server's voice client (`set_owner_filter`) | `LightPort`, `ClimatePort`, `OwnerFilter` |
 | `music` | Spotify playback on a Spotify Connect device | `MusicPort` |
-| `agenda` | Events (Google Calendar), reminders and alarms, named by title (never by id), and the owner's routine (`BYTE_ROUTINE_PATH`, indexed with the project docs, searched by `search_routine`), and what Byte says on its own (`quiet`: "fica quieto hoje", "pode falar", "menos disso"), and the answer to what Byte asked (`answer_question`), and the national and taught local holidays (`holidays`) | `CalendarPort`, `ReminderStorePort`, `StatePort`, `HolidayPort` |
+| `agenda` | Events (Google Calendar), reminders and alarms, named by title (never by id), and the owner's routine (`BYTE_ROUTINE_PATH`, indexed with the project docs, searched by `search_routine`), and what Byte says on its own (`quiet`: "fica quieto hoje", "pode falar", "menos disso"), and the answer to what Byte asked (`answer_question`), and the national and taught local holidays (`holidays`), and what the owner should know now (`anything_to_know`), and pushing today's remaining tasks back after a confirmation (`shift_today`) | `CalendarPort`, `ReminderStorePort`, `StatePort`, `HolidayPort` |
 | `finance` | Expenses, income, bills and cards (FinFlow over MCP) | `ExpensesPort` |
 | `weather` | Current weather and forecast for the home city, any city or `"aqui"`; where the owner's phone is (`where_am_i`, reported by the Android app only while open, kept in memory) | `WeatherPort`, `PhoneLocation` |
 | `cameras` | Still JPEG from a named home camera (ONVIF snapshot over HTTP), shown in the panel; the model never sees the image (`camera_snapshot`, `BYTE_CAMERAS`). Live WebRTC view through the go2rtc sidecar (`open_camera_live`, `close_camera_live`, `BYTE_GO2RTC_URL`) and PTZ (`move_camera`, ONVIF) | `CameraPort`, `LiveVideoPort` |
@@ -297,6 +297,7 @@ Prefix `/api/v1`. FastAPI. Everything async.
 | `GET /cameras`, `GET /cameras/{name}/latest.jpg` | Camera names; the latest snapshot as `image/jpeg` (404 for an unknown camera or no frame yet). Spec 10; `{"type":"camera"}` pushed on `/ws/panel`. |
 | `GET`/`DELETE /cameras/live`, `POST /cameras/{name}/webrtc`, `/move`, `/stop`, `/snapshot` | Spec 11: the one live view, SDP relay to go2rtc (media on port 8555, owner-approved exception to "only Caddy is published"; go2rtc's API never published), PTZ. `{"type":"camera_live"}` pushed on `/ws/panel`. |
 | `GET /lynus`, `POST /lynus/messages`, `POST /lynus/stop` | Panel: Lynus's state and conversation; `{"type":"lynus"}` pushed on `/ws/panel`. 503 without terminal or Gemini key. |
+| `GET`/`POST /presence` | The owner's phone says `home` or `away`, never coordinates; older than 24 h counts as home. Spec 14. |
 | `POST /claude/hooks` | Only the `claude` process Byte runs: Claude Code hooks, per-session bridge token (owner token refused). |
 | `WS /ws/notifications` | Proactive pushes: `{"type":"reminder","id","kind"}` + one binary PCM frame (a question adds `"ask":true`); the device replies `{"type":"ack","id"}`. One listener; a new one replaces the old (4000). |
 
@@ -441,6 +442,7 @@ expense adapters. What is left is replacing those adapters with real ones.
 | Camera live view + PTZ (Spec 11, go2rtc + WebRTC) | backend + go2rtc deployed, both cameras streaming (H.265 re-encoded to H.264 by go2rtc's ffmpeg); panel/app viewer pending (PC) |
 | Muse bridge: Byte delegates tasks to Meta's Muse (Spec 12, `docs/superpowers/specs/2026-12-08-muse-bridge-design.md`) | done (bridge live via Funnel and checked with Muse; Byte side not yet checked by hand) |
 | Voice fixes (Spec 13): local speech VAD, wake peak 0.87, recordings + labelling page + training pack, optional owner filter, firmware clock | server side done, not deployed; real Gemini conversation and board not checked by hand, owner filter not trained on the service, new wake model not trained; panel/app share pending (PC, `docs/handoff-notebook.md`) |
+| Byte speaks first (Spec 14): notice gate (quiet hours, held, missed, muted), presence, questions with an answer window, holidays, study/weather/bill/holiday triggers, habit offers, `anything_to_know`, `shift_today` | server side done, not deployed; no real Notion, FinFlow, ThinQ, phone or microphone tried; the app's geofence and the panel's `holiday` item pending (PC, `docs/handoff-notebook.md`) |
 
 ## Before you finish
 
