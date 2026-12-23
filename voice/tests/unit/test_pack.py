@@ -82,7 +82,7 @@ def test_the_pack_trims_training_clips_and_keeps_test_clips_whole(tmp_path: Path
         positives = under(archive, "positivos/")
         negatives = under(archive, "negativos/")
         assert (len(positives), len(negatives)) == (16, 8)
-        assert sorted(seconds(archive, n) for n in positives) == [1.0] + [2.2] * 15
+        assert sorted(seconds(archive, n) for n in positives) == [1.0] + [2.0] * 15
         assert {seconds(archive, n) for n in negatives} == {4.0}
         test_clips = under(archive, "teste/")
         assert (len(under(archive, "teste/positivos/")), len(test_clips)) == (4, 6)

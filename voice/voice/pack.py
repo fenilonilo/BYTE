@@ -31,7 +31,7 @@ OWNER_ZONE = ZoneInfo("America/Sao_Paulo")
 NEEDED: dict[Label, int] = {"eu": 20, "nao": 10}
 SPOKEN = {"eu": "era eu", "nao": "não era"}
 FOLDER = {"eu": "positivos", "nao": "negativos"}
-TAIL_SECONDS = {"eu": 2.2, "nao": 4.0}  # a wake clip ends at the frame that fired
+TAIL_SECONDS = {"eu": 2.0, "nao": 4.0}  # eu: the training window; a clip ends at the wake
 OCTOBER = {
     "real_positive": "positivos",
     "real_negative": "negativos",
@@ -203,7 +203,7 @@ Este pacote tem gravações de dentro de casa. Não envie para ninguém e apague
 
 | Pasta | O que tem |
 |---|---|
-| `positivos/` | você chamando (os últimos 2,2 s) e as gravações de outubro |
+| `positivos/` | você chamando (os últimos 2 s) e as gravações de outubro |
 | `negativos/` | o que não era você (os últimos 4 s) e as de outubro |
 | `sinteticos/` | vozes sintéticas de outubro (não existe se o pacote saiu sem outubro) |
 | `teste/` | os dias mais recentes, inteiros. Nunca treine com eles |

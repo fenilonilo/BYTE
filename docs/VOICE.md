@@ -272,8 +272,9 @@ To see what a model and a minimum peak would do with recorded clips, label them 
 ```
 
 It needs no network, sound card or token, and counts how many of your calls and of the false wakes
-would still open a conversation, and how many labelled files were not found. Each clip ends at the frame that fired the wake when it was
-recorded, so a peak that would come later is not in it: your kept calls are a lower bound.
+would still open a conversation, and how many labelled files were not found. Each clip ends at the
+frame that fired the wake when it was recorded, so a peak that would come later is not in it: your
+kept calls are a lower bound.
 
 ## Troubleshooting
 
